@@ -1,0 +1,13 @@
+[package]
+name = "shelf-bench"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# 눈 가리고 꺼내기의 공개 구현(Spiral). 직접 짠 것으로 재면 기준선이 불리해지므로 저자의 구현을 그대로 쓴다.
+spiral-rs = { git = "https://github.com/blyssprivacy/sdk", rev = "fdb7206517c249603b0c91b65f1f29f95272107c", features = ["server"] }
+# spiral-rs가 조각 번호를 고를 때 쓰는 난수.
+rand = "0.8.5"
+
+[profile.release]
+debug = false
