@@ -1,18 +1,28 @@
-"""게이트: 저장소의 시험을 전부 돌리고 배치 약속을 검사한다.
+"""게이트: 아이디어 분기마다 시험을 돌리고, 배치와 격리 약속을 검사한다.
 
-쓰는 법: python tools/check.py [layout|model|emu|rtl|bench]   (인자가 없으면 전부)
+쓰는 법: python tools/check.py [아이디어 이름...] [layout|model|emu|rtl|bench...]
+         인자가 없으면 모든 아이디어의 모든 부분을 돌린다.
 """
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+IDEAS = ROOT / "ideas"
 SIM = ROOT / "work" / "sim"
 
-# 추적하는 글은 이 넷뿐이다. 다른 글은 work/에 두고 일이 끝나면 지운다.
-DOCS = {"README.md", "AGENTS.md", "CLAUDE.md", "남은일.md"}
+# 추적하는 글은 루트의 넷과 아이디어마다 하나(의도.md)뿐이다. 다른 글은 work/에 두고 일이 끝나면 지운다.
+ROOT_DOCS = {"README.md", "AGENTS.md", "CLAUDE.md", "남은일.md"}
+INTENT = "의도.md"
 # 모음 폴더와 모음 파일은 개념이 아니므로 만들지 않는다.
 CATCHALL = {"common", "utils", "util", "helpers", "shared", "misc", "lib"}
+CODE = {".py", ".sv", ".svh", ".v", ".rs", ".toml", ".c", ".h"}
+
+
+def ideas():
+    return sorted(p for p in IDEAS.iterdir() if p.is_dir()) if IDEAS.exists() else []
 
 
 def tracked_files():
@@ -24,69 +34,106 @@ def tracked_files():
 
 def layout():
     bad = []
+    names = [i.name for i in ideas()]
     for p in tracked_files():
         rel = p.relative_to(ROOT)
-        if p.suffix == ".md" and rel.as_posix() not in DOCS:
-            bad.append(f"{rel}: 새 문서 파일 (뜻은 코드에, 임시 글은 work/에)")
+        parts = rel.parts
+        in_idea = parts[0] == "ideas" and len(parts) > 2
+        if len(parts) > 1 and parts[0] != "tools" and not in_idea:
+            bad.append(f"{rel}: 아이디어 폴더 밖의 파일 (ideas/<이름>/ 아래에)")
+        if p.suffix == ".md" and rel.as_posix() not in ROOT_DOCS and not (in_idea and parts[2:] == (INTENT,)):
+            bad.append(f"{rel}: 새 문서 파일 (뜻은 코드나 {INTENT}에, 임시 글은 work/에)")
         if CATCHALL & {part.lower() for part in rel.with_suffix("").parts}:
             bad.append(f"{rel}: 모음 이름 (개념 이름으로)")
-        if rel.parts[0] == "rtl" and len(rel.parts) > 2:
+        if in_idea and parts[2] == "rtl" and len(parts) > 4:
             bad.append(f"{rel}: rtl/ 아래 폴더 (까닭을 AGENTS.md에 적고 이 검사를 고칠 것)")
+        # 격리: 한 아이디어의 코드가 다른 아이디어의 경로를 가리키면 안 된다. 필요하면 복사한다.
+        if in_idea and p.suffix in CODE:
+            text = p.read_text(encoding="utf-8", errors="replace")
+            for other in names:
+                if other != parts[1] and re.search(rf"[/\\]{re.escape(other)}\b|\b{re.escape(other)}[/\\]", text):
+                    bad.append(f"{rel}: 다른 아이디어 {other}의 경로를 가리킴 (복사해서 쓸 것)")
+    for idea in ideas():
+        if not (idea / INTENT).exists():
+            bad.append(f"ideas/{idea.name}: {INTENT} 없음")
     return bad
 
 
-def python_tests(folder):
-    if not list((ROOT / folder).glob("*_test.py")):
+def idea_env(idea):
+    """아이디어 안의 모든 Python은 그 아이디어의 model/을 바로 읽는다 (import params)."""
+    return {**os.environ, "PYTHONPATH": str(idea / "model"), "PYTHONUTF8": "1"}
+
+
+def python_tests(idea, folder):
+    if not list((idea / folder).glob("*_test.py")):
         return None
-    r = subprocess.run([sys.executable, "-X", "utf8", "-m", "unittest", "discover",
-                        "-s", folder, "-p", "*_test.py"], cwd=ROOT)
-    return [] if r.returncode == 0 else [f"{folder}: 시험 실패"]
+    r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(idea / folder),
+                        "-p", "*_test.py"], cwd=idea, env=idea_env(idea))
+    return [] if r.returncode == 0 else ["시험 실패"]
 
 
-def rtl():
-    """rtl/<이름>_tb.sv마다: 옆의 <이름>_vec.py로 정답 벡터를 만들고, 컴파일하고, 돌린다."""
-    benches = sorted((ROOT / "rtl").glob("*_tb.sv"))
+def rtl(idea):
+    """rtl/<이름>_tb.sv마다: 옆의 <이름>_vec.py로 정답 벡터를 만들고, 컴파일하고, 돌린다.
+
+    벡터 생성기와 시뮬레이션은 work/sim/<아이디어>/에서 돌므로 둘 다 파일 이름만 쓴다.
+    """
+    benches = sorted((idea / "rtl").glob("*_tb.sv"))
     if not benches:
         return None
-    SIM.mkdir(parents=True, exist_ok=True)
-    design = [str(p) for p in sorted((ROOT / "rtl").glob("*.sv")) if not p.stem.endswith("_tb")]
+    cwd = SIM / idea.name
+    cwd.mkdir(parents=True, exist_ok=True)
+    design = [str(p) for p in sorted((idea / "rtl").glob("*.sv")) if not p.stem.endswith("_tb")]
     bad = []
     for tb in benches:
         name = tb.stem[:-3]
         vec = tb.with_name(f"{name}_vec.py")
-        if vec.exists() and subprocess.run([sys.executable, "-X", "utf8", str(vec)], cwd=ROOT).returncode:
+        if vec.exists() and subprocess.run([sys.executable, str(vec)], cwd=cwd, env=idea_env(idea)).returncode:
             bad.append(f"{name}: 벡터 생성 실패")
             continue
-        out = SIM / f"{name}.vvp"
         # 합성할 모듈에는 시간 단위를 적지 않으므로 그 경고만 끈다. 나머지 경고는 실패다.
         c = subprocess.run(["iverilog", "-g2012", "-Wall", "-Wno-timescale", "-s", tb.stem,
-                            "-o", str(out), *design, str(tb)], cwd=ROOT, capture_output=True, text=True)
+                            "-o", f"{name}.vvp", *design, str(tb)], cwd=cwd, capture_output=True, text=True)
         if c.returncode or c.stdout.strip() or c.stderr.strip():
             bad.append(f"{name}: 컴파일 오류나 경고\n{c.stdout}{c.stderr}")
             continue
-        s = subprocess.run(["vvp", "-N", str(out)], cwd=ROOT, capture_output=True, text=True)
+        s = subprocess.run(["vvp", "-N", f"{name}.vvp"], cwd=cwd, capture_output=True, text=True)
         if s.returncode or "PASS" not in s.stdout or "FAIL" in s.stdout:
             bad.append(f"{name}: 시뮬레이션 불일치\n{s.stdout[-2000:]}{s.stderr[-2000:]}")
     return bad
 
 
-def bench():
-    if not (ROOT / "bench" / "Cargo.toml").exists():
+def bench(idea):
+    if not (idea / "bench" / "Cargo.toml").exists():
         return None
-    r = subprocess.run(["cargo", "test", "--quiet"], cwd=ROOT / "bench")
-    return [] if r.returncode == 0 else ["bench: 시험 실패"]
+    r = subprocess.run(["cargo", "test", "--quiet"], cwd=idea / "bench")
+    return [] if r.returncode == 0 else ["시험 실패"]
 
 
-PARTS = {"layout": layout, "model": lambda: python_tests("model"),
-         "emu": lambda: python_tests("emu"), "rtl": rtl, "bench": bench}
+PARTS = {"model": lambda i: python_tests(i, "model"), "emu": lambda i: python_tests(i, "emu"),
+         "rtl": rtl, "bench": bench}
+
+
+def report(label, bad):
+    print(f"{label}: " + ("돌릴 것 없음" if bad is None else "통과" if not bad else "실패"))
+    for line in bad or []:
+        print("  " + line)
+    return bool(bad)
+
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    failed = False
-    for part in sys.argv[1:] or PARTS:
-        bad = PARTS[part]()
-        print(f"{part}: " + ("돌릴 것 없음" if bad is None else "통과" if not bad else "실패"))
-        for line in bad or []:
-            print("  " + line)
-        failed |= bool(bad)
+    by_name = {i.name: i for i in ideas()}
+    args = sys.argv[1:]
+    unknown = [a for a in args if a not in by_name and a not in PARTS and a != "layout"]
+    if unknown:
+        sys.exit(f"모르는 인자: {unknown}. 아이디어: {list(by_name)}. 부분: layout {list(PARTS)}")
+    chosen_ideas = [by_name[a] for a in args if a in by_name] or list(by_name.values())
+    chosen_parts = [a for a in args if a in PARTS] or list(PARTS)
+    only_layout = "layout" in args and not any(a in PARTS for a in args)
+
+    failed = report("layout", layout()) if "layout" in args or not any(a in PARTS for a in args) else False
+    if not only_layout:
+        for idea in chosen_ideas:
+            for part in chosen_parts:
+                failed |= report(f"{idea.name}/{part}", PARTS[part](idea))
     sys.exit(1 if failed else 0)
