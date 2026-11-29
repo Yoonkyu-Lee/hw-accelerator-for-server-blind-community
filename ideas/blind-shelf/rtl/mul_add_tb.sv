@@ -9,7 +9,7 @@ module mul_add_tb;
     localparam int GCAP = 64;          // 묶음 수의 상한
     localparam int JUNK = 37;          // clear 앞에 넣는 쓰레기 쌍의 수. 묶음 길이와 서로소라 clear를 무시하면 경계가 어긋난다
     localparam int MAX_LATENCY = 8;    // 마지막 쌍 뒤 이만큼 기다려도 done이 안 오면 실패
-    localparam int FLIP_GROUP = 2;     // 묶음 도중 sel이 바뀌는 묶음
+    localparam int FLIP_GROUP = 10;    // 묶음 도중 sel이 바뀌는 묶음: Q1의 첫 무작위 묶음(mul_add_vec.py의 차례)
 
     // 32비트로 받는다: params.py의 법이 28비트를 넘게 바뀌면 잘리지 않고 상수 대조에서 걸린다.
     logic [31:0] head [0:3];           // Q1 Q2 DIM0 묶음 수

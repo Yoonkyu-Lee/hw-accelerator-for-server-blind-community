@@ -1,6 +1,8 @@
 // 앞 변환의 나비 하나: (u + v*w) mod q와 (u - v*w) mod q를 입력 세 클록 뒤에 낸다. 정답은 model/ntt.py의 butterfly.
 // 단 셋, 단마다 끊는 길: 곱셈(2.4 ns) | 축약(reduce_q, 접기 4.0 ns / Barrett 3.4 ns) | 더하기·빼기와 한 번 빼기.
 // 숫자는 조각 합성의 값이다(추정: Yosys, Nangate45, 배선 없음). 셋을 한 길에 두면 약 22 ns였다(같은 추정, `%`를 그대로 쓴 첫 판).
+// 모듈 전체 합성: 가장 긴 길 3.47 ns, 면적 10286 um^2(`%` 첫 판은 22.0 ns, 12239 um^2. 같은 추정, tools/synth.py).
+// 단을 더 나누지 않는다: 가장 긴 길이 곱셈 한 단(2.4 ns)과 같은 자릿수다.
 // 클록마다 입력을 받는다. sel과 u는 곱과 함께 단을 따라간다.
 module butterfly (
     input  logic        clk,

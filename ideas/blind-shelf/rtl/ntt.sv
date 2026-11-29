@@ -1,6 +1,7 @@
 // 변환 한 줄: 계수 메모리의 다항식 하나(N = 2048칸)를 제자리에서 앞 변환한다. 정답은 model/ntt.py의 forward(출력 순서까지).
 // 가장 작은 고정형: 나비 하나(butterfly)가 단 11개를 차례로 돈다. 클록마다 나비 하나를 내고 그 결과는 BF_LAT 클록 뒤에 쓴다.
-// 단을 넘을 때 BF_LAT 클록을 쉰다: 앞 단의 마지막 결과가 다 쓰인 뒤에 다음 단이 읽는다.
+// 단을 넘을 때 쉬지 않는다: 아직 쓰이지 않은 앞 단의 마지막 BF_LAT개 나비는 위쪽 자리(N-t-BF_LAT 이상)만, 다음 단의 첫 나비들은
+//   아래쪽 자리(t/2+BF_LAT 이하)만 만져 겹치지 않는다(단 간격 t >= 2, BF_LAT = 3에서).
 // 넣고 빼는 길: 주소가 있는 쓰기 한 길과 읽기 한 길(읽기는 한 클록 뒤). 넣는 쪽은 자연 순서, 빼면 비트 뒤집은 순서(forward의 출력 차례)다.
 //   위 모듈이 저장 장치의 값을 세는 주소로 흘려 넣고, 곱하고 더하는 줄이 원하는 차례로 주소를 골라 빼 간다.
 //   버린 대안: 주소 없이 자동으로 세는 흘림 길. 위 모듈도 언제 시작할지 세야 하므로 줄이는 것이 없고, 빼는 차례를 못 고른다.
@@ -32,8 +33,7 @@ module ntt (
 
     localparam int BF_LAT = 3;       // butterfly의 입력에서 출력까지 클록
 
-    logic        run_q, sel_q, issue, idle, last;
-    logic [1:0]  gap_q;              // 단 사이에 쉬는 남은 클록
+    logic        run_q, sel_q, idle, last;
     logic [3:0]  stage_q;            // 0..LOG_N-1, 단 s에는 블록 2^s개, 나비 간격 t = N / 2^(s+1)
     logic [9:0]  k_q;                // 단 안의 나비 번호 0..N/2-1
     logic [10:0] lo, hi, t, blk, tw_k;
@@ -43,7 +43,6 @@ module ntt (
     logic [10:0] lo_p   [0:BF_LAT-1];
     logic [10:0] hi_p   [0:BF_LAT-1];
 
-    assign issue = run_q && gap_q == 2'd0;
     assign last  = k_q == 10'(N / 2 - 1) && stage_q == 4'(LOG_N - 1);
     assign idle  = !run_q && !v_q[0] && !v_q[1] && !v_q[2];
     assign t    = 11'(1) << (4'(LOG_N - 1) - stage_q);
@@ -61,7 +60,7 @@ module ntt (
             done_q <= 1'b0;
             for (int i = 0; i < BF_LAT; i++) v_q[i] <= 1'b0;
         end else begin
-            v_q[0] <= issue;
+            v_q[0] <= run_q;
             for (int i = 1; i < BF_LAT; i++) v_q[i] <= v_q[i - 1];
             done_q <= v_q[BF_LAT - 1] && last_p[BF_LAT - 1];
             if (start && idle) begin
@@ -69,14 +68,10 @@ module ntt (
                 sel_q   <= sel;
                 stage_q <= '0;
                 k_q     <= '0;
-                gap_q   <= '0;
-            end else if (run_q && gap_q != 2'd0) begin
-                gap_q <= gap_q - 2'd1;
             end else if (run_q) begin
                 k_q <= k_q + 10'd1;
                 if (k_q == 10'(N / 2 - 1)) begin
                     stage_q <= stage_q + 4'd1;
-                    gap_q   <= 2'(BF_LAT);
                     if (stage_q == 4'(LOG_N - 1)) run_q <= 1'b0;
                 end
             end
