@@ -2,10 +2,12 @@
 // 차례: (주의 앞 정규화) → 질의·키·값 사상 → 회전 위치 → 헤드와 질의마다 점수·주의 → 출력 사상 → 남김 더하기 → 정규화 → 앞먹임 앞 사상 → GeGLU → 앞먹임 뒤 사상 → 남김 더하기.
 // 메모리는 칩 밖의 넷이다(활성값, 가중치, 계수, 점수). 요청은 등록된 출력이고 읽은 값은 다음 클록에 온다. 크기와 주소는 계수 메모리 맨 앞의 상수 표(NHDR 낱말)에서 읽는다.
 // 같은 RTL이 작은 시험 설정과 실제 설정(L 16, 폭 768, 앞먹임 1152)을 상수 표만 바꿔 돈다. 폭과 앞먹임은 64의 배수다.
-// 사상은 출력 채널마다 가중치 한 줄을 row_q에 고정하고 토큰을 흘린다(결정 109). 내적 줄은 하나(곱 16개)이고 주의 점수(질의 x 키)도 같은 줄이 낸다. 후보는 하나다.
+// 사상은 출력 채널마다 가중치 한 줄을 row_q에 고정하고 토큰을 흘린다(결정 109). 내적 줄 P개(줄마다 곱 16개)가 이웃한 출력 채널 P개를 맡고,
+// 같은 활성값 묶음을 P개 줄에 한 번에 준다(NVDLA의 방송 꼴): 활성값 읽기와 사상의 클록이 P분의 1이 된다. 주의 점수(질의 x 키)는 첫 줄이 낸다. 후보는 하나다.
 // 가장 작은 고정형이라 단계마다 앞 단계가 다 끝난 뒤 시작하고 원소별 연산은 메모리를 거친다(줄여 낼 곳: 사상 사이의 겹침, 원소별 연산의 사상 출력 합치기).
 // 알려진 한계: 채움 토큰은 호스트가 뺀다(유효한 토큰만 돈다). 국소 창의 반경 0은 전역 주의다.
 module layer #(
+    parameter  int P = 1,                   // 나란한 내적 줄 수. 1(줄 하나의 시험)과 16의 두 값. 출력 수는 P의 배수다
     localparam int NHDR = 37,               // 상수 표의 낱말 수(layer_vec.py의 HEADER와 같은 차례)
     localparam int ROWG = 72                // 가중치 한 줄의 최대 묶음 수 = MODERN_INTERMEDIATE / 16
 ) (
@@ -17,9 +19,10 @@ module layer #(
     output logic [23:0]         ar_addr,
     output logic [6:0]          ar_len,
     input  logic [1023:0]       ar_data,
-    output logic                aw_en,      // 활성값 쓰기: s16 하나
+    output logic                aw_en,      // 활성값 쓰기: aw_addr부터 s16 aw_len개(사상은 P개, 나머지는 하나)
     output logic [23:0]         aw_addr,
-    output logic signed [15:0]  aw_data,
+    output logic [6:0]          aw_len,
+    output logic [16*P-1:0]     aw_data,
     output logic                wr_en,      // 가중치 읽기: 바이트 주소부터 s8 16개
     output logic [23:0]         wr_addr,
     input  logic [127:0]        wr_data,
@@ -71,7 +74,9 @@ module layer #(
     ctag_t       creq_q, ctag_q;
     logic [12:0] aridx_q, aidx_q, cridx_q, cidx_q;
     logic        arfirst_q, afirst_q, wreq_q, wtag_q, sreq_q, stag_q, srfirst_q, sfirst_q;
-    logic [6:0]  wridx_q, widx_q;
+    logic [10:0] wridx_q, widx_q;         // 줄 x ROWG + 묶음
+    logic [4:0]  pl_q;                      // 가중치를 싣는 줄
+    logic [23:0] wline_q;
 
     // 상수 표에서 읽은 크기
     logic [9:0]  cL, cNH;
@@ -84,21 +89,24 @@ module layer #(
     assign cR  = hdr_q[HR][9:0];
 
     // 연산 모듈
-    logic [255:0] row_q [ROWG];             // 가중치 한 줄(s8을 s16으로 부호 확장) 또는 질의 한 헤드(s16 64개)
+    logic [255:0] row_q [P*ROWG];           // 줄마다 가중치 한 줄(s8을 s16으로 부호 확장). 첫 줄의 앞 네 칸은 주의에서 질의 한 헤드(s16 64개)
     logic [1023:0] bufa_q, bufb_q;          // 원소별 연산의 두 입력 조각(64개씩)
-    logic signed [47:0] bias_q;
-    logic [39:0] mult_q;
+    logic signed [47:0] bias_q [P];
+    logic [39:0] mult_q [P];
     logic [30:0] eps_q, ma_q, mb_q;
     logic [31:0] gate_q;
     logic [24:0] gain_q;
 
-    logic        lin_start, lin_accv, lin_done;
-    logic signed [47:0] lin_acc;
-    logic signed [15:0] lin_y;
+    logic        lin_start;
+    logic [P-1:0] lin_accv, lin_done;
+    logic signed [47:0] lin_acc [P];
+    logic [16*P-1:0] lin_y;
     assign lin_start = atag_q == A_LX && afirst_q;
-    linear #(.AW(16)) dot (.clk(clk), .rst(rst), .start(lin_start), .n({5'd0, lin_n_q}), .x(ar_data[255:0]), .w(row_q[aidx_q[6:0]]),
-                           .bias(kind_q == K_ATT ? 48'sd0 : bias_q), .mult(mult_q),
-                           .acc_q(lin_acc), .accv_q(lin_accv), .y_q(lin_y), .done_q(lin_done));
+    for (genvar p = 0; p < P; p++) begin : g_dot
+        linear #(.AW(16)) dot (.clk(clk), .rst(rst), .start(lin_start), .n({5'd0, lin_n_q}), .x(ar_data[255:0]),
+                               .w(row_q[p * ROWG + int'(aidx_q[6:0])]), .bias(kind_q == K_ATT ? 48'sd0 : bias_q[p]), .mult(mult_q[p]),
+                               .acc_q(lin_acc[p]), .accv_q(lin_accv[p]), .y_q(lin_y[16*p +: 16]), .done_q(lin_done[p]));
+    end
 
     logic        ln_ready, ln_yv, ln_done;
     logic signed [15:0] ln_y;
@@ -135,8 +143,8 @@ module layer #(
         wtag_q <= wreq_q; widx_q <= wridx_q;
         stag_q <= sreq_q; sfirst_q <= srfirst_q;
         if (ctag_q == C_HDR) hdr_q[cidx_q[5:0]] <= cr_data[23:0];
-        if (ctag_q == C_BIAS) bias_q <= cr_data[47:0];
-        if (ctag_q == C_MULT) mult_q <= cr_data[39:0];
+        if (ctag_q == C_BIAS) bias_q[cidx_q[4:0]] <= cr_data[47:0];
+        if (ctag_q == C_MULT) mult_q[cidx_q[4:0]] <= cr_data[39:0];
         if (ctag_q == C_EPS) eps_q <= cr_data[30:0];
         if (ctag_q == C_GAIN) gain_q <= cr_data[24:0];
         if (ctag_q == C_MA) ma_q <= cr_data[30:0];
@@ -152,9 +160,9 @@ module layer #(
     // 쓰기: 단계의 종류에 따라 한 곳에서 나온 값을 oaddr_q부터 차례로 쓴다
     logic        wr_out;
     logic signed [15:0] out_y;
-    assign wr_out = kind_q == K_LIN ? lin_done : kind_q == K_NORM ? ln_yv : kind_q == K_ATT ? wv_yv
+    assign wr_out = kind_q == K_LIN ? lin_done[0] : kind_q == K_NORM ? ln_yv : kind_q == K_ATT ? wv_yv
                   : kind_q == K_GEGLU ? ev_q[4] : ev_q[1];
-    assign out_y  = kind_q == K_LIN ? lin_y : kind_q == K_NORM ? ln_y : kind_q == K_ATT ? wv_y
+    assign out_y  = kind_q == K_LIN ? lin_y[15:0] : kind_q == K_NORM ? ln_y : kind_q == K_ATT ? wv_y
                   : kind_q == K_GEGLU ? glu_y : kind_q == K_RES ? res_y : rot_y;
 
     // 창: 반경 0이면 전역
@@ -166,11 +174,12 @@ module layer #(
         areq_q <= A_NONE; creq_q <= C_NONE; wreq_q <= 1'b0; sreq_q <= 1'b0; done_q <= 1'b0;
         ev_q <= {ev_q[3:0], feed};
         if (wr_out) begin
-            aw_en <= 1'b1; aw_addr <= oaddr_q; aw_data <= out_y; ocnt_q <= ocnt_q + 12'd1;
+            aw_en <= 1'b1; aw_addr <= oaddr_q; ocnt_q <= ocnt_q + 12'd1;
+            aw_len <= kind_q == K_LIN ? 7'(P) : 7'd1; aw_data <= kind_q == K_LIN ? lin_y : (16*P)'(out_y);
             oaddr_q <= oaddr_q + (kind_q == K_LIN ? 24'(out_w_q) : 24'd1);
         end
-        if (kind_q == K_ATT && lin_accv) begin
-            sw_en <= 1'b1; sw_addr <= scnt_q; sw_data <= lin_acc; scnt_q <= scnt_q + 10'd1;
+        if (kind_q == K_ATT && lin_accv[0]) begin
+            sw_en <= 1'b1; sw_addr <= scnt_q; sw_data <= lin_acc[0]; scnt_q <= scnt_q + 10'd1;
         end
         if (rst) begin sub_q <= U_IDLE; kind_q <= K_LIN; ev_q <= 0; end
         else case (sub_q)
@@ -225,19 +234,22 @@ module layer #(
                 if (k_q == 13'd4096) begin sub_q <= U_NEXT; k_q <= 0; pass_q <= pass_q + 4'd1; end else k_q <= k_q + 13'd1;
             end
 
-            // 사상: 채널마다 편향과 배율, 가중치 한 줄을 읽고 토큰 L개를 흘린다
+            // 사상: 출력 채널 P개마다 편향과 배율 P쌍, 가중치 P줄을 읽고 토큰 L개를 흘린다
             U_LCOEF: begin
-                cr_en <= 1'b1;
-                if (k_q == 0) begin cr_addr <= cba_q + 20'(j_q); creq_q <= C_BIAS; k_q <= 13'd1; end
-                else begin
-                    cr_addr <= cbb_q + 20'(j_q); creq_q <= C_MULT; k_q <= 0; sub_q <= U_LROW;
+                cr_en <= 1'b1; cridx_q <= 13'(k_q % 13'(P));
+                if (k_q < 13'(P)) begin cr_addr <= cba_q + 20'(j_q) + 20'(k_q); creq_q <= C_BIAS; end
+                else begin cr_addr <= cbb_q + 20'(j_q) + 20'(k_q - 13'(P)); creq_q <= C_MULT; end
+                if (k_q == 13'(2 * P - 1)) begin
+                    k_q <= 0; pl_q <= 0; wline_q <= wrow_q; sub_q <= U_LROW;
                     groups_q <= 7'(in_w_q >> 4); lin_n_q <= 7'(in_w_q >> 4);
-                end
+                end else k_q <= k_q + 13'd1;
             end
             U_LROW: begin
-                wr_en <= 1'b1; wr_addr <= wrow_q + {7'd0, k_q, 4'd0}; wreq_q <= 1'b1; wridx_q <= k_q[6:0];
-                if (k_q[6:0] == groups_q - 7'd1) begin sub_q <= U_LRUN; k_q <= 0; t_q <= 0; arow_q <= src_q; oaddr_q <= dst_q + 24'(j_q); ocnt_q <= 0; end
-                else k_q <= k_q + 13'd1;
+                wr_en <= 1'b1; wr_addr <= wline_q + {7'd0, k_q, 4'd0}; wreq_q <= 1'b1; wridx_q <= 11'(pl_q * ROWG) + 11'(k_q);
+                if (k_q[6:0] == groups_q - 7'd1) begin
+                    k_q <= 0; pl_q <= pl_q + 5'd1; wline_q <= wline_q + 24'(in_w_q);
+                    if (pl_q == 5'(P - 1)) begin sub_q <= U_LRUN; t_q <= 0; arow_q <= src_q; oaddr_q <= dst_q + 24'(j_q); ocnt_q <= 0; end
+                end else k_q <= k_q + 13'd1;
             end
             U_LRUN: begin
                 ar_en <= 1'b1; ar_addr <= arow_q + {7'd0, k_q, 4'd0}; ar_len <= 7'd16; areq_q <= A_LX; aridx_q <= k_q; arfirst_q <= k_q == 0;
@@ -248,8 +260,8 @@ module layer #(
             end
             U_LDRAIN:
                 if (ocnt_q == 12'(cL)) begin
-                    if (j_q == nout_q - 12'd1) begin sub_q <= U_NEXT; k_q <= 0; pass_q <= pass_q + 4'd1; end
-                    else begin j_q <= j_q + 12'd1; wrow_q <= wrow_q + 24'(in_w_q); sub_q <= U_LCOEF; k_q <= 0; end
+                    if (j_q == nout_q - 12'(P)) begin sub_q <= U_NEXT; k_q <= 0; pass_q <= pass_q + 4'd1; end
+                    else begin j_q <= j_q + 12'(P); wrow_q <= wline_q; sub_q <= U_LCOEF; k_q <= 0; end
                 end
 
             // 정규화: 토큰마다 행을 두 번 흘린다
