@@ -5,7 +5,8 @@ import precision
 import modern
 from modern_test import network
 from params import (
-    ACT_MAX, ACT_MIN, MODERN_DYNAMIC_MAX_SHIFT, MODERN_INTERMEDIATE, MODERN_NARROW_SHIFT, MULT_FRAC, RESIDUAL_MAX,
+    ACT_MAX, ACT_MIN, MODERN_DYNAMIC_MAX_SHIFT, MODERN_DYNAMIC_PROFILES, MODERN_INTERMEDIATE, MODERN_NARROW_SHIFT,
+    MODERN_REFERENCE_PRECISION, MULT_FRAC, RESIDUAL_MAX,
     RESIDUAL_MIN, WIDE_EXP_STEP, WIDE_GELU_STEP, WIDE_LOGIT_FRAC, WIDE_MULT_FRAC,
 )
 
@@ -97,26 +98,30 @@ class PrecisionTest(unittest.TestCase):
             self.assertEqual(NumpyOps.geglu16(np.array(row),table,gain,narrow_arms=True).tolist(),expected)
 
     @unittest.skipIf(NumpyOps is None,"선택 NumPy 미설치")
-    def test_both_precision_steps_match_the_pure_encoder(self):
+    def test_reference_and_explicit_wide_modes_match_the_pure_encoder(self):
         def promote(coeff):
             w,b,m=coeff
             return w,b,[q<<(WIDE_MULT_FRAC-MULT_FRAC) for q in m]
 
-        for mode in ("attention16","all16"):
+        self.assertEqual(MODERN_REFERENCE_PRECISION,"dynamic")
+        for mode in ("attention16","all16",MODERN_REFERENCE_PRECISION):
             net=network()
-            net["precision"]=mode
+            wide=mode!="attention16"
+            net["precision"]="all16" if wide else mode
+            if mode in MODERN_DYNAMIC_PROFILES:
+                net["dynamic_inputs"]=MODERN_DYNAMIC_PROFILES[mode]
             net["exp_wide"]=[max(0,65535-i*WIDE_EXP_STEP) for i in range(65536//WIDE_EXP_STEP+1)]
             identity=[min(32767,i) for i in range(-32768,32769,WIDE_GELU_STEP)]
             for layer in net["layers"]:
                 layer["qkv"]=promote(layer["qkv"])
                 layer["attention_output"]=promote(layer["attention_output"])
                 layer["logit_gain"]=[1<<WIDE_LOGIT_FRAC]*net["heads"]
-                if mode=="all16":
+                if wide:
                     for key in ("mlp_in","mlp_out"):
                         layer[key]=promote(layer[key])
                     layer["gelu"]=identity
                     layer["gate_mul"]<<=WIDE_MULT_FRAC-MULT_FRAC
-            if mode=="all16":
+            if wide:
                 net["pooler"]=promote(net["pooler"])
                 net["head_gelu"]=identity
                 net["classifier"]=(*net["classifier"],None)

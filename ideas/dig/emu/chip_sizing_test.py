@@ -110,7 +110,8 @@ class ChipSizingTest(unittest.TestCase):
                         self.assertGreater(exported[key][0], 0)
                         self.assertIn(ROUGH, exported[key][2])
                     else:
-                        self.assertIsNone(exported[key])
+                        self.assertEqual(exported[key][:2],(None,None))
+                        self.assertIn("입력 대기",exported[key][2])
                 with (out/"process.csv").open(encoding="utf-8", newline="") as stream:
                     row, = csv.DictReader(stream)
                 self.assertEqual(row["kind"], ROUGH)

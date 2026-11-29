@@ -11,7 +11,7 @@ SEGMENTS = 2
 # 첫 관문의 중간 재순위 모형의 배포 설정.
 # https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base/blob/f7481e6055501a30fb19d090657df9ec1f79ab2c/config.json
 MODERN_MODEL = "Alibaba-NLP/gte-reranker-modernbert-base"
-MODERN_REFERENCE_PRECISION = "all16"  # FiQA의 사전 품질 합격선을 통과한 W8A16 구성.
+MODERN_REFERENCE_PRECISION = "dynamic"  # FiQA와 ArguAna 검증을 거친 기본 구성(결정 122).
 MODERN_NARROW_GROUPS = ("norm-first", "norm-last", "mlp-arms", "mlp-gate", "qkv", "head")
 MODERN_NARROW_PROFILES = {"mixed": ("qkv", "head")}
 MODERN_DYNAMIC_SITES = ("qkv-input", "mlp-input", "mlp-gate")
@@ -70,9 +70,8 @@ WIDE_SCALE_TARGET = 200
 MAP_CORPUS_SIZES = (1_000, 100_000, 1_000_000)
 MAP_LENGTHS = (128, 256)
 MAP_DATASETS = ("fiqa", "webmasters", "scifact", "arguana")
-MAP_WAIT_S = (3, 30, 300, 8 * 60 * 60)
+MAP_WAIT_S = (1, 3, 30, 8 * 60 * 60)
 MAP_POWER_W = 2  # 지휘가 가정함. 기다림 전체에 걸친 평균 전력이다.
-MAP_SUMMARY_WAIT_S = 30
 
 MAP_MEMBERS = (2, 8, 1_024)
 MAP_DAYS = 30          # 한 달을 30일로 둔 가정.

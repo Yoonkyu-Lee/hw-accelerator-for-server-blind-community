@@ -1,0 +1,28 @@
+parameter,unit,value,kind,source
+mac_8,pJ/MAC,1.9,추정,Design Compiler gscl45nm 250 MHz 실제 활동률의 16곱 덧셈 나무. 발표/2차-리포트.md 5절
+wide_ratio,배,1.8,추정,같은 합성의 AW=16 활동률 결과. 발표/2차-리포트.md 5절
+mac_16x16,pJ/MAC,,미정,16×16 주의 내적 합성 대기
+wide_attention_fallback,배,2,가정,16×16 합성 전까지 16×8 단가에 곱함. RoPE·GeGLU의 곱에도 같은 단가를 적용
+multiplier_area,µm²,1180,추정,8비트 곱셈기의 합성 면적. 발표/2차-리포트.md 5절
+clock,MHz,250,추정,gscl45nm의 합성 목표 4 ns. 전체 층의 배치·배선은 미확인
+arithmetic_share,비율 항,61,추정,발표/조사3-구조-22층견적.md 3절의 AccelForge·CACTI
+activation_share,비율 항,31,추정,발표/조사3-구조-22층견적.md 3절의 활성값 왕복과 칩 안 이동
+weight_share_low,비율 항,5,추정,결정 113 및 발표/조사3-구조-22층견적.md의 가중치 읽기 범위 아래
+weight_share_high,비율 항,18,추정,결정 113 및 발표/조사3-구조-22층견적.md의 가중치 읽기 범위 위
+dram_energy,pJ/bit,10,가정,22층 견적의 DRAM 가정. MaxSim의 준비된 토큰 벡터 읽기에도 적용
+host_w,W,0.5,가정,지휘의 지도 지시문. 연산과 대기 모두 켜 둠
+idle_w,W,0.02,가정,기존 chip_inputs.csv의 임시 정적 전력. 연산과 대기 모두 켜 둠
+lines_per_aux,내적 줄/보조 회로 벌,16,가정,줄 무리마다 보조 회로를 복제. 보조 회로 하나의 결과도 함께 계산
+norm_passes,클록/원소,2,측정,e40c9fa Icarus work/측정/dig/2026-11-29-rtl16/pass.txt 정규화 두 흘림
+norm_overhead,클록/행,87,측정,e40c9fa Icarus 정규화 통계·제곱근과 역수 82 및 끝의 5
+softmax_passes,클록/키,2,측정,e40c9fa Icarus weighted_values의 두 흘림. AV를 포함
+softmax_overhead,클록/행,121,측정,e40c9fa Icarus weighted_values 행마다 파이프라인과 역수 및 64개 출력
+interp_throughput,값/클록,1,측정,e40c9fa Icarus interp 시험
+interp_latency,클록,2,측정,e40c9fa Icarus interp 시험
+geglu_latency,클록,5,측정,e40c9fa Icarus geglu 시험. 표 보간 포함
+rotary_latency,클록,2,측정,e40c9fa Icarus rotary 시험. 한 쌍/클록
+residual_latency,클록,2,측정,e40c9fa Icarus residual 시험. 한 원소/클록
+mean_overhead,클록/쌍,52,측정,e40c9fa Icarus mean_pool 시험. 역수 50 및 끝의 2
+scan_cycles,클록/원소,,미정,e40c9fa에는 동적 최댓값 모듈 없음
+scan_passes,클록/원소,2,가정,최댓값 한 번과 반올림·저장 한 번. 보조 회로 한 벌에 클록당 값 하나
+dram_bandwidth,GB/s,12.8,어림,chip_inputs.csv의 LPDDR5 이론 대역. MaxSim의 메모리 접근에만 적용

@@ -46,9 +46,9 @@ class ChipMediumTest(unittest.TestCase):
             self.assertEqual(row["qk_s16xs16"]+row["av_u16xs16"],row["mac_16x16"])
         self.assertGreater(whole["mac_16x8"],attention["mac_16x8"])
         self.assertEqual(whole["mac_8x8"],0)
-        self.assertTrue(whole["reference"])
+        self.assertFalse(whole["reference"])
         for row in mixed:
-            self.assertFalse(row["reference"])
+            self.assertEqual(row["reference"],row["precision"]=="dynamic")
             self.assertEqual(sum(row[key] for key in ("mac_8x8","mac_16x8","mac_16x16")),narrow["mac_8x8"])
 
     def test_mixed_geometry_separates_query_keys_value_mix_and_gate(self):

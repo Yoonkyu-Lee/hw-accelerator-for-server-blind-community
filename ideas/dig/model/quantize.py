@@ -1,7 +1,8 @@
 """MiniLM safetensors 또는 ModernBERT ONNX와 FP32 보정 범위에서 정수 계수 ZIP을 만든다.
 
 쓰는 법: python quantize.py model.safetensors scales.json minilm-int8.zip
-ModernBERT(W8A16): python quantize.py --modern model.onnx modern-scales.json modern-w8a16.zip
+ModernBERT(기본 dynamic): python quantize.py --modern model.onnx modern-scales.json modern-dynamic.zip
+전체 s16 구성은 --precision all16으로 내보낸다.
 변환은 numpy와 배포 형식에 따라 onnx를 쓴다. 정수 모형은 표준 라이브러리로 읽고 계산한다.
 """
 import argparse
@@ -366,7 +367,7 @@ def main():
     cli.add_argument("output",type=Path)
     cli.add_argument("--modern",action="store_true")
     cli.add_argument("--precision",choices=("s8","attention16","all16",*MODERN_NARROW_PROFILES,*MODERN_DYNAMIC_PROFILES),
-                     help="기본은 ModernBERT 전체 s16 활성, MiniLM s8 활성")
+                     help="기본은 ModernBERT dynamic, MiniLM s8")
     args = cli.parse_args()
     calibration = loads(args.calibration.read_text(encoding="utf-8"))
     mode=args.precision or (MODERN_REFERENCE_PRECISION if args.modern else "s8")

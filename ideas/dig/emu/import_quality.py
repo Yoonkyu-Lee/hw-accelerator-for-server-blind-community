@@ -1,7 +1,7 @@
-"""첫 관문의 step2.json에서 원래 품질 수치를 그대로 가져온다.
+"""첫 관문과 모형·길이·후보 수·토큰 벡터의 품질 원본을 지도 CSV에 옮긴다.
 
-쓰기: python ideas/dig/emu/import_quality.py --run 256 work/측정/dig/2026-11-29-첫관문/step2.json --out work/해상도지도/quality.csv
---run은 그 실행의 입력 상한과 원본 경로다. 서로 다른 길이의 실행은 --run을 더 붙인다.
+쓰기: python ideas/dig/emu/import_quality.py --measurements work/측정/dig --out ideas/dig/emu/quality.csv
+전체 색인 사다리는 후보가 고정된 지도와 검색 범위가 달라 별도 표로 옮긴다.
 """
 import argparse
 import json
@@ -9,17 +9,40 @@ from decimal import Decimal
 from pathlib import Path
 import re
 
-from resolution import CHEAP, MAP_LENGTHS, QUALITY_FIELDS, UNKNOWN, write_rows
+from resolution import ALL_LENGTHS, CHEAP, MAP_DATASETS, QUALITY_FIELDS, UNKNOWN, write_rows
 
 DEPTH = re.compile(r"([a-z][a-z0-9_-]*)_K([1-9][0-9]*)")
+VECTOR_RUNS = {"late.json":32,"late_q256.json":256}
+MODELS = {"mid":"gte","minilm6":"small"}
+LADDER_FIELDS = ("run","dataset","index_model","index_query_length","rerank_length","k","ndcg10","kind","source")
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"),parse_float=Decimal)
+
+
+def source(path):
+    return f"work/측정/dig/{path.parent.name}/{path.name}"
+
+
+def point(dataset,model,length,k,vectors,result,origin):
+    row = dict(dataset=dataset,model=model,length=length,k=k,vectors=vectors)
+    for metric in ("ndcg10","hits10"):
+        value = result.get(metric)
+        if value is not None and (isinstance(value,bool) or not isinstance(value,(int,Decimal))):
+            raise ValueError(f"품질이 수치가 아니다 ({origin}, {metric})")
+        row[metric] = value
+        row[f"{metric}_kind"] = UNKNOWN if value is None else "측정"
+        row[f"{metric}_source"] = f"{origin}/{metric}"
+    return row
 
 
 def import_rows(runs):
     keys = set()
     for length, path in runs:
-        if length not in MAP_LENGTHS:
-            raise ValueError(f"지원하는 길이는 {MAP_LENGTHS}이다")
-        data = json.loads(path.read_text(encoding="utf-8-sig"), parse_float=Decimal)
+        if length not in ALL_LENGTHS:
+            raise ValueError(f"지원하는 길이는 {ALL_LENGTHS}이다")
+        data = read(path)
         for dataset, scores in data.items():
             for name, result in scores.items():
                 deep = DEPTH.fullmatch(name)
@@ -31,35 +54,104 @@ def import_rows(runs):
                 if key in keys:
                     raise ValueError(f"같은 자료·모형·길이·후보 수의 품질이 두 번 들어왔다 ({key})")
                 keys.add(key)
-                row = dict(zip(QUALITY_FIELDS[:4], key))
-                source = f"{path}#/{dataset}/{name}"
+                origin = f"{source(path)}#/{dataset}/{name}"
                 metadata = scores.get(f"{model}_meta", {})
                 pairs = metadata.get("pairs") if isinstance(metadata, dict) else None
                 questions = scores.get("n_q")
                 # 끝층 점수가 K×질문 수보다 적으면 그 깊이를 측정할 수 없다.
                 short = (k > 0 and type(pairs) is int and type(questions) is int and questions > 0
                          and pairs < k * questions)
-                for metric in ("ndcg10", "hits10"):
-                    value = None if short else result.get(metric)
-                    if value is not None and (isinstance(value, bool) or not isinstance(value, (int, Decimal))):
-                        raise ValueError(f"품질이 수치가 아니다 ({key}, {metric})")
-                    row[metric] = value
-                    row[f"{metric}_kind"] = UNKNOWN if value is None else "측정"
-                    row[f"{metric}_source"] = f"{source}/{metric}"
-                    if short:
+                row = point(dataset,MODELS.get(model,model),length,k,"",{} if short else result,origin)
+                if short:
+                    for metric in ("ndcg10","hits10"):
                         row[f"{metric}_source"] += f" (점수 {pairs:,}쌍, 필요 {k*questions:,}쌍)"
                 yield row
 
 
+def measured_rows(root):
+    gate,pick,late = (root/f"2026-11-29-{name}" for name in ("첫관문","모형고르기","미리계산"))
+    first = list(import_rows([(256,gate/"step2.json")]))
+    for row in first:
+        for length in ALL_LENGTHS if row["model"]==CHEAP else (row["length"],):
+            yield dict(row,length=length)
+    file = pick/"pick.json"
+    for dataset, models in read(file)["per_dataset"].items():
+        for model,result in models.items():
+            yield point(dataset,MODELS.get(model,model),256,100,"",result,f"{source(file)}#/per_dataset/{dataset}/{model}")
+    file = pick/"axes.json"
+    for model,series in read(file).items():
+        for i,row in enumerate(series):
+            for dataset,result in row["cells"].items():
+                yield point(dataset,model,row["L"],row["K"],"",result,
+                            f"{source(file)}#/{model}/{i}/cells/{dataset}")
+    for name,query in VECTOR_RUNS.items():
+        file = late/name
+        for dataset, row in read(file)["datasets"].items():
+            for config,result in row["configs"].items():
+                vectors,_,depth = config.partition("+gte")
+                if vectors.split("/")[0] not in ("colbert","lateon"):
+                    continue
+                k = int(depth or 0)
+                yield point(dataset,"gte",256,k,f"{vectors}-q{query}",result,
+                            f"{source(file)}#/datasets/{dataset}/configs/{config}")
+
+
+def quality_rows(root):
+    rows = {}
+    for row in measured_rows(root):
+        key = tuple(row[k] for k in QUALITY_FIELDS[:5])
+        old = rows.get(key)
+        if old is not None:
+            for metric in ("ndcg10","hits10"):
+                a,b = old[metric],row[metric]
+                if a is not None and b is not None and abs(a-b)>Decimal("1e-9"):
+                    raise ValueError(f"같은 품질 점의 출처가 어긋난다 ({key}, {a}, {b})")
+                if a is None and b is not None:
+                    for field in (metric,f"{metric}_kind",f"{metric}_source"):
+                        old[field] = row[field]
+        else:
+            rows[key]=row
+    by_config = {}
+    for (dataset,*config),row in rows.items():
+        by_config.setdefault(tuple(config),{})[dataset]=row
+        yield row
+    for config,group in by_config.items():
+        row = dict(zip(QUALITY_FIELDS[1:5],config),dataset="평균")
+        for metric in ("ndcg10","hits10"):
+            scores = [group.get(d,{}).get(metric) for d in MAP_DATASETS]
+            row[metric] = sum(scores)/len(scores) if all(x is not None for x in scores) else None
+            row[f"{metric}_kind"] = "어림" if row[metric] is not None else UNKNOWN
+            row[f"{metric}_source"] = "첫 관문의 네 자료 같은 비중 평균"
+        yield row
+
+
+def ladder_rows(root):
+    for file in sorted((root/"2026-11-29-미리계산").glob("ladder*.json")):
+        query = 256 if file.stem.endswith("q256") else 32
+        for dataset,models in read(file)["datasets"].items():
+            for model,value in models.items():
+                for k,key in ((0,"ndcg10"),(10,"gte10"),(20,"gte20")):
+                    if key in value:
+                        length = query if model in ("colbert","lateon") else 256 if model!="bm25" else ""
+                        yield dict(run=file.stem,dataset=dataset,index_model=model,index_query_length=length,
+                                   rerank_length=256 if k else "",k=k,ndcg10=value[key],
+                                   kind="측정",source=f"{source(file)}#/datasets/{dataset}/{model}/{key}")
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--run", action="append", nargs=2, metavar=("LENGTH", "STEP2_JSON"), required=True)
+    mode = cli.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--run", action="append", nargs=2, metavar=("LENGTH", "STEP2_JSON"))
+    mode.add_argument("--measurements",type=Path)
     cli.add_argument("--out", type=Path, required=True)
     args = cli.parse_args()
-    rows = list(import_rows((int(length), Path(path)) for length,path in args.run))
+    rows = list(quality_rows(args.measurements) if args.measurements else
+                import_rows((int(length),Path(path)) for length,path in args.run))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     write_rows(args.out, QUALITY_FIELDS, rows)
-    print(f"첫 관문 품질 {len(rows)}행을 옮김 ({args.out})")
+    if args.measurements:
+        write_rows(args.out.with_name("ladder.csv"),LADDER_FIELDS,ladder_rows(args.measurements))
+    print(f"품질 {len(rows)}행을 옮김 ({args.out})")
 
 
 if __name__ == "__main__":

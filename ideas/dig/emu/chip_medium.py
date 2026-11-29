@@ -1,4 +1,5 @@
 """첫 관문의 ModernBERT를 기존 MiniLM 칩과 같은 예산의 재설계에서 비교한다.
+결정 122의 동적 칩과 지도에 쓰는 수치는 dynamic_sizing.py에서 낸다.
 실행: python ideas/dig/emu/chip_medium.py --trial --out work/중간사양
 가정: s8 선형 연산은 같은 줄에서 실행한다. RoPE·GeGLU·평균 모으기는 후처리 단가를 빌린다.
 가정: 고정 칩의 중간값이 넘치면 층마다 초과량을 외부 메모리에 한 번 쓰고 한 번 읽는다.
@@ -101,10 +102,10 @@ def precision_macs(length):
                    length=length,mac_8x8=m8,mac_16x8=m16,mac_16x16=mwide,
                    qk_s16xs16=mwide//2,av_u16xs16=mwide//2,kind=ROUGH,source=source)
     for mode,groups in MODERN_NARROW_PROFILES.items():
-        yield dict(precision=mode,reference=False,length=length,kind=ROUGH,source=source,
+        yield dict(precision=mode,reference=mode==MODERN_REFERENCE_PRECISION,length=length,kind=ROUGH,source=source,
                    **mixed_macs(length,groups))
     for mode,sites in MODERN_DYNAMIC_PROFILES.items():
-        yield dict(precision=mode,reference=False,length=length,kind=ROUGH,source=source,
+        yield dict(precision=mode,reference=mode==MODERN_REFERENCE_PRECISION,length=length,kind=ROUGH,source=source,
                    **mixed_macs(length,(),dynamic_inputs=sites))
 
 

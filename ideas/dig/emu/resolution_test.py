@@ -19,7 +19,7 @@ def quality(ndcg, hits):
 
 
 def curves():
-    return {("scifact", 128, model, k): quality(q, hits) for model,k,q,hits in (
+    return {("scifact",128,model,k,""):quality(q,hits) for model,k,q,hits in (
         ("cheap", 0, ".3", 1), ("small", 10, ".7", 3), ("small", 30, ".6", 2),
         ("small", 50, ".75", 3), ("small", 100, ".8", 4),
     )}
@@ -38,49 +38,64 @@ class ResolutionTest(unittest.TestCase):
 
         runs = [row(3, 1), row(3, 2), row(3, 4), row(30, 4)]
         self.assertEqual([p["k"] for p in runs], [10,10,50,100])
-        self.assertEqual([p["max_pairs"] for p in runs], [15,30,60,600])
+        self.assertEqual([p["costed_points"] for p in runs], [4,4,4,4])
         self.assertEqual([p["ndcg10"] for p in runs], sorted(p["ndcg10"] for p in runs))
         self.assertEqual(row(3,2), row(3,2))
         self.assertEqual(runs[1]["rerank_active_s"],D(".5"))
         self.assertEqual(runs[1]["rerank_s"],D(1))
         self.assertEqual(runs[1]["rerank_j"],D(2))
         self.assertNotIn("query_s", runs[1])
-        self.assertEqual(runs[1]["query_kind"],r.UNKNOWN)
+        self.assertEqual(runs[1]["boundary"],"준비된 후보")
 
     def test_lookup_cost_is_charged_per_query_and_prep_is_separate(self):
         cs = {("npu", "rerank", "small", 128, 0): cost(".1",2),
               ("npu", "lookup", "", 0, 1000): cost("1",3),
               ("npu", "embed", "", 0, 0): cost(".25",4)}
         row = r.row_for("scifact",1000,128,"npu",3,D(2),curves(),cs)
-        self.assertEqual((row["model"],row["k"],row["max_pairs"]),("small",10,15))
+        self.assertEqual((row["model"],row["k"]),("small",10))
         self.assertEqual((row["query_s"],row["query_j"]), (D("2.5"),D(5)))
-        self.assertEqual((row["index_active_s"],row["index_s"],row["index_j"]),(D(250),D(500),D(1000)))
         self.assertEqual((row["delta_ndcg10"],row["delta_hits10"]),(D(".4"),D(2)))
         cheap = r.row_for("scifact",1000,128,"npu",3,D(1),curves(),cs)
         self.assertEqual((cheap["model"],cheap["query_s"],cheap["query_j"]),("cheap",D(3),D(3)))
         not_enough = r.row_for("scifact",1000,128,"npu",3,D(".5"),curves(),cs)
         self.assertEqual(not_enough["status"],"예산 부족")
 
-    def test_unknown_prices_that_could_win_are_not_ranked_as_a_loss(self):
+    def test_unpriced_options_are_counted_alongside_the_known_choice(self):
         q = curves()
-        q["scifact",128,"mid",30] = quality(".9",5)
+        q["scifact",128,"mid",30,""] = quality(".9",5)
         cs = {("npu","rerank","small",128,0):cost(".05",2)}
         row = r.row_for("scifact",1000,128,"npu",30,D(2),q,cs)
-        self.assertEqual(row["status"], r.UNKNOWN)
+        self.assertEqual(row["status"],r.ESTIMATE)
+        self.assertEqual(row["unmodeled_points"],1)
+        self.assertEqual(row["model"],"small")
         self.assertEqual(row["costed_points"], 4)
         self.assertEqual(r.row_for("scifact",1000,256,"npu",30,D(2),q,cs)["status"],r.UNKNOWN)
-        q["scifact",128,"small",1000] = None
-        q["scifact",128,"mid",30] = quality(".1",0)
-        # 질 수밖에 없는 점의 비용과 예산 밖 점의 품질은 선택을 바꾸지 않는다.
-        known = r.row_for("scifact",1000,128,"npu",3,D(2),q,cs)
-        self.assertEqual(known["model"],"small")
-        self.assertEqual(known["k"],50)
 
-    def test_counts_capacity_before_quality_is_available(self):
+    def test_missing_quality_stays_unknown(self):
         cs = {("npu","rerank","small",128,0):cost(".1",2)}
         row = r.row_for("scifact",1000,128,"npu",3,D(2),{},cs)
-        self.assertEqual(row["max_pairs"],30)
         self.assertEqual(row["status"],r.UNKNOWN)
+
+    def test_unknown_power_preserves_time_only_choice(self):
+        q=curves()
+        q["scifact",128,"gte",10,"lateon/int8-q32"]=quality(".9",5)
+        cs={("gpu","rerank","small",128,0):(D(".1"),None,"측정 지연"),
+            ("gpu","rerank","gte",128,0):(D(".05"),None,"측정 지연"),
+            ("gpu","vectors","lateon/int8-q32",128,0):(D(".1"),None,"측정 지연")}
+        point=r.row_for("scifact",1000,128,"gpu",1,D(2),q,cs)
+        self.assertEqual((point["status"],point["basis"]),("미정","시간만"))
+        self.assertEqual((point["vectors"],point["rerank_s"],point["rerank_j"]),("lateon/int8-q32",D(".6"),None))
+
+    def test_night_charges_the_idle_power_through_the_entire_window(self):
+        cs={("gpu","embed","",0,0):(D(".2"),None,"측정 지연"),
+            ("chip","idle","",0,0):cost(1,".5"),
+            ("chip","embed","",0,0):cost(".2",3)}
+        night={(x["device"],x["documents"]):x for x in r.night_rows(("gpu","chip"),cs,D(2))}
+        self.assertEqual(night["gpu",1_000_000]["time_only_documents"],144000)
+        self.assertEqual(night["gpu",1_000_000]["status"],"미정")
+        self.assertEqual((night["chip",1_000_000]["vector_documents"],night["chip",1_000_000]["night_j"]),
+                         (86400,D(57600)))
+        self.assertEqual(night["chip",1000]["night_j"],D(14900))
 
     def test_counts_all_chip_cells_including_same_worse_and_unknown(self):
         q = curves()
@@ -89,7 +104,8 @@ class ResolutionTest(unittest.TestCase):
               ("a","rerank","small",128,0):cost("1",1),
               ("b","rerank","small",128,0):cost(".2",1)}
         items = [r.row_for("scifact",1000,128,n,3,D(2),q,cs) for n in roles]
-        self.assertEqual([(z["same"],z["worse"],z["unknown"],z["same_or_worse"]) for z in r.comparisons(items,roles)],
+        strict=[z for z in r.comparisons(items,roles) if z["basis"]=="시간·전력"]
+        self.assertEqual([(z["same"],z["worse"],z["unknown"],z["same_or_worse"]) for z in strict],
                          [(0,1,0,1),(1,0,0,1),(0,0,1,0)])
 
     def test_demo_reads_the_imports_and_writes_all_axes(self):
@@ -124,18 +140,17 @@ class ResolutionTest(unittest.TestCase):
             self.assertTrue(all(word in first for word in ("측정","추정","미정")))
             with (path/"map.csv").open(encoding="utf-8",newline="") as stream:
                 table = list(csv.DictReader(stream))
-            self.assertEqual(len(table), len(r.MAP_DATASETS)*len(r.MAP_CORPUS_SIZES)*
-                             len(r.MAP_LENGTHS)*len(devices)*len(r.MAP_WAIT_S))
+            self.assertEqual(len(table),len(r.MAP_DATASETS)*len(r.MAP_CORPUS_SIZES)*len(devices)*len(r.QUERY_WAITS))
             row = next(e for e in table if (e["dataset"],e["documents"],e["length"],e["wait_s"],e["device"])
                        == ("scifact","1000","128","30","npu"))
             self.assertEqual((row["model"],row["k"],row["query_j"]),("small","10","1.10"))
-            self.assertEqual((row["budget_w"],row["budget_source"]),("2","지휘가 가정함"))
+            self.assertEqual(row["budget_w"],"2")
             self.assertTrue(any(e["device"]=="chip_low" and e["status"]==r.UNKNOWN for e in table))
             self.assertEqual([z["documents"] for z in r.collection()],[60,240,30720])
-            before = [(path/name).read_bytes() for name in ("map.csv","comparison.csv","collection.csv")]
+            before = [(path/name).read_bytes() for name in ("map.csv","comparison.csv","collection.csv","night.csv")]
             with patch.object(sys,"argv",argv),redirect_stdout(io.StringIO()):
                 r.main()
-            self.assertEqual(before,[(path/name).read_bytes() for name in ("map.csv","comparison.csv","collection.csv")])
+            self.assertEqual(before,[(path/name).read_bytes() for name in ("map.csv","comparison.csv","collection.csv","night.csv")])
 
     def test_import_does_not_certify_a_k_larger_than_the_scored_pairs(self):
         with tempfile.TemporaryDirectory() as temp:
