@@ -1,0 +1,221 @@
+"""정수 추론의 비트 정답. 시간이나 부채널 방어는 구현 범위 밖이다.
+
+I-BERT의 정수 비선형화와 GELU의 원식을 따른다. 여기서는 exp/GELU/tanh를
+선형 보간 표로, 층 정규화를 정수 제곱근으로 구현한다.
+https://proceedings.mlr.press/v139/kim21d.html
+https://arxiv.org/abs/1606.08415
+들어오는 지정 폭은 검사하고, 연산 결과는 명시한 폭으로 끝에서 한 번 포화한다.
+"""
+from math import isqrt
+
+from params import (
+    ACC_MAX, ACC_MIN, ACT_MAX, ACT_MIN, ACTIVATION_FRAC, HIDDEN, LOGIT_FRAC, LUT_FRAC,
+    MULT_FRAC, NORM_AFFINE_FRAC, NORM_ROOT_FRAC, NORM_VALUE_FRAC, POSITIONS, PROB_MAX,
+    RESIDUAL_MAX, RESIDUAL_MIN, SCALE_FRAC,
+)
+from tables import EXP_U8, GELU_TAIL_Q12, TANH_Q12
+
+
+def round_div(x, den):
+    """분모가 양수인 정수 나눗셈. 가장 가까운 정수로, 정확히 절반이면 0에서 멀어지게."""
+    if type(x) is not int or type(den) is not int or den <= 0:
+        raise ValueError("양수 분모와 정수 분자가 필요하다")
+    rounded = (abs(x) + den // 2) // den
+    return -rounded if x < 0 else rounded
+
+
+def round_shift(x, shift):
+    """부호 있는 정수를 2**shift로 나눈다. 절반은 0에서 멀어지게."""
+    if type(x) is not int or type(shift) is not int or shift < 0:
+        raise ValueError("정수와 음이 아닌 밀기 폭이 필요하다")
+    if shift == 0:
+        return x
+    rounded = (abs(x) + (1 << (shift - 1))) >> shift
+    return -rounded if x < 0 else rounded
+
+
+def sat(x, low, high):
+    """수학적 정수를 명시한 양 끝에 포화한다."""
+    return min(high, max(low, x))
+
+
+def values(data, low, high):
+    """넘치는 정수와 정수 아닌 입력을 경계에서 거부한다."""
+    if any(type(x) is not int or not low <= x <= high for x in data):
+        raise ValueError(f"지정한 정수 폭 밖의 입력 ({low}~{high})")
+
+
+def matrix(rows, low=ACT_MIN, high=ACT_MAX):
+    """비어 있지 않은 행렬의 행 너비와 입력 범위를 확인한다."""
+    if not rows or not rows[0]:
+        raise ValueError("빈 행렬")
+    width = len(rows[0])
+    for row in rows:
+        if len(row) != width:
+            raise ValueError("행 너비가 다르다")
+        values(row, low, high)
+    return width
+
+
+def requantize(acc, multiplier):
+    """s32 누산 × u31 Q23 계수 → 절반은 0 밖으로 반올림 → s8 포화."""
+    values((acc,), ACC_MIN, ACC_MAX)
+    values((multiplier,), 0, ACC_MAX)
+    return sat(round_shift(acc * multiplier, MULT_FRAC), ACT_MIN, ACT_MAX)
+
+
+def linear_acc(x, weight, bias):
+    """s8 입력·출력별 s8 가중치와 s32 편향 → s32. 내적에 편향을 더한 뒤 한 번 포화."""
+    width = matrix(x)
+    if width != matrix(weight) or len(weight) != len(bias) or width > ACC_MAX // (ACT_MIN * ACT_MIN):
+        raise ValueError("내적의 폭, 출력 수 또는 누산 범위가 맞지 않는다")
+    values(bias, ACC_MIN, ACC_MAX)
+    return [[sat(sum(a * b for a, b in zip(row, column)) + c, ACC_MIN, ACC_MAX)
+             for column, c in zip(weight, bias)] for row in x]
+
+
+def linear(x, coeff):
+    """s8 입력에 s8 가중치, s32 편향, 출력별 u31 Q23을 적용해 s8을 얻는다."""
+    weight, bias, multipliers = coeff
+    if len(multipliers) != len(bias):
+        raise ValueError("출력별 배율 수가 다르다")
+    values(multipliers, 0, ACC_MAX)
+    acc = linear_acc(x, weight, bias)
+    return [[sat(round_shift(x * m, MULT_FRAC), ACT_MIN, ACT_MAX)
+             for x, m in zip(row, multipliers)] for row in acc]
+
+
+def residual(a, b, multipliers):
+    """두 s8 행렬을 u31 Q23 계수로 정렬해 더하고, 한 번 반올림한 s16을 정규화에 보낸다."""
+    if matrix(a) != matrix(b) or len(a) != len(b) or len(multipliers) != 2:
+        raise ValueError("잔차 크기나 배율 수가 다르다")
+    values(multipliers, 0, ACC_MAX)
+    m, n = multipliers
+    return [[sat(round_shift(x * m + y * n, MULT_FRAC), RESIDUAL_MIN, RESIDUAL_MAX)
+             for x, y in zip(row, other)] for row, other in zip(a, b)]
+
+
+def embedding(ids, types, coeff):
+    """토큰·위치·구분 세 s8 행을 u31 Q23 계수로 정렬한 뒤 합산해 s16으로 포화한다."""
+    word, position, segment, multipliers = coeff
+    if not ids or len(ids) > len(position) or len(ids) != len(types) or len(multipliers) != 3:
+        raise ValueError("임베딩 입력의 길이가 맞지 않는다")
+    values(ids, 0, len(word)-1)
+    values(types, 0, len(segment)-1)
+    values(multipliers, 0, ACC_MAX)
+    a, b, c = [word[i] for i in ids], position[:len(ids)], [segment[i] for i in types]
+    if matrix(a) != matrix(b) or matrix(a) != matrix(c):
+        raise ValueError("임베딩 벡터의 폭이 맞지 않는다")
+    x, y, z = multipliers
+    return [[sat(round_shift(v*x+p*y+t*z, MULT_FRAC), RESIDUAL_MIN, RESIDUAL_MAX)
+             for v, p, t in zip(w, s, k)] for w, s, k in zip(a,b,c)]
+
+
+def lookup(table, x, fractional_bits):
+    """0 이상의 고정소수점 위치를 선형 보간한다. 마지막 칸부터는 표 끝의 값이다."""
+    bits = fractional_bits - LUT_FRAC
+    index, fraction = divmod(x, 1 << bits)
+    if index >= len(table) - 1:
+        return table[-1]
+    a, b = table[index:index+2]
+    return a + round_shift((b-a)*fraction, bits)
+
+
+def activation_table(kind, scale_in, scale_out):
+    """Q24 양의 두 배율로 s8→s8의 GELU 또는 tanh 표를 만든다. 표 주소는 입력+128."""
+    values((scale_in, scale_out), 1, ACC_MAX)
+    if kind not in ("gelu", "tanh"):
+        raise ValueError("비선형 표의 종류를 모른다")
+    table = []
+    for i in range(ACT_MIN, ACT_MAX+1):
+        x = round_shift(i*scale_in, SCALE_FRAC-ACTIVATION_FRAC)
+        if kind == "gelu":
+            y = max(0, x) - lookup(GELU_TAIL_Q12, abs(x), ACTIVATION_FRAC)
+        else:
+            y = lookup(TANH_Q12, abs(x), ACTIVATION_FRAC)
+            if x < 0:
+                y = -y
+        table.append(sat(round_div(y << (SCALE_FRAC-ACTIVATION_FRAC), scale_out), ACT_MIN, ACT_MAX))
+    return table
+
+
+def activation(x, table):
+    """s8 입력을 256개 s8 출력의 사전 계산 GELU 또는 tanh 표로 바꾼다."""
+    matrix(x)
+    if len(table) != ACT_MAX-ACT_MIN+1:
+        raise ValueError("활성 표의 길이가 맞지 않는다")
+    values(table, ACT_MIN, ACT_MAX)
+    return [[table[v-ACT_MIN] for v in row] for row in x]
+
+
+gelu = tanh = activation
+
+
+def layer_norm(x, coeff):
+    """s16 행, s32 Q18 감마·베타와 u31 분산 분자 보정 → s8."""
+    gamma, beta, epsilon = coeff
+    width = matrix(x, RESIDUAL_MIN, RESIDUAL_MAX)
+    if width > HIDDEN or len(gamma) != width or len(beta) != width:
+        raise ValueError("층 정규화의 폭이 맞지 않는다")
+    values(gamma, ACC_MIN, ACC_MAX)
+    values(beta, ACC_MIN, ACC_MAX)
+    values((epsilon,), 1, ACC_MAX)
+    out = []
+    for row in x:
+        total = sum(row)
+        variance = width*sum(v*v for v in row) - total*total + epsilon
+        root = isqrt(variance << (2*NORM_ROOT_FRAC))
+        scaled = [round_div((width*v-total) << (NORM_ROOT_FRAC+NORM_VALUE_FRAC), root) for v in row]
+        out.append([sat(round_shift(v*g + (b << NORM_VALUE_FRAC), NORM_AFFINE_FRAC+NORM_VALUE_FRAC),
+                        ACT_MIN, ACT_MAX) for v,g,b in zip(scaled,gamma,beta)])
+    return out
+
+
+def softmax(logits, valid):
+    """s32 Q8 점수를 안정화해 U8 exp 가중치와 U17 행 합을 낸다. 실제 확률은 가중치/행 합."""
+    if not logits or len(logits) != len(valid) or len(logits) > POSITIONS or not any(valid):
+        raise ValueError("유효한 키가 없거나 마스크 길이가 다르다")
+    values(logits, ACC_MIN, ACC_MAX)
+    if any(type(k) is not bool for k in valid):
+        raise ValueError("마스크는 참과 거짓으로 준다")
+    largest = max(s for s, ok in zip(logits, valid) if ok)
+    weights = [lookup(EXP_U8, largest-s, LOGIT_FRAC) if ok else 0 for s,ok in zip(logits, valid)]
+    return weights, sum(weights)
+
+
+def weighted_values(weights, value, multiplier):
+    """U8 가중치와 s8 값의 s32 내적을 행 합으로 나누고 u31 Q23 계수를 적용해 s8."""
+    matrix(value)
+    values(weights, 0, PROB_MAX)
+    values((multiplier,), 0, ACC_MAX)
+    denom = sum(weights)
+    if not denom or len(value) != len(weights) or len(weights) > POSITIONS:
+        raise ValueError("값 섞기의 길이나 가중치 합이 맞지 않는다")
+    return [sat(round_div(sum(w*v for w,v in zip(weights,col))*multiplier, denom << MULT_FRAC), ACT_MIN, ACT_MAX)
+            for col in zip(*value)]
+
+
+def attention(q, k, v, heads, logit_multiplier, context_multiplier, valid):
+    """s8 질의 행마다 모든 s8 키·값을 읽어 s8 문맥 한 행을 낸다. 점수는 s32 Q8이다."""
+    width = matrix(q)
+    if (heads <= 0 or width > HIDDEN or width % heads or matrix(k) != width or matrix(v) != width or
+            not len(q) <= len(k) == len(v) == len(valid) <= POSITIONS):
+        raise ValueError("주의 헤드나 입력 차원이 맞지 않는다")
+    values((logit_multiplier, context_multiplier), 0, ACC_MAX)
+    size = width // heads
+    result = [[] for _ in q]
+    for start in range(0, width, size):
+        keys = [row[start:start+size] for row in k]
+        content = [row[start:start+size] for row in v]
+        for row, out in zip(q, result):
+            a = row[start:start+size]
+            logits = [sat(round_shift(sum(x*y for x,y in zip(a,b))*logit_multiplier, MULT_FRAC), ACC_MIN, ACC_MAX)
+                      for b in keys]
+            weights, _ = softmax(logits, valid)
+            out.extend(weighted_values(weights, content, context_multiplier))
+    return result
+
+
+def first(x):
+    """s8 토큰 행렬의 첫 행(분류 토큰)만 돌려준다."""
+    return x[:1]

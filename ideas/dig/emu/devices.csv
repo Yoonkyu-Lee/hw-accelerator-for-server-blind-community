@@ -1,0 +1,6 @@
+device,name,role
+cpu_one,프로세서 한 코어,cpu
+cpu_all,프로세서 전체,cpu
+npu,Intel NPU(같은 체급 대리),npu
+chip_low,설계 칩 낮은 사양,chip
+chip_high,설계 칩 높은 사양,chip
