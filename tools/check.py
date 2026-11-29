@@ -44,10 +44,10 @@ def split_idea(parts):
 
 
 def tracked_files():
-    """work/와 빌드 산출물을 뺀, 저장소에 들어갈 파일."""
-    skip = {".git", "work", "target", "__pycache__"}
-    return [p for p in ROOT.rglob("*")
-            if p.is_file() and not skip & set(p.relative_to(ROOT).parts)]
+    """저장소에 들어갈 파일. 무엇을 빼는지는 .gitignore 한 곳이 정한다."""
+    out = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                         cwd=ROOT, capture_output=True, check=True).stdout.decode("utf-8")
+    return [ROOT / name for name in out.split(chr(0)) if name and (ROOT / name).is_file()]
 
 
 def layout():
