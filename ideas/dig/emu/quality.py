@@ -8,6 +8,7 @@ import json
 import math
 import pickle
 from collections import Counter, defaultdict
+from hashlib import file_digest
 from pathlib import Path
 import random
 import re
@@ -40,7 +41,9 @@ WORDS = re.compile(r"[a-z0-9]+")
 
 
 def save(path, value):
-    path.write_text(json.dumps(value,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
+    temp = path.with_suffix(path.suffix+".tmp")
+    temp.write_text(json.dumps(value,indent=2,ensure_ascii=False)+"\n",encoding="utf-8")
+    temp.replace(path)
 
 
 def rows(path):
@@ -378,7 +381,8 @@ def gate_scores(path):
         return PlainScores(stream).load()
 
 
-def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, float_cache):
+def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, float_cache, resume=False,
+                    shard=(0,1)):
     """같은 FiQA 후보에서 시험 물음의 앞부분으로 순위 보존, 전체로 nDCG를 잰다."""
     docs,questions,labels = gate_data(data/"fiqa")
     fixed = json.loads(audit.read_text(encoding="utf-8"))
@@ -392,9 +396,19 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
         eligible.extend((c["id"],doc) for doc,encoded in zip(ids,tokens) if len(encoded.ids) == MAP_LENGTHS[-1])
     correlation = random.Random(SEED).sample(eligible,EVAL_QUERIES*CORRELATION_PER_QUERY)
     correlation_set = set(correlation)
-    save(out/"modern-evaluation-cases.json",{"cases":cases,"correlation":correlation,"seed":SEED,
-                                             "overlap_queries":EVAL_QUERIES,
-                                             "float_cache":str(float_cache) if float_cache else None})
+    sources = {}
+    for key,path in (("bundle",bundle),("fp32",model_path),("fp16",float_cache)):
+        if path is not None:
+            with path.open("rb") as file:
+                sources[key] = file_digest(file,"sha256").hexdigest()
+    plan = {"cases":cases,"correlation":[list(key) for key in correlation],"seed":SEED,
+            "overlap_queries":EVAL_QUERIES,"float_cache":str(float_cache) if float_cache else None,"sources":sources}
+    plan_path = out/"modern-evaluation-cases.json"
+    if resume:
+        if json.loads(plan_path.read_text(encoding="utf-8")) != plan:
+            raise ValueError("이전 평가의 물음·후보·상관 표본 또는 FP16 출처가 다르다")
+    else:
+        save(plan_path,plan)
     cached = gate_scores(float_cache) if float_cache else None
     fp = session(str(model_path.resolve()),threads)
     net = load(bundle,unpack=numpy_unpack)
@@ -433,19 +447,32 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
 
     focused = [dict(c,docs=[doc for doc in c["docs"] if (c["id"],doc) in correlation_set]) for c in cases[:EVAL_QUERIES]]
     matched = {}
-    for c in focused:
-        matched.update(score([c]))
-        print(f'FiQA 256토큰 상관 표본 {len(matched)}/{len(correlation)}쌍',flush=True)
+    corr_path = out/"modern-correlation.json"
+    if resume and corr_path.exists():
+        previous = json.loads(corr_path.read_text(encoding="utf-8"))
+        matched = {(r["query"],r["doc"]):r for r in previous["scores"]}
+        if matched.keys() != correlation_set or previous["integer_gemm"] != gemm:
+            raise ValueError("이전 순위 상관의 표본이나 커널이 다르다")
+    else:
+        for c in focused:
+            matched.update(score([c]))
+            print(f'FiQA 256토큰 상관 표본 {len(matched)}/{len(correlation)}쌍',flush=True)
     pairs = [matched[key] for key in correlation]
     result = dict(integer_gemm=gemm,float_reference="첫 관문 FP16" if cached else "FP32",
                   correlation_pairs=len(pairs),
                   spearman_fp32=spearman([r["fp32"] for r in pairs],[r["int8"] for r in pairs]),
                   spearman_float=spearman([r["float"] for r in pairs],[r["int8"] for r in pairs]))
-    save(out/"modern-correlation.json",dict(result,scores=[dict(query=q,doc=d,**matched[q,d]) for q,d in correlation]))
+    save(corr_path,dict(result,scores=[dict(matched[q,d],query=q,doc=d) for q,d in correlation]))
     print(f'FiQA FP32 순위 상관 {result["spearman_fp32"]:.6f}',flush=True)
 
-    scored = []
-    for c in cases:
+    all_path = out/"fiqa-scores.json"
+    part,parts = shard
+    scoring_cases = cases[part::parts]
+    scored = json.loads(all_path.read_text(encoding="utf-8")) if resume and all_path.exists() else []
+    if len(scored) > len(scoring_cases) or any(r["id"] != c["id"] or r["pairs"].keys() != set(c["docs"])
+                                               for r,c in zip(scored,scoring_cases)):
+        raise ValueError("이전 FiQA 점수의 후보가 다르다")
+    for c in scoring_cases[len(scored):]:
         query = c["id"]
         missing = [doc for doc in c["docs"] if (query,doc) not in matched]
         fresh = score([dict(c,docs=missing)])
@@ -454,10 +481,12 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
         overlap = len(set(a[:10]) & set(b[:10]))
         scores = [ndcg(r,c["labels"]) for r in (a,b)]
         scored.append(dict(id=c["id"],overlap=overlap,ndcg_float=scores[0],ndcg_int8=scores[1],pairs=pairs))
-        print(f'FiQA {len(scored)}/{len(cases)} 물음 {c["id"]} 겹침 {overlap}/10 '
+        print(f'FiQA {len(scored)}/{len(scoring_cases)} 물음 {c["id"]} 겹침 {overlap}/10 '
               f'nDCG {scores[0]:.4f} → {scores[1]:.4f}',flush=True)
-        save(out/"fiqa-scores.json",scored)
+        save(all_path,scored)
 
+    if parts != 1:
+        return
     result.update(queries=len(scored),candidates=len(cases[0]["docs"]),overlap_queries=EVAL_QUERIES,
                   top10_mean_overlap=sum(r["overlap"] for r in scored[:EVAL_QUERIES])/EVAL_QUERIES,
                   ndcg_float=sum(r["ndcg_float"] for r in scored)/len(scored),
@@ -486,6 +515,9 @@ def main():
     p.add_argument("--gemm",choices=("fp64","ort-int8"),default="fp64",
                    help="ModernBERT 검증 내적. ORT 사용 때 전체 모형을 FP64와 먼저 대조한다")
     p.add_argument("--threads",type=int,choices=range(1,5),default=1,help="ModernBERT의 ORT 작업 스레드")
+    p.add_argument("--resume",action="store_true",help="같은 ModernBERT 가중치로 완료한 물음을 다시 쓰지 않는다")
+    p.add_argument("--shard",nargs=2,type=int,metavar=("INDEX","TOTAL"),default=(0,1),
+                   help="FiQA 원본을 나눠 잴 물음의 번호와 전체 갈래 수")
     a = p.parse_args()
     tok = tokenizer(a.tokenizer,a.max_length)
     if a.action == "calibrate":
@@ -507,7 +539,11 @@ def main():
             if a.gate_cases is None or a.max_length != MAP_LENGTHS[-1]:
                 p.error("ModernBERT 평가는 --gate-cases와 지도에서 가장 긴 길이가 필요하다")
             a.output.mkdir(parents=True,exist_ok=True)
-            modern_evaluate(a.data,a.onnx,a.bundle,a.gate_cases,tok,a.output,a.gemm,a.threads,a.float_cache)
+            part,parts = a.shard
+            if not 0 <= part < parts <= 30:
+                p.error("FiQA 갈래 번호의 범위가 맞지 않는다")
+            modern_evaluate(a.data,a.onnx,a.bundle,a.gate_cases,tok,a.output,a.gemm,a.threads,a.float_cache,
+                            a.resume,a.shard)
             return
         cases_path = a.cases if a.cases is not None else a.output/"cases.json"
         cases = json.loads(cases_path.read_text(encoding="utf-8"))
