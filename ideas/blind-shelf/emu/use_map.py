@@ -3,7 +3,7 @@ import argparse
 from contextlib import ExitStack
 import csv
 from itertools import product
-from math import inf, isclose, isfinite
+from math import inf, isclose
 from pathlib import Path
 
 from map_costs import CHIP, DIRECT, PROTOCOLS, REDUCED, cost_profile, wire_profile
@@ -22,20 +22,20 @@ def csv_writer(directory, name, header, stack):
     return writer
 
 
-def write_map(directory, chip_gib_per_s):
+def write_map(directory):
     directory.mkdir(parents=True, exist_ok=True)
     template_sizes = tuple(map(len, new_templates()))
     methods, devices = range(len(PROTOCOLS)), range(len(COSTS))
-    profiles = {(method, device): cost_profile(method, device, chip_gib_per_s)
+    profiles = {(method, device): cost_profile(method, device)
                 for method, device in product(methods, devices)}
-    instant = {method: cost_profile(method, CHIP, inf) for method in (DIRECT, REDUCED)}
+    instant = {method: cost_profile(method, CHIP, instant=True) for method in (DIRECT, REDUCED)}
     titles = ("boxes", "documents", "upload_bps", "searches_per_box", "protocol", "device", "status")
     with ExitStack() as stack:
         results = csv_writer(directory, "results.csv", (*titles, *METRICS), stack)
         map_rows = csv_writer(directory, "summary.csv", ("boxes", "documents", "searches_per_box",
                               *(str(bps) for bps in MAP_UP_BPS)), stack)
         costs = csv_writer(directory, "costs.csv", ("protocol", "device", "fixed_host_compute_s",
-                           "host_compute_s_per_gib", "read_s_per_gib", "chip_work_s_per_gib", "time_source",
+                           "host_compute_s_per_gib", "read_s_per_gib", "chip_work_s_per_gib", "fixed_chip_work_s", "time_source",
                            "display_package_w", "power_kind", "power_source"), stack)
         wires = csv_writer(directory, "wire.csv", ("protocol", "documents", "first_upload_bytes",
                            "first_download_bytes", "query_bytes", "reply_bytes", "source"), stack)
@@ -66,7 +66,7 @@ def write_map(directory, chip_gib_per_s):
                         if profile[3] is None:
                             results.writerow((*row, "미정", *([None] * len(METRICS))))
                             continue
-                        key = (method, *profile[:4])
+                        key = (method, *profile[:5])
                         if key not in compared:
                             compared[key] = summary(simulate_searches(boxes, edges, agenda, method,
                                                                       profile, template_sizes))
@@ -95,12 +95,7 @@ def write_map(directory, chip_gib_per_s):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--chip-gib-per-s", type=float, help="칩이 초당 처리하는 원본 서재 GiB")
-    args = parser.parse_args()
-    rate = args.chip_gib_per_s
-    if rate is not None and (not isfinite(rate) or rate <= 0):
-        parser.error("칩 처리량은 유한한 양수여야 한다")
-    write_map(args.directory, rate)
+    write_map(parser.parse_args().directory)
 
 
 if __name__ == "__main__":

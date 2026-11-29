@@ -1,4 +1,5 @@
 """쓸모지도의 통신 비용과 칩 안팎 처리 시간을 출처와 함께 둔다."""
+from chip_costs import chip_time_rates
 from params import MAP_DOCS, N, SEARCH_DIM
 from search import shelf_poly_count
 from town_costs import COSTS, GPU_BYTES_PER_S
@@ -51,16 +52,20 @@ ALL = (0.0003437, 0.0736876, 0.1456601, 0.5377213)
 SINGLE = (0.0005659, 0.0787738, 0.1604195, 3.3979979)
 # 의도.md의 조각 받기 단계별 측정, 한 코어·원본 서재 1 GiB.
 SPIRAL_EXPAND_S, SPIRAL_FOLD_S, SPIRAL_PACK_S = 0.50, 1.19, 0.004
+# 추정: count_fetch의 384 MiB 받기, 단계별로 따로 잰 펼치기·접기·싸기의 칩 대상 시간 비율.
+SPIRAL_SINGLE_SHARE = (0.4986, 0.6573, 0.4074)
+SPIRAL_ALL_SHARE = (0.1836, 0.6492, 0.2118)
 SIMPLE_ONLINE_S = 0.07  # work/조사/기준선.md, 단일 코어·메모리에 올린 서재 1 GiB 예비 측정.
 
 
-def cost_profile(method, device, chip_gib_per_s=None):
-    """고정 호스트 연산 초, GiB당 호스트 연산·읽기·칩 대상 초와 출처를 돌려준다."""
-    unavailable = device == CHIP and chip_gib_per_s is None
+def cost_profile(method, device, *, instant=False):
+    """고정 호스트 초, GiB당 호스트·읽기·칩 대상 초, 고정 칩 대상 초와 출처를 준다."""
+    chip_fixed, chip_byte = chip_time_rates(method == REDUCED, instant=instant) if device == CHIP else (0, 0)
+    unavailable = device == CHIP and chip_byte is None
     if method == COPY:
-        return (0, 0, 0, None if unavailable else 0, "어림: 복사본으로 찾아 내주는 쪽은 전송만 함")
+        return (0, 0, 0, None if unavailable else 0, 0, "어림: 복사본으로 찾아 내주는 쪽은 전송만 함")
     if method == HINT:
-        return (0, SIMPLE_ONLINE_S, 0, None if unavailable else 0,
+        return (0, SIMPLE_ONLINE_S, 0, None if unavailable else 0, 0,
                 "예비 측정: 단일 코어 온라인 처리. 힌트 전처리 시간 미측정")
 
     factor = GIB / shelf_bytes(SEARCH_ANCHOR)
@@ -71,9 +76,16 @@ def cost_profile(method, device, chip_gib_per_s=None):
         kernel = GIB / GPU_BYTES_PER_S
         source = "추정: 의도.md의 Intel Arc 처리량과 CPU 전체의 검색 호스트 비용"
     elif device == CHIP:
-        kernel = None if unavailable else 1 / chip_gib_per_s
-        source = "추정: CPU 전체의 검색 호스트 비용. 칩 시간은 원본 처리량 입력에서 구함"
+        kernel = None if unavailable else chip_byte * GIB
+        source = "추정: CPU 전체의 호스트 비용과 법별 연산 수에서 환산. 칩은 사이클·주파수·줄 짝 수가 필요함"
     if method == REDUCED:
-        fixed, pack = SPIRAL_EXPAND_S + SPIRAL_PACK_S, SPIRAL_FOLD_S
-        source += ". 추정: 같은 검색 훑기에 의도.md의 펼치기·접기·싸기를 호스트 비용으로 대입"
-    return fixed, pack, read, kernel, source
+        expand, fold, pack_share = SPIRAL_SINGLE_SHARE if device == CPU_SINGLE else SPIRAL_ALL_SHARE
+        fixed_target = SPIRAL_EXPAND_S * expand + SPIRAL_PACK_S * pack_share
+        fold_target = SPIRAL_FOLD_S * fold
+        fixed = SPIRAL_EXPAND_S + SPIRAL_PACK_S - fixed_target
+        pack = SPIRAL_FOLD_S - fold_target
+        if device != CHIP:
+            chip_fixed = fixed_target
+            kernel += fold_target
+        source += ". 추정: 받기의 펼치기·접기·싸기를 더하고, count_fetch의 단계별 비율로 칩 안팎을 가름"
+    return fixed, pack, read, kernel, chip_fixed, source

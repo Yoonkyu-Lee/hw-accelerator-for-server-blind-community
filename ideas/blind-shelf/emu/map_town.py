@@ -30,12 +30,12 @@ def simulate_searches(boxes, edges, agenda, method, costs, template_sizes, daily
     documents = [box[2] for box in boxes]
     events, results, cached_at = [], [], {}
     serial = count()
-    fixed, host, read, kernel = costs[:4]
+    fixed, host, read, kernel, chip_fixed = costs[:5]
 
     @cache
     def profile(docs):
         size_gib = shelf_bytes(docs) / GIB
-        accelerated_s = kernel * size_gib
+        accelerated_s = chip_fixed + kernel * size_gib
         compute_s = fixed + host * size_gib + accelerated_s
         return wire_profile(method, docs, template_sizes), compute_s + read * size_gib, compute_s, accelerated_s
 

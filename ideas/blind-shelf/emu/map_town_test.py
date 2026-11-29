@@ -1,9 +1,10 @@
 """지도 한 칸의 재현성, 전송 보존, 판본 갱신과 칩 비용 경계를 확인한다."""
 import unittest
+from unittest.mock import patch
 
-from map_costs import CHIP, COPY, CPU_ALL, DIRECT, HINT, PROTOCOLS, REDUCED, cost_profile, shelf_bytes, wire_profile
+from map_costs import CHIP, COPY, CPU_ALL, DIRECT, GIB, HINT, PROTOCOLS, REDUCED, cost_profile, shelf_bytes, wire_profile
 from map_town import map_neighborhood, simulate_searches
-from params import MAP_DOCS, MAP_SEARCHES, MAP_SIZES, MAP_UP_BPS, SEARCH_DIM, TOWN_SEED
+from params import MAP_DOCS, MAP_SEARCHES, MAP_SIZES, MAP_UP_BPS, N, SEARCH_DIM, TOWN_SEED
 from town_wire import new_templates
 
 
@@ -51,15 +52,23 @@ class MapTownTest(unittest.TestCase):
         self.assertEqual(outgoing, [3 * query, first_hint + updated_hint + 3 * response])
         self.assertEqual(incoming, outgoing[::-1])
 
-    def test_chip_rate_replaces_scan_but_reduced_query_keeps_expansion_and_folding_on_host(self):
+    def test_chip_counts_cover_both_laws_with_one_lane_pair_and_keep_host_remainder(self):
         pending = cost_profile(DIRECT, CHIP)
         self.assertIsNone(pending[3])
-        direct = cost_profile(DIRECT, CHIP, 2)
-        reduced = cost_profile(REDUCED, CHIP, 2)
+        with patch.multiple("chip_costs", CHIP_FORWARD_CYCLES=2, CHIP_INVERSE_CYCLES=3,
+                            CHIP_MAC_CYCLES=1, CHIP_CLOCK_HZ=10, CHIP_LANE_PAIRS=2):
+            direct = cost_profile(DIRECT, CHIP)
+            reduced = cost_profile(REDUCED, CHIP)
         self.assertEqual(pending[:3], direct[:3])
-        self.assertEqual(direct[3], reduced[3])
-        self.assertGreater(reduced[0], direct[0])
-        self.assertGreater(reduced[1], direct[1])
+        self.assertAlmostEqual(direct[3], (2 * GIB / N + 2 * GIB) / 20)
+        self.assertEqual(direct[4], 0)
+        self.assertGreater(reduced[3], direct[3])
+        self.assertGreater(reduced[4], 0)
+        ideal = cost_profile(REDUCED, CHIP, instant=True)
+        self.assertEqual(ideal[:3], reduced[:3])
+        self.assertEqual(ideal[3:5], (0, 0))
+        self.assertGreater(ideal[0], 0)
+        self.assertGreater(ideal[1], 0)
 
 
 if __name__ == "__main__":

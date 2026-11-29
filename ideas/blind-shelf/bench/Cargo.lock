@@ -306,6 +306,7 @@ name = "shelf-bench"
 version = "0.1.0"
 dependencies = [
  "rand",
+ "rayon",
  "spiral-rs",
 ]
 
