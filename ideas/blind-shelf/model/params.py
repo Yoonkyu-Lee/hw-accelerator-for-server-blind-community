@@ -32,3 +32,23 @@ SEARCH_CLUSTER_PASSES = 4
 SEARCH_PLAINTEXT_MOD = 2**17
 # 계산한 잡음 상한을 지키기 위해 두 비트 개수의 차로 오차를 만든다.
 SEARCH_NOISE_RADIUS = 32
+
+# 과제의 동네 규모와 배치 재현용 시드.
+TOWN_SIZES = (2, 8, 1024)
+TOWN_SEED = 20261128
+# 지휘가 가정함. 하루에 박스마다 올리는 글과 검색하는 횟수.
+TOWN_POSTS_PER_DAY = 2
+TOWN_SEARCHES_PER_DAY = 2
+# 동네 모형의 연결 밀도, 동시 접속 구간, 검색 마감.
+TOWN_TARGET_DEGREE = 6
+TOWN_DAY_S = 86_400
+TOWN_BURST_S = 30
+TOWN_DEADLINE_S = 60
+# 동네 모형의 서재 크기와 상·하향 bit/s. 가장 느린 집에 가장 큰 서재를 둔다.
+TOWN_DOCS = (2560, 3840, 5120)
+TOWN_UP_BPS = (1_000_000, 5_000_000, 20_000_000)
+TOWN_DOWN_BPS = (10_000_000, 50_000_000, 100_000_000)
+TOWN_SLOW_UP_BPS = 128_000
+# 모형에서 하루에 전송할 수 있는 상·하향 바이트와 가져오는 제목 조각 크기.
+TOWN_DAILY_WIRE = (256 << 20, 512 << 20)
+TOWN_FRAGMENT_BYTES = 16
