@@ -18,9 +18,16 @@ DIM0 = 2**9
 # multilingual-e5-small의 출력 차원과 숨긴찾기 견적의 양자화 폭.
 SEARCH_DIM = 384
 SEARCH_VALUE_BITS = 4
-# 한 다항식에 겹치지 않는 문서를 채우고, 곱하고 더하는 줄의 한 묶음에 맞춘다.
-SEARCH_DOCS_PER_GROUP = N // SEARCH_DIM
-SEARCH_GROUPS = DIM0
+# 내적 위치가 겹치지 않는 다항식의 문서 수.
+SEARCH_DOCS_PER_POLY = N // SEARCH_DIM
+# 결정의 두 검색 구성. 둘 다 같은 서재를 쓰며 받기의 DIM0과 독립이다.
+SEARCH_GROUPS = 64
+SEARCH_DOCS_PER_GROUP = 40
+SEARCH_LAYOUT = (SEARCH_GROUPS, SEARCH_DOCS_PER_GROUP)
+SEARCH_COMPARISON_LAYOUT = (16, 160)
+# 묶음 배치가 재현되도록 시드와 갱신 횟수를 고정한다.
+SEARCH_CLUSTER_SEED = 20261128
+SEARCH_CLUSTER_PASSES = 4
 # 숨긴찾기 견적의 평문 법. 내적의 최댓값과 잡음 여유를 시험에서 대조한다.
 SEARCH_PLAINTEXT_MOD = 2**17
 # 계산한 잡음 상한을 지키기 위해 두 비트 개수의 차로 오차를 만든다.

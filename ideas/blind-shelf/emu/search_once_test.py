@@ -1,50 +1,70 @@
-"""실제 문서로 암호 점수와 평문 점수를 맞추고, 묶음을 하나 고를 때 빠지는 제목을 센다."""
+"""실제 문서에서 묶음별 암호 점수와 평문 점수를 맞추고 회선과 상위 결과의 손실을 잰다."""
 import unittest
 
-from params import SEARCH_DOCS_PER_GROUP
-from search_once import HERE, dot, load_shelf, pack_shelf, read_vectors, representatives, search_once, select_group
+from params import SEARCH_COMPARISON_LAYOUT, SEARCH_LAYOUT
+from search_once import HERE, cluster, dot, load_corpus, pack_shelf, rank_groups, read_vectors, search_once
 
 TOP = 10
+REQUESTS = 3
 
 
-def retained_top_ten(query, docs, chosen):
-    ranked = sorted(range(len(docs)), key=lambda i: -dot(query, docs[i][1]))[:TOP]
-    kept = sum(i // SEARCH_DOCS_PER_GROUP == chosen for i in ranked)
-    missed = next((docs[i][0] for i in ranked if i // SEARCH_DOCS_PER_GROUP != chosen), None)
-    return kept, missed
+def retained_top_ten(ranked, groups, selected):
+    remaining = set(ranked)
+    counts = []
+    for group in selected:
+        remaining.difference_update(groups[group])
+        counts.append(len(ranked) - len(remaining))
+    return counts, next((doc for doc in ranked if doc in remaining), None)
 
 
 class SearchOnceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.groups = load_shelf()
-        cls.reps = representatives(cls.groups)
+        cls.corpus = load_corpus()
+        cls.layouts = {layout: cluster(cls.corpus, layout) for layout in (SEARCH_LAYOUT, SEARCH_COMPARISON_LAYOUT)}
         cls.queries = read_vectors(HERE / "queries.jsonl")
 
-    def test_encrypted_scores_match_cleartext_on_same_candidates(self):
+    def test_clusters_have_equal_capacity_and_cover_the_same_corpus(self):
+        for (count, capacity), (groups, reps) in self.layouts.items():
+            self.assertEqual(len(reps), count)
+            self.assertEqual([len(group) for group in groups], [capacity] * count)
+            self.assertEqual(sorted(doc for group in groups for doc in group), list(range(len(self.corpus))))
+
+    def test_encrypted_scores_match_and_wire_totals_include_each_request(self):
         _, query = self.queries[0]
-        chosen, scores, up, down = search_once(query, pack_shelf(self.groups), self.reps)
-        self.assertEqual(scores, [dot(query, vector) for _, vector in self.groups[chosen]])
-        print(f"측정: 읽는 박스 상향 {up:,} 바이트, 하향 {down:,} 바이트")
+        for layout, (groups, reps) in self.layouts.items():
+            shelf = pack_shelf(self.corpus, groups)
+            up = down = 0
+            for requests, group in enumerate(rank_groups(query, reps)[:REQUESTS], 1):
+                scores, query_bytes, response_bytes = search_once(query, shelf, group, layout)
+                self.assertEqual(scores, [dot(query, self.corpus[doc][1]) for doc in groups[group]])
+                if requests == 1:
+                    first_wire_size = (query_bytes, response_bytes)
+                self.assertEqual((query_bytes, response_bytes), first_wire_size)
+                up += query_bytes
+                down += response_bytes
+                print(f"측정: {layout[0]}묶음 × {layout[1]}문서, 질의 {requests}회, 상향 {up:,}, 하향 {down:,} 바이트")
 
     def test_reports_retained_full_search_top_ten(self):
         self.assertGreaterEqual(len(self.queries), 20)
-        ordered = [(str(i), (i,)) for i in range(3 * SEARCH_DOCS_PER_GROUP)]
-        self.assertEqual(retained_top_ten((1,), ordered, 0), (0, ordered[-1][0]))
-
-        docs = [row for group in self.groups for row in group]
-        kept, missed = 0, None
-        for text, query in self.queries:
-            chosen = select_group(query, self.reps)
-            count, title = retained_top_ten(query, docs, chosen)
-            kept += count
-            if missed is None and title is not None:
-                missed = (text, title)
-
+        self.assertEqual(retained_top_ten([4, 3, 2], [[1, 2], [3, 5], [4, 6]], [0, 2]), ([1, 2], 3))
+        top = [sorted(range(len(self.corpus)), key=lambda i: -dot(query, self.corpus[i][1]))[:TOP]
+               for _, query in self.queries]
         total = TOP * len(self.queries)
-        print(f"측정: 질의 {len(self.queries)}개의 전체 평문 상위 {TOP}건 중 "
-              f"{kept}/{total}건 유지 ({kept / total:.1%})")
-        print(f"놓친 예: {missed[0]} → {missed[1]}")
+        for layout, (groups, reps) in self.layouts.items():
+            kept = [0] * REQUESTS
+            missed = None
+            for ranked, (text, query) in zip(top, self.queries):
+                selected = rank_groups(query, reps)[:REQUESTS]
+                counts, missing_doc = retained_top_ten(ranked, groups, selected)
+                kept = [a + b for a, b in zip(kept, counts)]
+                if missed is None and missing_doc is not None:
+                    missed = text, self.corpus[missing_doc][0]
+            for requests, count in enumerate(kept, 1):
+                print(f"측정: {layout[0]}묶음 × {layout[1]}문서, 질의 {requests}회, "
+                      f"상위 {TOP}건 중 {count}/{total}건 유지 ({count / total:.1%})")
+            if missed is not None:
+                print(f"놓친 예: {missed[0]} → {missed[1]}")
 
 
 if __name__ == "__main__":
