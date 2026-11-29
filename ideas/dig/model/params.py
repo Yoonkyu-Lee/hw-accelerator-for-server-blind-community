@@ -11,6 +11,7 @@ SEGMENTS = 2
 # 첫 관문의 중간 재순위 모형. 사양 어림에만 쓰는 공개 설정.
 # https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base/blob/f7481e6055501a30fb19d090657df9ec1f79ab2c/config.json
 MODERN_MODEL = "Alibaba-NLP/gte-reranker-modernbert-base"
+MODERN_REFERENCE_PRECISION = "all16"  # FiQA의 사전 품질 합격선을 통과한 W8A16 구성.
 MODERN_LAYERS = 22
 MODERN_HIDDEN = 768
 MODERN_HEADS = 12

@@ -1,7 +1,7 @@
 """MiniLM safetensors 또는 ModernBERT ONNX와 FP32 보정 범위에서 정수 계수 ZIP을 만든다.
 
 쓰는 법: python quantize.py model.safetensors scales.json minilm-int8.zip
-ModernBERT: python quantize.py --modern model.onnx modern-scales.json modern-int8.zip
+ModernBERT(W8A16): python quantize.py --modern model.onnx modern-scales.json modern-w8a16.zip
 변환은 numpy와 배포 형식에 따라 onnx를 쓴다. 정수 모형은 표준 라이브러리로 읽고 계산한다.
 """
 import argparse
@@ -17,7 +17,7 @@ from integer import activation_table, round_div
 from modern import layer_radius
 from params import (
     ACC_MAX, ACC_MIN, ACT_MAX, HEADS, HIDDEN, INTERMEDIATE, LAYERS, LOGIT_FRAC, MAP_LENGTHS,
-    MODERN_HEADS, MODERN_HIDDEN, MODERN_LAYERS,
+    MODERN_HEADS, MODERN_HIDDEN, MODERN_LAYERS, MODERN_REFERENCE_PRECISION,
     MODERN_ROPE_GLOBAL, MODERN_ROPE_LOCAL, MULT_ONE, NORM_AFFINE_ONE, POSITIONS,
     RESIDUAL_MAX, RESIDUAL_MIN, ROPE_FRAC, SCALE_ONE, SEGMENTS, VOCAB, WIDE_GELU_STEP,
     WIDE_ACC_BITS, WIDE_DELTA_FRAC, WIDE_EXP_STEP, WIDE_LOGIT_FRAC, WIDE_MULT_FRAC, WIDE_SCALE_TARGET,
@@ -365,13 +365,17 @@ def main():
     cli.add_argument("calibration",type=Path)
     cli.add_argument("output",type=Path)
     cli.add_argument("--modern",action="store_true")
-    cli.add_argument("--precision",choices=("s8","attention16","all16"),default="s8")
+    cli.add_argument("--precision",choices=("s8","attention16","all16"),
+                     help="기본은 ModernBERT 전체 s16 활성, MiniLM s8 활성")
     args = cli.parse_args()
     calibration = loads(args.calibration.read_text(encoding="utf-8"))
-    if args.precision != "s8":
+    mode=args.precision or (MODERN_REFERENCE_PRECISION if args.modern else "s8")
+    if mode != "s8":
         if not args.modern:
             cli.error("넓은 활성은 ModernBERT에서만 지원한다")
-        network,scales = quantize_wide(read_modern_onnx(args.weights),calibration,args.precision)
+        if "maxima" not in calibration:
+            cli.error("넓은 활성의 최댓값이 없다. ModernBERT를 다시 보정하거나 이전 묶음은 --precision s8을 쓴다")
+        network,scales = quantize_wide(read_modern_onnx(args.weights),calibration,mode)
     else:
         read,pack = (read_modern_onnx,quantize_modern) if args.modern else (read_safetensors,quantize)
         network,scales = pack(read(args.weights),calibration["scales_q24"],calibration["epsilon"])

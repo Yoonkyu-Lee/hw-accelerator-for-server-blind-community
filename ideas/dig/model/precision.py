@@ -2,6 +2,8 @@
 
 주의는 u16 Q12 점수 거리와 u16 지수값을 쓴다. 순수 정수 경로이며 부채널 방어는 생략한다.
 """
+import sys
+
 from integer import (
     attention_window, geglu, gelu, layer_norm, masked_mean, matrix, residual, rotary, round_div,
     round_shift, sat, split, token_rows, linear, linear_acc,
@@ -76,11 +78,9 @@ def attention16(q,k,v,heads,logit_gain,valid,table,radius):
     return out
 
 
-def score_rows(ids, valid, net, *, ops=None):
-    """단계에 따라 주의 경로 또는 모든 활성값을 s16으로 계산한다."""
-    if ops is None:
-        import sys
-        ops=sys.modules[__name__]
+def encode(ids, valid, net, *, ops=None):
+    """토큰 s8 임베딩에서 선택한 정밀도로 모든 유효 토큰의 최종 s16 행을 얻는다."""
+    ops = sys.modules[__name__] if ops is None else ops
     wide = net["precision"] == "all16"
     x=ops.layer_norm(ops.token_rows(ids,net["embedding"]),net["embedding_norm"],wide=wide)
     heads=net["heads"]
@@ -100,7 +100,14 @@ def score_rows(ids, valid, net, *, ops=None):
         else:
             y=ops.geglu(ops.linear(y,layer["mlp_in"]),layer["gelu"],layer["gate_mul"])
             x=ops.residual(x,ops.linear(y,layer["mlp_out"]),layer["mlp_add"],wide=True)
-    x=ops.masked_mean(ops.layer_norm(x,net["final_norm"],wide=True),valid,net["mean_mul"],wide=wide)
+    return ops.layer_norm(x,net["final_norm"],wide=True)
+
+
+def score_rows(ids, valid, net, *, ops=None):
+    """단계에 따라 s8 또는 s16으로 평균·분류 사상을 하고 s32/s48 점수를 낸다."""
+    ops = sys.modules[__name__] if ops is None else ops
+    wide = net["precision"] == "all16"
+    x=ops.masked_mean(encode(ids,valid,net,ops=ops),valid,net["mean_mul"],wide=wide)
     if wide:
         x=ops.gelu16(ops.linear16(x,net["pooler"]),net["head_gelu"])
         return ops.linear16(ops.layer_norm(x,net["head_norm"],wide=True),net["classifier"])

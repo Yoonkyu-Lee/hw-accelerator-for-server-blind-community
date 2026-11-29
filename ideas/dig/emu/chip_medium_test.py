@@ -1,7 +1,7 @@
 """중간 모형의 평균 모으기·지역 주의와 SRAM이 모자란 칩의 외부 왕복을 대조한다."""
 import unittest
 
-from chip_medium import fixed_grades, key_widths, matrix_weight_bytes, modern_workload, sram_choices, summarize
+from chip_medium import fixed_grades, key_widths, matrix_weight_bytes, modern_workload, precision_macs, sram_choices, summarize
 from chip_sizing import HERE, MAP_LENGTHS, choose, load_inputs, point
 from params import MODERN_HEADS, MODERN_HIDDEN, MODERN_LAYERS
 
@@ -38,6 +38,15 @@ class ChipMediumTest(unittest.TestCase):
         self.assertGreater(smaller["spill_j_pair"], 0)
         self.assertGreater(smaller["batch_cycles"], full["batch_cycles"])
         self.assertLess(smaller["area_mm2"], full["area_mm2"])
+
+    def test_wide_precision_preserves_work_and_counts_both_wide_attention_products(self):
+        narrow,attention,whole=precision_macs(max(MAP_LENGTHS))
+        for row in (attention,whole):
+            self.assertEqual(row["mac_8x8"]+row["mac_16x8"]+row["mac_16x16"],narrow["mac_8x8"])
+            self.assertEqual(row["qk_s16xs16"]+row["av_u16xs16"],row["mac_16x16"])
+        self.assertGreater(whole["mac_16x8"],attention["mac_16x8"])
+        self.assertEqual(whole["mac_8x8"],0)
+        self.assertTrue(whole["reference"])
 
     def test_resizing_includes_fixed_hardware_as_a_candidate(self):
         small = list(choose(self.entries))

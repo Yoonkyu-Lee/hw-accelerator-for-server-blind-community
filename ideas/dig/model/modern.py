@@ -1,5 +1,6 @@
 """ModernBERT의 정수 읽기 차례. 부채널 방어 없이 계수 파일의 정수 약속을 따른다."""
 import integer
+import precision
 from params import MODERN_GLOBAL_EVERY, MODERN_LOCAL_RADIUS
 
 
@@ -25,6 +26,8 @@ def encoder_layer(x, valid, layer, heads, rope, *, ops=integer):
 
 def encode(ids, valid, network, *, ops=integer):
     """낱말 s8 임베딩에서 유효 토큰 전체의 최종 s16 정규화 행을 얻는다."""
+    if "precision" in network:
+        return precision.encode(ids,valid,network,ops=None if ops is integer else ops)
     x = ops.layer_norm(ops.token_rows(ids,network["embedding"]),network["embedding_norm"])
     for layer in network["layers"]:
         rope = network["rope_global"] if layer["radius"] is None else network["rope_local"]
@@ -33,7 +36,9 @@ def encode(ids, valid, network, *, ops=integer):
 
 
 def score_rows(ids, valid, network, *, ops=integer):
-    """유효 토큰 전체의 평균 → 사상·GELU·정규화 → s32 단일 점수. 실수 단위는 score_scale_q48 / 2**48이다."""
+    """평균과 분류의 s48 점수. 이전 s8 묶음은 s32이며 단위는 score_scale_q48 / 2**48이다."""
+    if "precision" in network:
+        return precision.score_rows(ids,valid,network,ops=None if ops is integer else ops)
     x = ops.masked_mean(encode(ids,valid,network,ops=ops),valid,network["mean_mul"])
     x = ops.gelu(ops.linear(x,network["pooler"]),network["head_gelu"])
     x = ops.layer_norm(x,network["head_norm"])
@@ -41,5 +46,5 @@ def score_rows(ids, valid, network, *, ops=integer):
 
 
 def score(ids, valid, network):
-    """한 쌍의 s32 점수 한 건."""
+    """한 쌍의 정수 점수 한 건."""
     return score_rows(ids,valid,network)[0][0]

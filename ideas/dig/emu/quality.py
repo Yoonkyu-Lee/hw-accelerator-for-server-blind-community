@@ -25,7 +25,6 @@ sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"model"))
 from encoder import score_rows
 from fast import NumpyOps, fp64_dot, numpy_dot
 import modern
-import precision
 from params import ACT_MAX, LAYERS, MAP_LENGTHS, MODERN_HEADS, MODERN_LAYERS
 from quantize import scale_q24
 from weights import load
@@ -428,7 +427,7 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
     cached = gate_scores(float_cache) if float_cache else None
     fp = None if cached and fixed_fp32 is not None else session(str(model_path.resolve()),threads)
     net = load(bundle,unpack=numpy_unpack)
-    scorer=precision.score_rows if "precision" in net else modern.score_rows
+    scorer=modern.score_rows
     if gemm == "ort-int8":
         ops = NumpyOps(onnx_dot(threads))
         q,d = correlation[0]

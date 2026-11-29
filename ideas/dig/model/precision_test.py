@@ -2,6 +2,7 @@
 import unittest
 
 import precision
+import modern
 from modern_test import network
 from params import MODERN_INTERMEDIATE, MULT_FRAC, WIDE_EXP_STEP, WIDE_GELU_STEP, WIDE_LOGIT_FRAC, WIDE_MULT_FRAC
 
@@ -69,7 +70,9 @@ class PrecisionTest(unittest.TestCase):
             ids=[0,2,3]
             mask=[True,True,False]
             expected=precision.score_rows(ids,mask,net)
-            actual=precision.score_rows(np.array([ids]),np.array([mask]),net,ops=NumpyOps(fp64_dot()))
+            self.assertEqual(modern.score(ids,mask,net),expected[0][0])
+            self.assertEqual(modern.encode(ids,mask,net),precision.encode(ids,mask,net))
+            actual=modern.score_rows(np.array([ids]),np.array([mask]),net,ops=NumpyOps(fp64_dot()))
             self.assertEqual(actual.tolist(),[expected])
 
 
