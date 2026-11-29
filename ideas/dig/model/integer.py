@@ -196,10 +196,10 @@ def weighted_values(weights, value, multiplier):
 
 
 def attention(q, k, v, heads, logit_multiplier, context_multiplier, valid):
-    """s8 Q/K/V → s32 Q8 점수 → U8 exp/행 합 → 원래 차원의 s8 문맥."""
+    """s8 질의 행마다 모든 s8 키·값을 읽어 s8 문맥 한 행을 낸다. 점수는 s32 Q8이다."""
     width = matrix(q)
     if (heads <= 0 or width > HIDDEN or width % heads or matrix(k) != width or matrix(v) != width or
-            len(q) != len(k) or len(q) != len(v) or len(q) != len(valid) or len(q) > POSITIONS):
+            not len(q) <= len(k) == len(v) == len(valid) <= POSITIONS):
         raise ValueError("주의 헤드나 입력 차원이 맞지 않는다")
     values((logit_multiplier, context_multiplier), 0, ACC_MAX)
     size = width // heads
