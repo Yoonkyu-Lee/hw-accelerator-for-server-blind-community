@@ -2,7 +2,7 @@
 // 역수를 기다린 클록과 한 행의 클록을 센다. 찍는 글은 영문이다.
 module mean_pool_tb;
     localparam int CAPW = 1 << 16;
-    logic [63:0]  head [0:3];
+    logic [63:0]  head [0:5];
     logic [63:0]  cs   [0:CAPW-1];
     logic         clk = 1'b0, rst = 1'b1, start = 1'b0;
     logic [9:0]   n, cols;
@@ -19,6 +19,7 @@ module mean_pool_tb;
     initial begin
         $readmemh("mean_pool_head.hex", head);
         if (head[0] != dut.RECIP || head[0] + head[1] != dut.SHIFT) $fatal(1, "FAIL constants differ from params.py");
+        if (head[4] > (1 << $bits(n)) - 1 || head[5] > (1 << $bits(cols)) - 1) $fatal(1, "FAIL ports too narrow for POSITIONS or MODERN_HIDDEN");
         ncase = int'(head[2]);
         if (head[3] > CAPW || ncase < 1) $fatal(1, "FAIL vector sizes %0d %0d", ncase, head[3]);
         $readmemh("mean_pool.hex", cs, 0, int'(head[3]) - 1);

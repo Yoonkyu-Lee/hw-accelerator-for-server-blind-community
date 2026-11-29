@@ -4,7 +4,7 @@ module weighted_values_tb;
     localparam int CAPW = 1 << 14;
     localparam int CAPV = 1 << 12;
     localparam int VDELAY = 5;
-    logic [63:0]   head [0:7];
+    logic [63:0]   head [0:8];
     logic [63:0]   expt [0:2*4097-1];
     logic [63:0]   cs   [0:CAPW-1];
     logic [1023:0] vr   [0:CAPV-1];
@@ -28,6 +28,7 @@ module weighted_values_tb;
         $readmemh("weighted_values_head.hex", head);
         if (head[0] != dut.D || head[1] != dut.LOGIT || head[2] != dut.RECIP || head[3] != 1 << dut.expo.BITS || head[4] != 2)
             $fatal(1, "FAIL constants differ from params.py");
+        if (head[8] > (1 << $bits(n)) - 1) $fatal(1, "FAIL key count port too narrow for POSITIONS %0d", head[8]);
         ncase = int'(head[5]); nv = int'(head[7]);
         if (ncase < 1 || nv > CAPV || head[6] > CAPW) $fatal(1, "FAIL vector sizes %0d %0d %0d", ncase, head[6], nv);
         $readmemh("weighted_values_exp.hex", expt);

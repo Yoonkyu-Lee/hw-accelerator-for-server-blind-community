@@ -1,6 +1,6 @@
 """mean_pool 시험대의 정답 벡터. 정답은 model/integer.py의 masked_mean(wide, 모든 토큰이 유효). 64비트 2의 보수 16진수.
 
-mean_pool_head.hex: MEAN_RECIP_FRAC MULT_FRAC 경우 수 낱말 수.
+mean_pool_head.hex: MEAN_RECIP_FRAC MULT_FRAC 경우 수 낱말 수 POSITIONS MODERN_HIDDEN.
 mean_pool.hex: 경우마다 토큰 수 n, 열 수 c, 배율, 값 n x c(열 우선), 정답 c개.
 """
 import random
@@ -34,6 +34,6 @@ words = []
 for x, m in cases:
     out = masked_mean(x, [True] * len(x), m, wide=True)[0]
     words += [len(x), len(x[0]), m] + [x[t][j] for j in range(len(x[0])) for t in range(len(x))] + out
-for name, ws in (("mean_pool_head.hex", [MEAN_RECIP_FRAC, MULT_FRAC, len(cases), len(words)]), ("mean_pool.hex", words)):
+for name, ws in (("mean_pool_head.hex", [MEAN_RECIP_FRAC, MULT_FRAC, len(cases), len(words), POSITIONS, MODERN_HIDDEN]), ("mean_pool.hex", words)):
     with open(name, "w") as f:
         f.writelines(f"{w & ((1 << 64) - 1):x}\n" for w in ws)
