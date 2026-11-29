@@ -33,3 +33,16 @@ NORM_AFFINE_ONE = 1 << NORM_AFFINE_FRAC
 
 # 넓은 합의 입력 배율 총합을 이 값에 맞춘다. s8의 최대 절댓값과 곱해도 s16에 든다.
 WIDE_SCALE_TARGET = 200
+
+# 해상도 지도. 원본과 이용자 규모는 TASK.md 조건 6, 기다림은 지도 지시문에서 가져왔다.
+MAP_CORPUS_SIZES = (1_000, 100_000, 1_000_000)
+MAP_LENGTHS = (128, 256)
+MAP_DATASETS = ("fiqa", "webmasters", "scifact", "arguana")
+MAP_WAIT_S = (3, 30, 300, 8 * 60 * 60)
+MAP_POWER_W = 2  # 지휘가 가정함. 기다림 전체에 걸친 평균 전력이다.
+MAP_SUMMARY_WAIT_S = 30
+
+MAP_MEMBERS = (2, 8, 1_024)
+MAP_DAYS = 30          # 한 달을 30일로 둔 가정.
+MAP_POSTS_PER_DAY = 1  # 이용자당 하루 게시 수 가정.
+MAP_BYTES_PER_POST = 4 * 1_024  # 게시물 하나의 원본 크기 가정.

@@ -1,0 +1,51 @@
+device,operation,model,length,documents,seconds,seconds_kind,seconds_source,watts,watts_kind,watts_source
+cpu_one,embed,,,,,미정,측정 대기,,미정,전력 입력 대기
+cpu_one,lookup,,,1000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+cpu_one,lookup,,,100000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+cpu_one,lookup,,,1000000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+cpu_one,rerank,small,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+cpu_one,rerank,small,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+cpu_one,rerank,mid,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+cpu_one,rerank,mid,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+cpu_one,rerank,large,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+cpu_one,rerank,large,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+cpu_all,embed,,,,,미정,측정 대기,,미정,전력 입력 대기
+cpu_all,lookup,,,1000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+cpu_all,lookup,,,100000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+cpu_all,lookup,,,1000000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+cpu_all,rerank,small,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+cpu_all,rerank,small,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+cpu_all,rerank,mid,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+cpu_all,rerank,mid,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+cpu_all,rerank,large,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+cpu_all,rerank,large,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+npu,embed,,,,,미정,측정 대기,,미정,전력 입력 대기
+npu,lookup,,,1000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+npu,lookup,,,100000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+npu,lookup,,,1000000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+npu,rerank,small,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+npu,rerank,small,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+npu,rerank,mid,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+npu,rerank,mid,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+npu,rerank,large,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+npu,rerank,large,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+chip_low,embed,,,,,미정,측정 대기,,미정,전력 입력 대기
+chip_low,lookup,,,1000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+chip_low,lookup,,,100000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+chip_low,lookup,,,1000000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+chip_low,rerank,small,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+chip_low,rerank,small,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+chip_low,rerank,mid,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+chip_low,rerank,mid,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+chip_low,rerank,large,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+chip_low,rerank,large,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+chip_high,embed,,,,,미정,측정 대기,,미정,전력 입력 대기
+chip_high,lookup,,,1000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+chip_high,lookup,,,100000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+chip_high,lookup,,,1000000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
+chip_high,rerank,small,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+chip_high,rerank,small,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+chip_high,rerank,mid,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+chip_high,rerank,mid,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+chip_high,rerank,large,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+chip_high,rerank,large,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
