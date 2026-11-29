@@ -1,8 +1,8 @@
 """linear 시험대의 정답 벡터. 정답은 model/integer.py의 linear(출력 채널 LANES개씩). 모두 16진수.
 
-linear_head.hex: LANES MULT_FRAC 경우 수 원소 줄 수.
-linear_case.hex: 경우마다 64비트 2의 보수로 n, 편향 LANES개, 배율 LANES개, 정답 LANES개.
-linear_elem.hex: 원소마다 한 줄, 136비트 = 채널 15..0의 가중치(s8)와 맨 아래 활성값(s8).
+linear_head.hex: LANES MULT_FRAC 채널 수 묶음 줄 수.
+linear_case.hex: 출력 채널마다 64비트 2의 보수로 묶음 수, 편향, 배율, 정답.
+linear_elem.hex: 묶음마다 한 줄, 256비트 = 위 128비트는 가중치 16개, 아래 128비트는 활성값 16개(원소 0이 맨 아래).
 실제 가중치 한 줄: DIG_MINILM_BUNDLE(없으면 work/측정/dig/2026-11-29-정수정답/minilm-int8.zip)이 있으면 넣는다.
 """
 import os
@@ -59,16 +59,22 @@ if os.path.exists(BUNDLE):
         add(x, w[:LANES], b[:LANES], m[:LANES])
     print("real weight rows included")
 
-case_words, elems = [], []
+# 경우마다 출력 채널 LANES개를 따로 흘린다. 채널 하나 = 폭을 16의 배수로 0으로 채운 묶음들.
+jobs, elems = [], []
 for x, w, bias, mult in cases:
     y = linear([x], (w, bias, mult))[0]
-    case_words += [len(x), *bias, *mult, *y]
-    for k in range(len(x)):
-        line = 0
-        for j in range(LANES):
-            line |= (w[j][k] & 0xFF) << (8 * (j + 1))
-        elems.append(line | (x[k] & 0xFF))
-for name, ws, bits in (("linear_head.hex", [LANES, MULT_FRAC, len(cases), len(elems)], 64),
-                       ("linear_case.hex", case_words, 64), ("linear_elem.hex", elems, 136)):
+    groups = -(-len(x) // LANES)
+    xp = x + [0] * (groups * LANES - len(x))
+    for j in range(LANES):
+        wp = w[j] + [0] * (groups * LANES - len(x))
+        assert linear([xp], ([wp], [bias[j]], [mult[j]]))[0][0] == y[j]   # 0으로 채워도 정답이 같다
+        jobs += [groups, bias[j], mult[j], y[j]]
+        for g in range(groups):
+            line = 0
+            for i in range(LANES):
+                line |= (xp[g * LANES + i] & 0xFF) << (8 * i) | (wp[g * LANES + i] & 0xFF) << (8 * (LANES + i))
+            elems.append(line)
+for name, ws, bits in (("linear_head.hex", [LANES, MULT_FRAC, len(jobs) // 4, len(elems)], 64),
+                       ("linear_case.hex", jobs, 64), ("linear_elem.hex", elems, 256)):
     with open(name, "w") as f:
         f.writelines(f"{v & ((1 << bits) - 1):x}\n" for v in ws)
