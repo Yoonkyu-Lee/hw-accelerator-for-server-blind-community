@@ -5,9 +5,10 @@ import numpy as np
 
 from integer import lookup
 from params import (
-    ACC_MAX, ACC_MIN, ACT_MAX, ACT_MIN, ATTENTION_RECIP_FRAC, MODERN_HIDDEN, LOGIT_FRAC, LUT_FRAC,
+    ACC_MAX, ACC_MIN, ACT_MAX, ACT_MIN, ATTENTION_RECIP_FRAC, MODERN_HIDDEN, MODERN_NARROW_SHIFT, LOGIT_FRAC, LUT_FRAC,
     MEAN_RECIP_FRAC, MULT_FRAC, NORM_AFFINE_FRAC, NORM_RECIP_FRAC, NORM_ROOT_FRAC, NORM_VALUE_FRAC,
-    POSITIONS, RESIDUAL_MAX, RESIDUAL_MIN, ROPE_FRAC,
+    POSITIONS, RESIDUAL_MAX, RESIDUAL_MIN, ROPE_FRAC, WIDE_ACC_BITS, WIDE_EXP_STEP, WIDE_GELU_STEP,
+    WIDE_LOGIT_FRAC, WIDE_MIX_RECIP_FRAC, WIDE_MULT_FRAC,
 )
 from tables import EXP_U8
 
@@ -122,8 +123,9 @@ class NumpyOps:
         gamma,beta,eps = coeff
         t = checked(x,RESIDUAL_MIN,RESIDUAL_MAX,np.int64)
         width = t.shape[-1]
-        gamma = checked(gamma,ACC_MIN,ACC_MAX,np.int64)
-        bias = 0 if beta is None else checked(beta,ACC_MIN,ACC_MAX,np.int64)
+        lim = 1<<39 if wide else ACC_MAX+1
+        gamma = checked(gamma,-lim,lim-1,np.int64)
+        bias = 0 if beta is None else checked(beta,-lim,lim-1,np.int64)
         if (width > MODERN_HIDDEN or gamma.shape != (width,) or beta is not None and bias.shape != (width,)
                 or type(eps) is not int or not 1 <= eps <= ACC_MAX):
             raise ValueError("층 정규화의 폭이나 계수가 맞지 않는다")
@@ -208,13 +210,13 @@ class NumpyOps:
         return np.split(x,parts,axis=-1)
 
     @staticmethod
-    def rotary(x, heads, sine, cosine):
-        a = i8(x)
+    def rotary(x, heads, sine, cosine, *, wide=False):
+        a = checked(x,RESIDUAL_MIN,RESIDUAL_MAX,np.int16) if wide else i8(x)
         group = a.reshape(*a.shape[:-1],heads,a.shape[-1]//heads).astype(np.int32)
         left,right = np.split(group,2,axis=-1)
         s,c = (np.asarray(v[:a.shape[-2]],dtype=np.int32)[:,None,:] for v in (sine,cosine))
         out = np.concatenate((left*c-right*s,right*c+left*s),axis=-1)
-        return narrow(round_shift(out,ROPE_FRAC),ACT_MIN,ACT_MAX,np.int8).reshape(a.shape)
+        return narrow(round_shift(out,ROPE_FRAC),np.iinfo(a.dtype).min,np.iinfo(a.dtype).max,a.dtype).reshape(a.shape)
 
     @staticmethod
     def geglu(x, table, multiplier):
@@ -223,7 +225,7 @@ class NumpyOps:
         return narrow(round_shift(product*multiplier,MULT_FRAC),ACT_MIN,ACT_MAX,np.int8)
 
     @staticmethod
-    def masked_mean(x, valid, multiplier):
+    def masked_mean(x, valid, multiplier, *, wide=False):
         data = checked(x,RESIDUAL_MIN,RESIDUAL_MAX,np.int64)
         keep = np.asarray(valid)
         if (keep.dtype != np.bool_ or keep.shape != data.shape[:-1] or data.shape[-2]>POSITIONS
@@ -232,4 +234,93 @@ class NumpyOps:
         total = (data*keep[...,None]).sum(axis=-2,keepdims=True)
         count = keep.sum(axis=-1,keepdims=True)[...,None]
         inverse = round_div(multiplier<<MEAN_RECIP_FRAC,count)
-        return narrow(round_shift(total*inverse,MULT_FRAC+MEAN_RECIP_FRAC),ACT_MIN,ACT_MAX,np.int8)
+        result = round_shift(total*inverse,MULT_FRAC+MEAN_RECIP_FRAC)
+        return narrow(result,RESIDUAL_MIN,RESIDUAL_MAX,np.int16) if wide else narrow(result,ACT_MIN,ACT_MAX,np.int8)
+
+    @staticmethod
+    def narrow_activation(x):
+        return narrow(round_shift(x.astype(np.int32),MODERN_NARROW_SHIFT),ACT_MIN,ACT_MAX,np.int8)
+
+    def linear16(self, x, coeff, wide=True, *, input_shift=0):
+        """s48 사상. s16 입력은 부호 상위 바이트와 원점을 옮긴 하위 바이트를 정확히 합친다."""
+        w,b,m = coeff
+        wt=i8(w).T
+        x=np.asarray(x)
+        if x.dtype == np.int8:
+            acc=self.dot(x,wt).astype(np.int64)
+        else:
+            data=checked(x,RESIDUAL_MIN,RESIDUAL_MAX,np.int16)
+            hi=(data>>8).astype(np.int8)
+            lo=(data.astype(np.uint8)^128).view(np.int8)
+            hi_result,lo_result=np.split(self.dot(np.concatenate((hi,lo),axis=-2),wt),2,axis=-2)
+            acc=(hi_result.astype(np.int64)<<8)+lo_result+128*wt.sum(axis=0,dtype=np.int64)
+        acc <<= input_shift
+        if b is not None:
+            acc+=b
+        limit=1<<(WIDE_ACC_BITS-1)
+        acc=np.clip(acc,-limit,limit-1)
+        if m is None:
+            return acc
+        result=round_shift(acc*m,WIDE_MULT_FRAC)
+        return narrow(result,RESIDUAL_MIN,RESIDUAL_MAX,np.int16) if wide else narrow(result,ACT_MIN,ACT_MAX,np.int8)
+
+    @staticmethod
+    def wide_residual(x,y,m):
+        a,b = (checked(z,RESIDUAL_MIN,RESIDUAL_MAX,np.int64) for z in (x,y))
+        return narrow(round_shift(a*m[0]+b*m[1],MULT_FRAC),RESIDUAL_MIN,RESIDUAL_MAX,np.int16)
+
+    @staticmethod
+    def interpolated(table,delta,step):
+        bits=step.bit_length()-1
+        index,fraction=delta>>bits,delta&(step-1)
+        values=np.asarray(table,dtype=np.int32)
+        base=values[index]
+        return base+round_shift((values[index+1]-base)*fraction,bits)
+
+    @staticmethod
+    def gelu16(x, table):
+        return NumpyOps.interpolated(table,x.astype(np.int32)-RESIDUAL_MIN,WIDE_GELU_STEP).astype(np.int16)
+
+    @staticmethod
+    def geglu16(x, table, m, *, narrow_arms=False):
+        a,b=NumpyOps.split(x,2)
+        shift = MODERN_NARROW_SHIFT if narrow_arms else 0
+        if narrow_arms:
+            a = NumpyOps.narrow_activation(a).astype(np.int16) << shift
+            b = NumpyOps.narrow_activation(b)
+        a = NumpyOps.gelu16(a,table)
+        if narrow_arms:
+            a = NumpyOps.narrow_activation(a)
+        y = a.astype(np.int64)*b
+        return narrow(round_shift(y*m,WIDE_MULT_FRAC-2*shift),RESIDUAL_MIN,RESIDUAL_MAX,np.int16)
+
+    @staticmethod
+    def attention16(q,k,v,heads,logit_gain,valid,table,radius, *, narrow_qkv=False):
+        """s48 두 내적의 절댓값 합은 2**53 미만이라 FP64로도 정수와 일치한다."""
+        shift = MODERN_NARROW_SHIFT if narrow_qkv else 0
+        if narrow_qkv:
+            q,k,v = (NumpyOps.narrow_activation(z) for z in (q,k,v))
+        single=q.ndim==2
+        if single:
+            q,k,v,valid=(np.asarray(z)[None,...] for z in (q,k,v,valid))
+        batch, length, width=q.shape
+        q,k,v=(z.reshape(batch,length,heads,width//heads).transpose(0,2,1,3)
+               for z in (q,k,v))
+        raw=(q.astype(np.float64)@k.swapaxes(-1,-2).astype(np.float64)).astype(np.int64)
+        keep=valid[:,None,None,:]
+        if radius is not None:
+            ix=np.arange(length)
+            keep=keep & (np.abs(ix[:,None]-ix)<=radius)
+        peak=np.where(keep,raw,-(1<<47)).max(axis=-1,keepdims=True)
+        # 지운 값과 전부 지운 행은 거리의 곱셈에도 넣지 않는다.
+        dist=np.where(keep,peak-raw,0)
+        scaled=round_shift(dist*np.asarray(logit_gain,dtype=np.int64)[None,:,None,None],WIDE_LOGIT_FRAC-2*shift)
+        delta=np.minimum(scaled,65535)
+        exp=NumpyOps.interpolated(table,delta,WIDE_EXP_STEP)
+        np.copyto(exp,0,where=~keep)
+        mass=np.maximum(1,exp.sum(axis=-1,keepdims=True,dtype=np.int64))
+        inv=round_div(1<<WIDE_MIX_RECIP_FRAC,mass)
+        acc=(exp.astype(np.float64)@v.astype(np.float64)).astype(np.int64)
+        ctx=narrow(round_shift(acc*inv,WIDE_MIX_RECIP_FRAC-shift),RESIDUAL_MIN,RESIDUAL_MAX,np.int16)
+        result=ctx.transpose(0,2,1,3).reshape(batch,length,width)
+        return result[0] if single else result

@@ -17,12 +17,16 @@ from integer import attention_window
 from modern import layer_radius
 from params import (
     ACC_BITS, ACT_BITS, HIDDEN, MODERN_HEADS, MODERN_HIDDEN, MODERN_INTERMEDIATE,
-    MODERN_LAYERS, MODERN_MODEL, MODERN_VOCAB, RESIDUAL_BITS,
+    MODERN_LAYERS, MODERN_MODEL, MODERN_NARROW_PROFILES, MODERN_REFERENCE_PRECISION, MODERN_VOCAB, RESIDUAL_BITS,
 )
+from precision import narrow_norm
 
 ARCH_SOURCE = "Transformers v4.48.0 ModernBERT 및 첫 관문의 배포 설정 https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base"
 FIELDS = ("design", "model") + POINT_FIELDS + ("external_bytes_pair", "external_share", "external_j_share", "bandwidth_pairs_s")
 MODERN_WORK_FIELDS = WORK_FIELDS + ("rotary_products", "gate_products")
+PRECISION_MAC_FIELDS = ("precision", "reference", "length", "mac_8x8", "mac_16x8", "mac_16x16",
+                        "qk_s16xs16", "av_u16xs16", "qk_s8xs8", "av_u16xs8",
+                        "gate_8x8", "gate_16x16", "rotary_16x16", "kind", "source")
 SRAM_BANK_BYTES = 128*1024  # 가정: 재설계에서 시험할 중간값 저장 공간의 간격.
 
 
@@ -80,6 +84,46 @@ def modern_workload(length):
 def matrix_weight_bytes():
     d, f = MODERN_HIDDEN, MODERN_INTERMEDIATE
     return (MODERN_VOCAB*d + MODERN_LAYERS*(4*d*d+3*d*f) + d*d+d)*(ACT_BITS//8)
+
+
+def precision_macs(length):
+    """사상과 주의의 내적 항을 폭별로 센다. 넓은 줄의 에너지 숫자는 여기서 환산하지 않는다."""
+    rows=modern_workload(length)
+    dense=sum(sum(row["dense_macs"]) for row in rows)
+    attention=sum(row["attention_macs"] for row in rows)
+    output=MODERN_LAYERS*length*MODERN_HIDDEN**2
+    source="model/precision.py의 사상 입력 폭과 배포 주의 창"
+    for mode,m8,m16,mwide in (("s8",dense+attention,0,0),
+                              ("attention16",dense-output,output,attention),
+                              ("all16",0,dense,attention)):
+        yield dict(precision=mode,reference=mode==MODERN_REFERENCE_PRECISION,
+                   length=length,mac_8x8=m8,mac_16x8=m16,mac_16x16=mwide,
+                   qk_s16xs16=mwide//2,av_u16xs16=mwide//2,kind=ROUGH,source=source)
+    for mode,groups in MODERN_NARROW_PROFILES.items():
+        yield dict(precision=mode,reference=False,length=length,kind=ROUGH,source=source,
+                   **mixed_macs(length,groups))
+
+
+def mixed_macs(length, groups):
+    """Q·K·V는 RoPE 뒤에 줄인다. 문맥과 Wo 사이에는 s16을 쓴다."""
+    rows = modern_workload(length)
+    dense = sum(sum(row["dense_macs"]) for row in rows)
+    dense8 = sum(row["dense_macs"][0]+row["dense_macs"][2]
+                 for i,row in enumerate(rows[1:-1]) if narrow_norm(groups,i))
+    if "mlp-gate" in groups:
+        dense8 += sum(row["dense_macs"][3] for row in rows[1:-1])
+    if "head" in groups:
+        dense8 += sum(rows[-1]["dense_macs"])
+    one_attention = sum(row["attention_macs"] for row in rows)//2
+    narrow_qkv = "qkv" in groups
+    attention8 = one_attention if narrow_qkv else 0
+    attention16 = one_attention-attention8
+    gate = sum(row.get("gate_products",0) for row in rows)
+    rotary = sum(row.get("rotary_products",0) for row in rows)
+    return dict(mac_8x8=dense8+attention8,mac_16x8=dense-dense8+attention8,mac_16x16=2*attention16,
+                qk_s8xs8=attention8,av_u16xs8=attention8,qk_s16xs16=attention16,av_u16xs16=attention16,
+                gate_8x8=gate if "mlp-arms" in groups else 0,
+                gate_16x16=0 if "mlp-arms" in groups else gate,rotary_16x16=rotary)
 
 
 def minimum_sram(length):
@@ -153,7 +197,9 @@ def main():
         dict({key:r[key] for key in MODERN_WORK_FIELDS if key in r},dense_macs=sum(r["dense_macs"]),
              kind=ROUGH,source=ARCH_SOURCE) for length in MAP_LENGTHS for r in modern_workload(length)
     ))
-    print(f"{MODERN_MODEL} 사양 어림. 전체 s8 가중치 행렬 {matrix_weight_bytes()/10**6:.2f} MB.")
+    write_rows(args.out/"medium_precision_macs.csv",PRECISION_MAC_FIELDS,
+               (row for length in MAP_LENGTHS for row in precision_macs(length)))
+    print(f"{MODERN_MODEL}의 s8 줄 사양 어림. 전체 s8 가중치 행렬 {matrix_weight_bytes()/10**6:.2f} MB.")
     for row in comparison:
         name = f'{row["design"]} · {row["device"]} · {row["length"]}토큰 · {row["kind"]}'
         if "pairs_s" not in row:

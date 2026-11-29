@@ -8,9 +8,12 @@ VOCAB = 30522
 POSITIONS = 512
 SEGMENTS = 2
 
-# 첫 관문의 중간 재순위 모형. 사양 어림에만 쓰는 공개 설정.
+# 첫 관문의 중간 재순위 모형의 배포 설정.
 # https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base/blob/f7481e6055501a30fb19d090657df9ec1f79ab2c/config.json
 MODERN_MODEL = "Alibaba-NLP/gte-reranker-modernbert-base"
+MODERN_REFERENCE_PRECISION = "all16"  # FiQA의 사전 품질 합격선을 통과한 W8A16 구성.
+MODERN_NARROW_GROUPS = ("norm-first", "norm-last", "mlp-arms", "mlp-gate", "qkv", "head")
+MODERN_NARROW_PROFILES = {"mixed": ("qkv", "head")}
 MODERN_LAYERS = 22
 MODERN_HIDDEN = 768
 MODERN_HEADS = 12
@@ -21,9 +24,17 @@ MODERN_LOCAL_RADIUS = 64
 MODERN_ROPE_LOCAL = 10_000
 MODERN_ROPE_GLOBAL = 160_000
 ROPE_FRAC = 14  # s16에서 sin/cos의 ±1까지 정확히 표현한다.
+WIDE_ACC_BITS = 48  # s16×s8 사상, s16×s16 점수와 u16×s16 값 섞기에 공용하는 누산 폭.
+WIDE_MULT_FRAC = 30  # 가중치 사상과 GeGLU의 넓은 되돌리기 배율.
+WIDE_DELTA_FRAC = 12  # 행 최대값을 뺀 뒤 u16에 담는 점수 거리.
+WIDE_LOGIT_FRAC = 32  # 원시 내적을 점수 거리 단위로 바꾸는 배율.
+WIDE_MIX_RECIP_FRAC = 46  # u16 지수 합의 양의 역수.
+WIDE_EXP_STEP = 16  # u16 Q12 점수 거리의 표 간격.
+WIDE_GELU_STEP = 64  # s16 입력 주소에서 GELU 표의 간격.
 
 ACT_BITS = 8
 RESIDUAL_BITS = 16
+MODERN_NARROW_SHIFT = RESIDUAL_BITS - ACT_BITS  # s16이 담는 범위를 고정한 채 s8 격자로 반올림한다.
 ACC_BITS = 32
 ACT_MIN, ACT_MAX = -(1 << (ACT_BITS - 1)), (1 << (ACT_BITS - 1)) - 1
 RESIDUAL_MIN, RESIDUAL_MAX = -(1 << (RESIDUAL_BITS - 1)), (1 << (RESIDUAL_BITS - 1)) - 1

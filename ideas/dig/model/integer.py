@@ -154,14 +154,15 @@ gelu = tanh = activation
 
 def layer_norm(x, coeff, *, wide=False):
     """s16 행 → s8/s16. 행마다 u43(2**42) ÷ u32 Q7 제곱근을 절반 올림해 u36 Q42로 쓴다."""
-    gamma, beta, epsilon = coeff  # s32 Q18 감마·베타와 u31 분산 분자 보정.
+    gamma, beta, epsilon = coeff  # s32/s40 Q18 감마·베타와 u31 분산 분자 보정.
     width = matrix(x, RESIDUAL_MIN, RESIDUAL_MAX)
     if beta is None:
         beta = [0]*width
     if width > MODERN_HIDDEN or len(gamma) != width or len(beta) != width:
         raise ValueError("층 정규화의 폭이 맞지 않는다")
-    values(gamma, ACC_MIN, ACC_MAX)
-    values(beta, ACC_MIN, ACC_MAX)
+    coeff_limit = 1<<39 if wide else ACC_MAX+1
+    values(gamma,-coeff_limit,coeff_limit-1)
+    values(beta,-coeff_limit,coeff_limit-1)
     values((epsilon,), 1, ACC_MAX)
     out = []
     low, high = (RESIDUAL_MIN, RESIDUAL_MAX) if wide else (ACT_MIN, ACT_MAX)
@@ -258,17 +259,18 @@ def split(x, parts):
     return tuple([row[i:i+width] for row in x] for i in range(0,len(x[0]),width))
 
 
-def rotary(x, heads, sine, cosine):
-    """s8 Q 또는 K의 헤드별 앞·뒤 반을 s16 Q14 sin/cos로 돌리고 한 번 반올림해 s8로 포화한다."""
+def rotary(x, heads, sine, cosine, *, wide=False):
+    """s8/s16 Q·K의 헤드별 앞·뒤를 s16 Q14 sin/cos로 돌려 같은 폭에 한 번 반올림한다."""
     width = len(x[0])//heads
     half = width//2
+    low,high = (RESIDUAL_MIN,RESIDUAL_MAX) if wide else (ACT_MIN,ACT_MAX)
     out = []
     for row, ss, cc in zip(x,sine[:len(x)],cosine[:len(x)],strict=True):
         rotated = []
         for i in range(0,len(row),width):
             a,b = row[i:i+half],row[i+half:i+width]
             for left,right,sign in ((a,b,-1),(b,a,1)):
-                rotated.extend(sat(round_shift(v*c+sign*w*s,ROPE_FRAC),ACT_MIN,ACT_MAX)
+                rotated.extend(sat(round_shift(v*c+sign*w*s,ROPE_FRAC),low,high)
                                for v,w,s,c in zip(left,right,ss,cc,strict=True))
         out.append(rotated)
     return out
@@ -280,12 +282,13 @@ def geglu(x, table, multiplier):
     return [[requantize(v*w,multiplier) for v,w in zip(aa,bb)] for aa,bb in zip(gelu(a,table),b)]
 
 
-def masked_mean(x, valid, multiplier):
-    """s16 유효 행의 평균 → s8. u46(Q23 배율<<15) ÷ u10 토큰 수를 절반 올림해 공유한다."""
+def masked_mean(x, valid, multiplier, *, wide=False):
+    """s16 유효 행의 평균 → s8/s16. u46(Q23 배율<<15) ÷ u10 토큰 수를 절반 올림해 공유한다."""
     matrix(x,RESIDUAL_MIN,RESIDUAL_MAX)
     if len(x) != len(valid) or len(x)>POSITIONS or not any(valid) or any(type(b) is not bool for b in valid):
         raise ValueError("평균에 넣을 토큰 마스크가 맞지 않는다")
     values((multiplier,),0,ACC_MAX)
     kept = [row for row, ok in zip(x,valid) if ok]
     inverse = round_div(multiplier<<MEAN_RECIP_FRAC,len(kept))
-    return [[sat(round_shift(sum(col)*inverse,MULT_FRAC+MEAN_RECIP_FRAC),ACT_MIN,ACT_MAX) for col in zip(*kept)]]
+    low,high = (RESIDUAL_MIN,RESIDUAL_MAX) if wide else (ACT_MIN,ACT_MAX)
+    return [[sat(round_shift(sum(col)*inverse,MULT_FRAC+MEAN_RECIP_FRAC),low,high) for col in zip(*kept)]]
