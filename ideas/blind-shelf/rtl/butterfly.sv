@@ -17,7 +17,7 @@ module butterfly (
     logic [27:0] q;
     logic [55:0] prod;
     logic [27:0] t;
-    logic [27:0] sum;   // u + t < 2q라 한 비트 더 든다
+    logic [28:0] sum;   // u + t < 2q라 한 비트 더 든다
     logic [28:0] dif;   // u + q - t: 음수를 피하려고 q를 더한다
     logic [27:0] plus_d, minus_d;
 

@@ -116,7 +116,8 @@ def rtl(idea):
             bad.append(f"{name}: 컴파일 오류나 경고\n{c.stdout}{c.stderr}")
             continue
         s = subprocess.run(["vvp", "-N", f"{name}.vvp"], cwd=cwd, capture_output=True, text=True)
-        if s.returncode or "PASS" not in s.stdout or "FAIL" in s.stdout:
+        # 시뮬레이션 중의 경고(예: $readmemh의 크기 불일치)도 실패다.
+        if s.returncode or "PASS" not in s.stdout or "FAIL" in s.stdout or "warning" in (s.stdout + s.stderr).lower():
             bad.append(f"{name}: 시뮬레이션 불일치\n{s.stdout[-2000:]}{s.stderr[-2000:]}")
     return bad
 
