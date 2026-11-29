@@ -61,8 +61,10 @@ module linear #(
         if (v1_q) acc_q <= (first1_q ? ACC'(0) : acc_q) + ACC'(sum_q);
         bias_q <= bias;                       // 채널 끝 다음 클록의 값만 쓰인다(그 클록에 누산이 끝나 있다)
         mult_q <= mult;
-        s_q  <= total > S32_MAX ? 32'(S32_MAX) : total < S32_MIN ? 32'(S32_MIN) : 32'(total);
-        m3_q <= mult_q;
+        if (fin2_q) begin                   // 채널 끝에만 바꾼다: 매 클록 바꾸면 되돌리기의 곱셈기가 쉬지 않고 토글했다(실제 값 활동률로 4.7 mW, 추정)
+            s_q  <= total > S32_MAX ? 32'(S32_MAX) : total < S32_MIN ? 32'(S32_MIN) : 32'(total);
+            m3_q <= mult_q;
+        end
     end
     always_ff @(posedge clk)
         if (rst) begin v1_q <= 0; fin2_q <= 0; v3_q <= 0; v4_q <= 0; done_q <= 0; end
