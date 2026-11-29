@@ -1,7 +1,7 @@
 // requantize의 시험대. requantize_vec.py의 정답을 한 클록에 하나씩 흘려 대조하고 지연을 센다. 찍는 글은 영문이다(게이트가 출력을 시스템 인코딩으로 읽는다).
 module requantize_tb;
     localparam int CAP = 1 << 15;
-    localparam int LATENCY = 2;
+    localparam int LATENCY = 3;
 
     logic [63:0]        head [0:1];     // MULT_FRAC 벡터 수
     logic [63:0]        mem [0:CAP-1];

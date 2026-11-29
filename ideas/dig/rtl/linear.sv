@@ -7,7 +7,7 @@
 // 합은 정수라 더하는 차례가 바뀌어도 같고, 정답은 편향을 더한 뒤 끝에서 한 번만 s48로 포화한다.
 // 채널 하나는 묶음 n개(원소 16n개)를 n클록에 받고, start가 든 클록이 첫 묶음이다. 채널끼리는 쉬지 않고 이어 줄 수 있다.
 // 편향과 배율은 그 채널의 마지막 묶음 다음 클록에 준다(계수 기억을 마지막 묶음에서 읽으면 한 클록 뒤에 나온다).
-// acc_q(s48)는 마지막 묶음 뒤 3클록에 accv_q와 함께 서고, y_q(s16)는 5클록에 done_q와 함께 선다.
+// acc_q(s48)는 마지막 묶음 뒤 3클록에 accv_q와 함께 서고, y_q(s16)는 6클록에 done_q와 함께 선다.
 // 버린 꼴: 줄마다 출력 채널 하나를 맡아 저마다 누산하는 꼴(누산과 잡아 두는 레지스터가 에너지의 약 3/4, 추정, DC 계층별 전력).
 // 알려진 한계: 같은 활성값 묶음을 출력 채널마다 다시 읽는다. 폭이 16의 배수가 아니면 호스트가 0으로 채운다(0의 곱은 합을 바꾸지 않는다). 폭은 2^16 원소 미만.
 module linear #(
@@ -56,7 +56,7 @@ module linear #(
     logic [3:0] s0_q, sh1_q, sh2_q;          // 채널의 밀기: 받은 채널, 1단에 든 묶음의 채널, 누산이 끝난 채널
     logic signed [47:0] bias_q;
     logic        [39:0] mult_q, m3_q;
-    logic               v1_q, first1_q, last1_q, fin2_q, v4_q;
+    logic               v1_q, first1_q, last1_q, fin2_q, v4_q, v5_q;
     always_ff @(posedge clk) begin
         sum_q    <= tree;
         first1_q <= start;
@@ -66,7 +66,7 @@ module linear #(
         last1_q  <= last;
     end
 
-    // 2단: 누산, 3단: 편향과 s48 포화, 4·5단: 되돌리기
+    // 2단: 누산, 3단: 편향과 s48 포화, 4~6단: 되돌리기
     logic signed [DOT-1:0] sum2_q;
     logic signed [ACC-1:0] total;
     assign total = (ACC'(sum2_q) <<< sh2_q) + ACC'(bias_q);
@@ -80,13 +80,14 @@ module linear #(
         end
     end
     always_ff @(posedge clk)
-        if (rst) begin v1_q <= 0; fin2_q <= 0; accv_q <= 0; v4_q <= 0; done_q <= 0; end
+        if (rst) begin v1_q <= 0; fin2_q <= 0; accv_q <= 0; v4_q <= 0; v5_q <= 0; done_q <= 0; end
         else begin
             v1_q   <= take;
             fin2_q <= v1_q & last1_q;
             accv_q <= fin2_q;
             v4_q   <= accv_q;
-            done_q <= v4_q;
+            v5_q   <= v4_q;
+            done_q <= v5_q;
         end
 
     requantize rq (.clk(clk), .acc(acc_q), .mult(m3_q), .y_q(y_q));
