@@ -1,12 +1,13 @@
 """linear 시험대의 정답 벡터. 정답은 model/precision.py의 linear16(출력 채널 LANES개씩)과 attention16의 점수 내적. 모두 16진수.
 
-linear_head.hex: LANES WIDE_MULT_FRAC 채널 수 묶음 줄 수.
+두 실체를 본다: AW 16(s16 활성값)과 AW 8(s8 활성값, 내적을 MODERN_NARROW_SHIFT자리 민다, 정답 input_shift). AW 16의 채널이 먼저다.
+linear_head.hex: LANES WIDE_MULT_FRAC MODERN_NARROW_SHIFT AW 16의 채널 수 AW 8의 채널 수 묶음 줄 수.
 linear_case.hex: 출력 채널마다 64비트 2의 보수로 묶음 수, 편향, 배율, y 정답, 누산 정답.
-linear_elem.hex: 묶음마다 한 줄, 512비트 = 위 256비트는 가중치 16개, 아래 256비트는 활성값 16개(원소 0이 맨 아래).
+linear_elem.hex: 묶음마다 한 줄, 512비트 = 위 256비트는 가중치 16개, 아래 256비트는 활성값 16개(원소 0이 맨 아래, 원소마다 16비트 칸).
 """
 import random
 
-from params import ACT_MAX, ACT_MIN, RESIDUAL_MAX, RESIDUAL_MIN, WIDE_ACC_BITS, WIDE_MULT_FRAC
+from params import ACT_MAX, ACT_MIN, MODERN_NARROW_SHIFT, RESIDUAL_MAX, RESIDUAL_MIN, WIDE_ACC_BITS, WIDE_MULT_FRAC
 from precision import linear16
 
 LANES = 16
@@ -17,6 +18,7 @@ MULT_MAX = (1 << 40) - 1
 S48_MAX, S48_MIN = (1 << (WIDE_ACC_BITS - 1)) - 1, -(1 << (WIDE_ACC_BITS - 1))
 rng = random.Random(SEED)
 cases = []   # (x[n], w[LANES][n], bias, mult); 가중치가 s8 밖이면 주의 점수(편향 0, 배율 없음)
+narrow = []  # AW 8: (x[n] s8, w s8, bias, mult)
 
 
 def same(v):
@@ -55,8 +57,21 @@ for n in [16, 17, 40, 64, 16, 1, 5, 15, 33, 2, 384, 16, 3]:
                   [rng.randrange(0, MULT_MAX) >> rng.randrange(0, 30) for _ in range(LANES)]))
     cases.append((rx(n), rw(n, RESIDUAL_MIN, RESIDUAL_MAX), same(0), None))
 
+# AW 8: 곱의 끝, 밀기 뒤의 s48 포화, 반올림, 연이은 짧은 채널, 실제 폭
+def r8(n):
+    return [rng.randint(ACT_MIN, ACT_MAX) for _ in range(n)]
+
+
+narrow.append(([ACT_MIN], [[ACT_MIN]] * LANES, same(0), same(ONE)))
+narrow.append(([ACT_MIN] * 1024, [[ACT_MIN] * 1024] * LANES, [S48_MAX - k for k in range(LANES)], same(1)))
+narrow.append(([1], [[1]] * LANES, [-(1 << 7) - k for k in range(LANES)], same(HALF)))
+for n in (1, 2, 16, 33, 768, 1152):
+    narrow.append((r8(n), [r8(n) for _ in range(LANES)],
+                   [rng.randrange(S48_MIN, S48_MAX) >> rng.randrange(8, 40) for _ in range(LANES)],
+                   [rng.randrange(0, MULT_MAX) >> rng.randrange(10, 30) for _ in range(LANES)]))
+
 jobs, elems = [], []
-for x, w, bias, mult in cases:
+for shift, (x, w, bias, mult) in [(0, c) for c in cases] + [(MODERN_NARROW_SHIFT, c) for c in narrow]:
     groups = -(-len(x) // LANES)
     xp = x + [0] * (groups * LANES - len(x))
     wide_key = any(not ACT_MIN <= v <= ACT_MAX for row in w for v in row)
@@ -64,8 +79,8 @@ for x, w, bias, mult in cases:
         acc = [max(S48_MIN, min(S48_MAX, sum(a * b for a, b in zip(x, col)) + c)) for col, c in zip(w, bias)]
         y = [0] * LANES
     else:
-        acc = linear16([x], (w, bias, None))[0]
-        y = linear16([x], (w, bias, mult))[0] if mult is not None else [0] * LANES
+        acc = linear16([x], (w, bias, None), input_shift=shift)[0]
+        y = linear16([x], (w, bias, mult), input_shift=shift)[0] if mult is not None else [0] * LANES
     for j in range(LANES):
         wp = w[j] + [0] * (groups * LANES - len(x))
         jobs += [groups, bias[j], 0 if mult is None else mult[j], y[j], acc[j]]
@@ -74,7 +89,7 @@ for x, w, bias, mult in cases:
             for i in range(LANES):
                 line |= (xp[g * LANES + i] & 0xFFFF) << (16 * i) | (wp[g * LANES + i] & 0xFFFF) << (16 * (LANES + i))
             elems.append(line)
-for name, ws, bits in (("linear_head.hex", [LANES, WIDE_MULT_FRAC, len(jobs) // 5, len(elems)], 64),
+for name, ws, bits in (("linear_head.hex", [LANES, WIDE_MULT_FRAC, MODERN_NARROW_SHIFT, LANES * len(cases), LANES * len(narrow), len(elems)], 64),
                        ("linear_case.hex", jobs, 64), ("linear_elem.hex", elems, 512)):
     with open(name, "w") as f:
         f.writelines(f"{v & ((1 << bits) - 1):x}\n" for v in ws)

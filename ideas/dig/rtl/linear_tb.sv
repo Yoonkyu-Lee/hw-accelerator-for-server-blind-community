@@ -1,25 +1,34 @@
-// linear의 시험대. linear_vec.py의 출력 채널들을 쉬지 않고 이어 흘리고, 몇 곳에서는 일부러 쉰다. done마다 차례대로 정답과 대조한다.
-// 누산(acc_q)은 accv_q에서, 되돌린 값(y_q)은 done_q에서 대조한다. 편향과 배율은 채널의 마지막 묶음 다음 클록에(계수 기억의 한 클록 지연을 흉내 낸다), 그 밖의 클록에는 쓰레기 값을 준다. 채널마다 start에서 done까지의 클록을 센다. 찍는 글은 영문이다.
+// linear의 시험대. 두 실체(AW 16, AW 8)에 linear_vec.py의 출력 채널들을 차례로 쉬지 않고 이어 흘리고, 몇 곳에서는 일부러 쉰다.
+// 누산(acc_q)은 accv_q에서, 되돌린 값(y_q)은 done_q에서 차례대로 정답과 대조한다. 편향과 배율은 채널의 마지막 묶음 다음 클록에(계수 기억의 한 클록 지연을 흉내 낸다),
+// 그 밖의 클록에는 쓰레기 값을 준다. 첫 채널의 start에서 done까지의 클록을 센다. 찍는 글은 영문이다.
 module linear_tb;
     localparam int CAP_JOB = 1 << 13;
     localparam int CAP_ELEM = 1 << 17;
     localparam int WORDS = 5;               // 묶음 수, 편향, 배율, y 정답, 누산 정답
 
-    logic [63:0]  head [0:3];               // LANES WIDE_MULT_FRAC 채널 수 묶음 줄 수
+    logic [63:0]  head [0:5];
     logic [63:0]  js   [0:CAP_JOB*WORDS-1];
     logic [511:0] el   [0:CAP_ELEM-1];
-    logic         clk = 1'b0, rst = 1'b1, start = 1'b0;
+    logic         clk = 1'b0, rst = 1'b1, start16 = 1'b0, start8 = 1'b0;
     logic [11:0]  n;
     logic [255:0] x, w;
+    logic [127:0] x8, w8;
     logic signed [47:0] bias, bias_now;
     logic [39:0]  mult, mult_now;
-    logic signed [15:0] y_q;
-    logic signed [47:0] acc_q;
-    logic         done_q, accv_q;
-    int           njob, nelem, done_count = 0, acc_count = 0, cycle = 0, start_cycle [0:CAP_JOB-1], first_latency = -1;
+    logic signed [15:0] y16, y8;
+    logic signed [47:0] acc16, acc8;
+    logic         done16, done8, accv16, accv8;
+    int           n16, njob, nelem, cycle = 0, first_latency = -1, start_cycle [0:CAP_JOB-1];
+    int           done_count [2], acc_count [2];
 
-    linear dut (.clk(clk), .rst(rst), .start(start), .n(n), .x(x), .w(w), .bias(bias), .mult(mult),
-                .acc_q(acc_q), .accv_q(accv_q), .y_q(y_q), .done_q(done_q));
+    linear #(.AW(16)) wide (.clk(clk), .rst(rst), .start(start16), .n(n), .x(x), .w(w), .bias(bias), .mult(mult),
+                            .acc_q(acc16), .accv_q(accv16), .y_q(y16), .done_q(done16));
+    linear #(.AW(8)) narrow (.clk(clk), .rst(rst), .start(start8), .n(n), .x(x8), .w(w8), .bias(bias), .mult(mult),
+                             .acc_q(acc8), .accv_q(accv8), .y_q(y8), .done_q(done8));
+    for (genvar i = 0; i < 16; i++) begin : g_low   // AW 8의 원소는 16비트 칸의 아래 바이트다
+        assign x8[8*i +: 8] = x[16*i +: 8];
+        assign w8[8*i +: 8] = w[16*i +: 8];
+    end
 
     always #1 clk = ~clk;
     always @(posedge clk) begin cycle <= cycle + 1; bias <= bias_now; mult <= mult_now; end
@@ -28,35 +37,45 @@ module linear_tb;
         return int'(js[c * WORDS][11:0]);
     endfunction
 
-    always @(posedge clk) if (accv_q) begin
-        if (acc_q !== js[acc_count * WORDS + 4][47:0])
-            $fatal(1, "FAIL channel %0d (groups %0d) acc: got %0d want %0d", acc_count, groups(acc_count), acc_q,
-                   $signed(js[acc_count * WORDS + 4][47:0]));
-        acc_count <= acc_count + 1;
-    end
-    always @(posedge clk) if (done_q) begin
-        if (y_q !== js[done_count * WORDS + 3][15:0])
-            $fatal(1, "FAIL channel %0d (groups %0d): got %0d want %0d", done_count, groups(done_count), y_q,
-                   $signed(js[done_count * WORDS + 3][15:0]));
-        if (first_latency < 0) first_latency = cycle - start_cycle[done_count];
-        done_count <= done_count + 1;
+    task automatic check_acc(int u, logic signed [47:0] got);
+        int c = acc_count[u] + (u == 1 ? n16 : 0);
+        if (got !== js[c * WORDS + 4][47:0])
+            $fatal(1, "FAIL AW %0d channel %0d (groups %0d) acc: got %0d want %0d", u == 0 ? 16 : 8, c, groups(c), got,
+                   $signed(js[c * WORDS + 4][47:0]));
+        acc_count[u]++;
+    endtask
+    task automatic check_y(int u, logic signed [15:0] got);
+        int c = done_count[u] + (u == 1 ? n16 : 0);
+        if (got !== js[c * WORDS + 3][15:0])
+            $fatal(1, "FAIL AW %0d channel %0d (groups %0d): got %0d want %0d", u == 0 ? 16 : 8, c, groups(c), got,
+                   $signed(js[c * WORDS + 3][15:0]));
+        if (first_latency < 0) first_latency = cycle - start_cycle[c];
+        done_count[u]++;
+    endtask
+    always @(posedge clk) begin
+        if (accv16) check_acc(0, acc16);
+        if (accv8) check_acc(1, acc8);
+        if (done16) check_y(0, y16);
+        if (done8) check_y(1, y8);
     end
 
     initial begin
         int e;
+        done_count[0] = 0; done_count[1] = 0; acc_count[0] = 0; acc_count[1] = 0;
         $readmemh("linear_head.hex", head);
-        if (head[0] != dut.LANES || head[1] != dut.rq.MULT_FRAC)
-            $fatal(1, "FAIL constants differ from params.py: LANES %0d MULT_FRAC %0d", head[0], head[1]);
-        njob = int'(head[2]); nelem = int'(head[3]);
-        if (njob < 1 || njob > CAP_JOB || nelem > CAP_ELEM) $fatal(1, "FAIL vector sizes %0d %0d", njob, nelem);
+        if (head[0] != wide.LANES || head[1] != wide.rq.MULT_FRAC || head[2] != narrow.SHIFT || wide.SHIFT != 0)
+            $fatal(1, "FAIL constants differ from params.py: LANES %0d MULT_FRAC %0d SHIFT %0d", head[0], head[1], head[2]);
+        n16 = int'(head[3]); njob = n16 + int'(head[4]); nelem = int'(head[5]);
+        if (n16 < 1 || njob > CAP_JOB || nelem > CAP_ELEM) $fatal(1, "FAIL vector sizes %0d %0d", njob, nelem);
         $readmemh("linear_case.hex", js, 0, njob * WORDS - 1);
         $readmemh("linear_elem.hex", el, 0, nelem - 1);
         e = 0;
         @(negedge clk); rst = 1'b0;
         for (int c = 0; c < njob; c++) begin
-            if (c % 37 == 5) repeat (3) @(negedge clk);   // 가끔 쉬어 채널 사이가 비는 경우도 본다
+            if (c % 37 == 5 || c == n16) repeat (6) @(negedge clk);   // 가끔 쉬어 채널 사이가 비는 경우도 본다
             for (int k = 0; k < groups(c); k++) begin
-                start = k == 0;
+                start16 = k == 0 && c < n16;
+                start8  = k == 0 && c >= n16;
                 n = 12'(groups(c));
                 x = el[e][255:0];
                 w = el[e][511:256];
@@ -66,13 +85,14 @@ module linear_tb;
                 e++;
                 @(negedge clk);
             end
-            start = 1'b0;
+            start16 = 1'b0; start8 = 1'b0;
             bias_now = 48'hdeadbeef0bad; mult_now = 40'h5a5a5a5a5a;
         end
         repeat (8) @(negedge clk);
-        if (done_count != njob || acc_count != njob) $fatal(1, "FAIL %0d / %0d of %0d channels finished", acc_count, done_count, njob);
-        $display("PASS %0d channels, %0d groups, 16 s16 x s16 products per cycle, first channel (%0d groups) start to done %0d cycles",
-                 njob, nelem, groups(0), first_latency);
+        if (done_count[0] + done_count[1] != njob || acc_count[0] + acc_count[1] != njob)
+            $fatal(1, "FAIL %0d / %0d of %0d channels finished", acc_count[0] + acc_count[1], done_count[0] + done_count[1], njob);
+        $display("PASS %0d channels (AW 16) and %0d (AW 8), %0d groups, 16 products per cycle, first channel (%0d groups) start to done %0d cycles",
+                 n16, njob - n16, nelem, groups(0), first_latency);
         $finish;
     end
 endmodule
