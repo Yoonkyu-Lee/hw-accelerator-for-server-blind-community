@@ -1,5 +1,7 @@
 """ModernBERT의 넓은 활성 정답과 자리별 s8 구성. 사상과 주의의 내적을 s48로 누산한다.
 
+동적 사상은 토큰의 최대 절댓값이 s8 양의 끝에 들 때까지 오른쪽으로 민다.
+절반은 0에서 멀어지게 반올림한다. 내적 뒤 편향을 더하기 전에 같은 폭만큼 왼쪽으로 민다.
 주의는 u16 Q12 점수 거리와 u16 지수값을 쓴다. 순수 정수 경로이며 부채널 방어는 생략한다.
 """
 import sys
@@ -19,6 +21,19 @@ def narrow_activation(x):
     return [[sat(round_shift(value,MODERN_NARROW_SHIFT),ACT_MIN,ACT_MAX) for value in row] for row in x]
 
 
+def dynamic_activation(x):
+    """s16 행마다 필요한 최소 밀기로 s8 행과 밀기 폭 하나를 낸다."""
+    shifts = []
+    data = []
+    for row in x:
+        peak = max(map(abs,row))
+        shift = max(0,peak.bit_length()-ACT_MAX.bit_length())
+        shift += peak > ACT_MAX << shift
+        shifts.append(shift)
+        data.append([round_shift(value,shift) for value in row])
+    return data,shifts
+
+
 def linear16(x, coeff, wide=True, *, input_shift=0):
     """s16×s8(또는 s8×s8) → s48 누산, u40 Q30 배율로 s16/s8. 배율 없는 마지막 점수는 s48."""
     w,b,m = coeff
@@ -27,8 +42,10 @@ def linear16(x, coeff, wide=True, *, input_shift=0):
     if matrix(w)!=width:
         raise ValueError("넓은 사상의 가중치 폭이 맞지 않는다")
     bias = b if b is not None else [0]*len(w)
-    acc = [[sat((sum(a*z for a,z in zip(row,col))<<input_shift)+base,-(1<<(WIDE_ACC_BITS-1)),(1<<(WIDE_ACC_BITS-1))-1)
-            for col,base in zip(w,bias,strict=True)] for row in x]
+    shifts = [input_shift]*len(x) if type(input_shift) is int else input_shift
+    limit = 1<<(WIDE_ACC_BITS-1)
+    acc = [[sat((sum(a*z for a,z in zip(row,col))<<shift)+base,-limit,limit-1)
+            for col,base in zip(w,bias,strict=True)] for row,shift in zip(x,shifts,strict=True)]
     if m is None:
         return acc
     return [[sat(round_shift(y*factor,WIDE_MULT_FRAC),low,high) for y,factor in zip(row,m,strict=True)]
@@ -93,8 +110,11 @@ def attention16(q,k,v,heads,logit_gain,valid,table,radius, *, narrow_qkv=False):
     return out
 
 
-def projected(ops, x, coeff, narrow):
+def projected(ops, x, coeff, narrow, *, dynamic=False):
     """s8 입력이면 편향을 더하기 전에 내적의 단위를 기존 사상의 단위에 맞춘다."""
+    if dynamic:
+        rows,shifts = ops.dynamic_activation(x)
+        return ops.linear16(rows,coeff,input_shift=shifts)
     if narrow:
         return ops.linear16(ops.narrow_activation(x),coeff,input_shift=MODERN_NARROW_SHIFT)
     return ops.linear16(x,coeff)
@@ -109,13 +129,14 @@ def encode(ids, valid, net, *, ops=None):
     ops = sys.modules[__name__] if ops is None else ops
     wide = net["precision"] == "all16"
     groups = net.get("narrow_groups", ())
+    dynamic = net.get("dynamic_inputs", ())
     x=ops.layer_norm(ops.token_rows(ids,net["embedding"]),net["embedding_norm"],wide=wide)
     heads=net["heads"]
     for i,layer in enumerate(net["layers"]):
         before=layer["attention_norm"]
         y=x if before is None else ops.layer_norm(x,before,wide=wide)
         narrow = narrow_norm(groups,i)
-        q,k,v=ops.split(projected(ops,y,layer["qkv"],narrow),3)
+        q,k,v=ops.split(projected(ops,y,layer["qkv"],narrow,dynamic="qkv-input" in dynamic),3)
         sine,cosine=net["rope_global"] if layer["radius"] is None else net["rope_local"]
         q,k=(ops.rotary(z,heads,sine,cosine,wide=True) for z in (q,k))
         a=ops.attention16(q,k,v,heads,layer["logit_gain"],valid,net["exp_wide"],layer["radius"],narrow_qkv="qkv" in groups)
@@ -123,9 +144,11 @@ def encode(ids, valid, net, *, ops=None):
         x=ops.wide_residual(x,y,layer["attention_add"]) if wide else ops.residual(x,y,layer["attention_add"],wide=True)
         y=ops.layer_norm(x,layer["mlp_norm"],wide=wide)
         if wide:
-            y=ops.geglu16(projected(ops,y,layer["mlp_in"],narrow),layer["gelu"],layer["gate_mul"],
+            y=ops.geglu16(projected(ops,y,layer["mlp_in"],narrow,dynamic="mlp-input" in dynamic),
+                          layer["gelu"],layer["gate_mul"],
                           narrow_arms="mlp-arms" in groups)
-            x=ops.wide_residual(x,projected(ops,y,layer["mlp_out"],"mlp-gate" in groups),layer["mlp_add"])
+            y=projected(ops,y,layer["mlp_out"],"mlp-gate" in groups,dynamic="mlp-gate" in dynamic)
+            x=ops.wide_residual(x,y,layer["mlp_add"])
         else:
             y=ops.geglu(ops.linear(y,layer["mlp_in"]),layer["gelu"],layer["gate_mul"])
             x=ops.residual(x,ops.linear(y,layer["mlp_out"]),layer["mlp_add"],wide=True)

@@ -5,7 +5,7 @@ import precision
 import modern
 from modern_test import network
 from params import (
-    ACT_MAX, ACT_MIN, MODERN_INTERMEDIATE, MODERN_NARROW_SHIFT, MULT_FRAC, RESIDUAL_MAX,
+    ACT_MAX, ACT_MIN, MODERN_DYNAMIC_MAX_SHIFT, MODERN_INTERMEDIATE, MODERN_NARROW_SHIFT, MULT_FRAC, RESIDUAL_MAX,
     RESIDUAL_MIN, WIDE_EXP_STEP, WIDE_GELU_STEP, WIDE_LOGIT_FRAC, WIDE_MULT_FRAC,
 )
 
@@ -55,6 +55,24 @@ class PrecisionTest(unittest.TestCase):
         self.assertEqual(precision.projected(precision,row,coeff,True),expected)
         if NumpyOps is not None:
             self.assertEqual(precision.projected(NumpyOps(),np.array(row),coeff,True).tolist(),expected)
+
+    def test_dynamic_shift_is_per_row_and_handles_signed_endpoints(self):
+        edge = ACT_MAX << (MODERN_DYNAMIC_MAX_SHIFT-1)
+        rows = [[0,0],[ACT_MAX,-ACT_MAX],[ACT_MAX+1,-1],[2*ACT_MAX+1,-2],
+                [edge,-edge],[edge+1,0],[RESIDUAL_MAX,RESIDUAL_MIN]]
+        low = [[0,0],[127,-127],[64,-1],[64,-1],[127,-127],[64,0],[64,-64]]
+        shifts = [0,0,1,2,MODERN_DYNAMIC_MAX_SHIFT-1,MODERN_DYNAMIC_MAX_SHIFT,MODERN_DYNAMIC_MAX_SHIFT]
+        self.assertEqual(precision.dynamic_activation(rows),(low,shifts))
+        coeff = ([[3,-7]],[-3],None)
+        expected = [[((3*a-7*b)<<shift)-3] for (a,b),shift in zip(low,shifts,strict=True)]
+        self.assertEqual(precision.projected(precision,rows,coeff,False,dynamic=True),expected)
+        if NumpyOps is not None:
+            data = np.asarray([rows,rows[::-1]],dtype=np.int16)
+            q,k = NumpyOps.dynamic_activation(data)
+            self.assertEqual(q.tolist(),[low,low[::-1]])
+            self.assertEqual(k[...,0].tolist(),[shifts,shifts[::-1]])
+            got = precision.projected(NumpyOps(fp64_dot()),data,coeff,False,dynamic=True)
+            self.assertEqual(got.tolist(),[expected,expected[::-1]])
 
     def test_narrow_attention_matches_attention_in_restored_units(self):
         unit = 1 << MODERN_NARROW_SHIFT
