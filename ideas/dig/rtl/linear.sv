@@ -1,7 +1,8 @@
 // 내적과 되돌리기: 한 출력 채널의 입력 원소 LANES개를 한 클록에 곱해 덧셈 나무로 모으고 누산기 하나에 쌓는다.
 // 정답 model/precision.py의 linear16(s48 누산 뒤 출력별 u40 Q30 되돌리기, 배율이 없으면 s48 그대로)과 attention16의 점수 내적(질의 x 키).
 // AW는 활성값과 가중치의 폭이다. 16이면 곱은 s16 x s16이라 같은 줄이 사상(가중치 s8을 부호 확장)과 주의 점수(키 s16)를 함께 맡는다.
-// 8이면 s8 x s8 사상만 맡고(정답 projected의 좁힌 입력), 내적을 16 - AW자리 밀어 s16 격자의 단위에 맞춘 뒤 편향을 더한다(input_shift).
+// 8이면 s8 x s8 사상만 맡고(정답 projected의 좁힌 입력), 내적을 채널마다 받은 shift자리 왼쪽으로 밀어 s16 격자의 단위에 맞춘 뒤 편향을 더한다(input_shift:
+// 고정 좁히기는 8, 토큰마다 밀기는 그 토큰의 0~9). AW 16에서는 0을 준다.
 // 버린 안: s16 x s8 사상 줄을 따로 두기(곱셈기가 절반이나 주의 점수에 줄이 하나 더 든다).
 // 합은 정수라 더하는 차례가 바뀌어도 같고, 정답은 편향을 더한 뒤 끝에서 한 번만 s48로 포화한다.
 // 채널 하나는 묶음 n개(원소 16n개)를 n클록에 받고, start가 든 클록이 첫 묶음이다. 채널끼리는 쉬지 않고 이어 줄 수 있다.
@@ -18,6 +19,7 @@ module linear #(
     input  logic                  start,
     input  logic [11:0]           n,        // 이 채널의 묶음 수, 1 이상
     input  logic [LANES*AW-1:0]   x,        // 부호 있는 AW비트 활성값 LANES개
+    input  logic [3:0]            shift,    // 내적을 미는 자리 수, start와 함께
     input  logic [LANES*AW-1:0]   w,        // 부호 있는 AW비트 가중치(AW 16의 사상은 s8을 부호 확장) 또는 키 LANES개, 같은 출력 채널
     input  logic signed [47:0]    bias,     // s48, 마지막 묶음 다음 클록에 준다
     input  logic        [39:0]    mult,     // u40 Q30, 마지막 묶음 다음 클록에 준다
@@ -26,10 +28,9 @@ module linear #(
     output logic signed [15:0]    y_q,
     output logic                  done_q
 );
-    localparam int SHIFT = 16 - AW;         // MODERN_NARROW_SHIFT(AW 8)
     localparam int TW = 2 * AW + 4;         // 곱 16개의 합, |합| <= 16 x 2^(2AW-2)
     localparam int DOT = 2 * AW + 15;       // 원소 2^16 미만이면 |내적| < 2^(2AW+14)
-    localparam int ACC = 50;                // 민 내적 < 2^46에 s48 편향을 더해도 든다
+    localparam int ACC = 50;                // 민 내적 < 2^46(AW 16은 밀지 않고 AW 8은 9자리까지)에 s48 편향을 더해도 든다
     localparam logic signed [ACC-1:0] S48_MAX = ACC'(64'sd140737488355327);
     localparam logic signed [ACC-1:0] S48_MIN = ACC'(-64'sd140737488355328);
 
@@ -52,19 +53,23 @@ module linear #(
     assign tree = ((prod[0] + prod[1]) + (prod[2] + prod[3])) + ((prod[4] + prod[5]) + (prod[6] + prod[7]))
                 + (((prod[8] + prod[9]) + (prod[10] + prod[11])) + ((prod[12] + prod[13]) + (prod[14] + prod[15])));
     logic signed [TW-1:0] sum_q;
+    logic [3:0] s0_q, sh1_q, sh2_q;          // 채널의 밀기: 받은 채널, 1단에 든 묶음의 채널, 누산이 끝난 채널
     logic signed [47:0] bias_q;
     logic        [39:0] mult_q, m3_q;
     logic               v1_q, first1_q, last1_q, fin2_q, v4_q;
     always_ff @(posedge clk) begin
         sum_q    <= tree;
         first1_q <= start;
+        if (start) s0_q <= shift;
+        sh1_q    <= start ? shift : s0_q;
+        if (v1_q & last1_q) sh2_q <= sh1_q;
         last1_q  <= last;
     end
 
     // 2단: 누산, 3단: 편향과 s48 포화, 4·5단: 되돌리기
     logic signed [DOT-1:0] sum2_q;
     logic signed [ACC-1:0] total;
-    assign total = (ACC'(sum2_q) <<< SHIFT) + ACC'(bias_q);
+    assign total = (ACC'(sum2_q) <<< sh2_q) + ACC'(bias_q);
     always_ff @(posedge clk) begin
         if (v1_q) sum2_q <= (first1_q ? DOT'(0) : sum2_q) + DOT'(sum_q);
         bias_q <= bias;                       // 채널 끝 다음 클록의 값만 쓰인다(그 클록에 누산이 끝나 있다)

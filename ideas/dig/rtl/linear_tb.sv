@@ -4,13 +4,14 @@
 module linear_tb;
     localparam int CAP_JOB = 1 << 13;
     localparam int CAP_ELEM = 1 << 17;
-    localparam int WORDS = 5;               // 묶음 수, 편향, 배율, y 정답, 누산 정답
+    localparam int WORDS = 6;               // 묶음 수, 편향, 배율, y 정답, 누산 정답, 밀기
 
     logic [63:0]  head [0:5];
     logic [63:0]  js   [0:CAP_JOB*WORDS-1];
     logic [511:0] el   [0:CAP_ELEM-1];
     logic         clk = 1'b0, rst = 1'b1, start16 = 1'b0, start8 = 1'b0;
     logic [11:0]  n;
+    logic [3:0]   shift8;
     logic [255:0] x, w;
     logic [127:0] x8, w8;
     logic signed [47:0] bias, bias_now;
@@ -21,9 +22,9 @@ module linear_tb;
     int           n16, njob, nelem, cycle = 0, first_latency = -1, start_cycle [0:CAP_JOB-1];
     int           done_count [2], acc_count [2];
 
-    linear #(.AW(16)) wide (.clk(clk), .rst(rst), .start(start16), .n(n), .x(x), .w(w), .bias(bias), .mult(mult),
+    linear #(.AW(16)) wide (.clk(clk), .rst(rst), .start(start16), .n(n), .x(x), .shift(4'd0), .w(w), .bias(bias), .mult(mult),
                             .acc_q(acc16), .accv_q(accv16), .y_q(y16), .done_q(done16));
-    linear #(.AW(8)) narrow (.clk(clk), .rst(rst), .start(start8), .n(n), .x(x8), .w(w8), .bias(bias), .mult(mult),
+    linear #(.AW(8)) narrow (.clk(clk), .rst(rst), .start(start8), .n(n), .x(x8), .shift(shift8), .w(w8), .bias(bias), .mult(mult),
                              .acc_q(acc8), .accv_q(accv8), .y_q(y8), .done_q(done8));
     for (genvar i = 0; i < 16; i++) begin : g_low   // AW 8의 원소는 16비트 칸의 아래 바이트다
         assign x8[8*i +: 8] = x[16*i +: 8];
@@ -63,8 +64,8 @@ module linear_tb;
         int e;
         done_count[0] = 0; done_count[1] = 0; acc_count[0] = 0; acc_count[1] = 0;
         $readmemh("linear_head.hex", head);
-        if (head[0] != wide.LANES || head[1] != wide.rq.MULT_FRAC || head[2] != narrow.SHIFT || wide.SHIFT != 0)
-            $fatal(1, "FAIL constants differ from params.py: LANES %0d MULT_FRAC %0d SHIFT %0d", head[0], head[1], head[2]);
+        if (head[0] != wide.LANES || head[1] != wide.rq.MULT_FRAC || head[2] > 15)
+            $fatal(1, "FAIL constants differ from params.py: LANES %0d MULT_FRAC %0d max shift %0d", head[0], head[1], head[2]);
         n16 = int'(head[3]); njob = n16 + int'(head[4]); nelem = int'(head[5]);
         if (n16 < 1 || njob > CAP_JOB || nelem > CAP_ELEM) $fatal(1, "FAIL vector sizes %0d %0d", njob, nelem);
         $readmemh("linear_case.hex", js, 0, njob * WORDS - 1);
@@ -77,6 +78,7 @@ module linear_tb;
                 start16 = k == 0 && c < n16;
                 start8  = k == 0 && c >= n16;
                 n = 12'(groups(c));
+                shift8 = k == 0 ? js[c * WORDS + 5][3:0] : 4'hf;   // start 밖에서는 쓰레기
                 x = el[e][255:0];
                 w = el[e][511:256];
                 bias_now = k == groups(c) - 1 ? js[c * WORDS + 1][47:0] : 48'hdeadbeef0bad;

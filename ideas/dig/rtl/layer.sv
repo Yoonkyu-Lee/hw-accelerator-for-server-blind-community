@@ -103,7 +103,7 @@ module layer #(
     logic [16*P-1:0] lin_y;
     assign lin_start = atag_q == A_LX && afirst_q;
     for (genvar p = 0; p < P; p++) begin : g_dot
-        linear #(.AW(16)) dot (.clk(clk), .rst(rst), .start(lin_start), .n({5'd0, lin_n_q}), .x(ar_data[255:0]),
+        linear #(.AW(16)) dot (.clk(clk), .rst(rst), .start(lin_start), .n({5'd0, lin_n_q}), .x(ar_data[255:0]), .shift(4'd0),
                                .w(row_q[p * ROWG + int'(aidx_q[6:0])]), .bias(kind_q == K_ATT ? 48'sd0 : bias_q[p]), .mult(mult_q[p]),
                                .acc_q(lin_acc[p]), .accv_q(lin_accv[p]), .y_q(lin_y[16*p +: 16]), .done_q(lin_done[p]));
     end
