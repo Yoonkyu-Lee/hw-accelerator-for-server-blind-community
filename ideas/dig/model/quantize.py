@@ -184,8 +184,11 @@ def quantize_modern(w, scales, epsilon):
     width = d//h
     used = {}
 
-    def affine(name, sx, sy):
+    def affine(name, sx, sy, factors=None):
         weights = w[name+".weight"]
+        if factors is not None:
+            # 헤드별 문맥 단위를 출력 사상의 입력 열에 흡수한다.
+            weights = weights*np.asarray(factors,dtype=np.float64)
         coeff,unit,ws = affine_coeffs(weights,w.get(name+".bias"),sx,sy)
         used[name] = {"input_scale_q24":sx,"weight_scales_q24":ws,"output_scale_q24":sy}
         return (coeff,unit) if sy is None else coeff
@@ -195,11 +198,12 @@ def quantize_modern(w, scales, epsilon):
 
     emb = w["model.embeddings.tok_embeddings.weight"].astype(np.float64)
     emb_unit = scale_q24(float(np.max(np.abs(emb)))/ACT_MAX)
-    # 남김 한 단위를 모든 층에서 공유한다. 범위, Q23 배율 및 u31 epsilon을 함께 지킨다.
-    largest = max(v for k,v in scales.items() if ".residual_" in k)*ACT_MAX
-    branch = max(v for k,v in scales.items() if k.endswith((".attention_output",".mlp_output")))
-    res = max(ceil(largest/8192),ceil(max(branch,scales["embedding"])/128),
-              ceil(d*SCALE_ONE*sqrt(epsilon/ACC_MAX)))
+    minimum_residual = ceil(d*SCALE_ONE*sqrt(epsilon/ACC_MAX))
+
+    def residual_unit(peak, skip, branch):
+        # 정한 여유와 Q23 배율 및 u31 epsilon을 함께 지킨다.
+        return max(ceil(peak*ACT_MAX/8192),ceil(max(skip,branch)/128),minimum_residual)
+
     focus = ceil(scales["final"]/16)
     network = {
         "embedding":quantized(emb*SCALE_ONE/emb_unit,-ACT_MAX,ACT_MAX,np.int8),
@@ -208,35 +212,44 @@ def quantize_modern(w, scales, epsilon):
         "rope_local":rope_tables(MODERN_ROPE_LOCAL,MAP_LENGTHS[-1],width),
         "heads":h,"layers":[],
     }
+    prev = scales["embedding"]
     for i in range(MODERN_LAYERS):
-        s = {k.split(".")[1]:v for k,v in scales.items() if k.startswith(f"{i}.")}
+        s = {k.split(".",1)[1]:v for k,v in scales.items() if k.startswith(f"{i}.")}
         p,wname = f"model.layers.{i}", f"/model/layers.{i}"
-        q,k,v = max(s["q"],s["rot_q"]),max(s["k"],s["rot_k"]),s["v"]
+        q = [max(s[f"q.head{j}"],s[f"rot_q.head{j}"]) for j in range(h)]
+        k = [max(s[f"k.head{j}"],s[f"rot_k.head{j}"]) for j in range(h)]
+        v = [s[f"v.head{j}"] for j in range(h)]
+        ctx = [s[f"context.head{j}"] for j in range(h)]
+        res_attn = residual_unit(s["residual_attn"],prev,s["attention_output"])
+        res_mlp = residual_unit(s["residual_mlp"],res_attn,s["mlp_output"])
         before = scales["embedding"] if i == 0 else s["attention_norm"]
         f = w[wname+"/mlp/Wi.weight"].shape[0]//2
         layer = {
             "radius":layer_radius(i),
-            "attention_norm":None if i == 0 else norm(p+".attn_norm",res,before),
-            "qkv":affine(wname+"/attn/Wqkv",before,[q]*d+[k]*d+[v]*d),
-            "logit_mul":floor(q*k*(1<<LOGIT_FRAC)*MULT_ONE/(SCALE_ONE**2*sqrt(width))+0.5),
-            "context_mul":multiplier(v,s["context"]),
-            "attention_output":affine(wname+"/attn/Wo",s["context"],s["attention_output"]),
-            "attention_add":[multiplier(scales["embedding"],res) if i == 0 else MULT_ONE,
-                             multiplier(s["attention_output"],res)],
-            "mlp_norm":norm(p+".mlp_norm",res,s["mlp_norm"]),
+            "attention_norm":None if i == 0 else norm(p+".attn_norm",prev,before),
+            "qkv":affine(wname+"/attn/Wqkv",before,[unit for unit in q+k+v for _ in range(width)]),
+            "logit_mul":[floor(qs*ks*(1<<LOGIT_FRAC)*MULT_ONE/(SCALE_ONE**2*sqrt(width))+0.5)
+                         for qs,ks in zip(q,k)],
+            "context_mul":[multiplier(vs,cs) for vs,cs in zip(v,ctx)],
+            "attention_output":affine(wname+"/attn/Wo",s["context"],s["attention_output"],
+                                      [unit/s["context"] for unit in ctx for _ in range(width)]),
+            "attention_add":[multiplier(prev,res_attn),multiplier(s["attention_output"],res_attn)],
+            "mlp_norm":norm(p+".mlp_norm",res_attn,s["mlp_norm"]),
             "mlp_in":affine(wname+"/mlp/Wi",s["mlp_norm"],[s["mlp_left"]]*f+[s["mlp_right"]]*f),
             "gelu":np.array(activation_table("gelu",s["mlp_left"],s["mlp_gelu"]),dtype=np.int8),
             "gate_mul":multiplier(s["mlp_gelu"]*s["mlp_right"],s["mlp_gate"]*SCALE_ONE),
             "mlp_out":affine(wname+"/mlp/Wo",s["mlp_gate"],s["mlp_output"]),
-            "mlp_add":[MULT_ONE,multiplier(s["mlp_output"],res)],
+            "mlp_add":[multiplier(res_attn,res_mlp),multiplier(s["mlp_output"],res_mlp)],
         }
         network["layers"].append(layer)
-    network.update(final_norm=norm("model.final_norm",res,focus),mean_mul=multiplier(focus,scales["pool"]),
+        used[f"{i}.residual_attn_q24"],used[f"{i}.residual_mlp_q24"] = res_attn,res_mlp
+        prev = res_mlp
+    network.update(final_norm=norm("model.final_norm",prev,focus),mean_mul=multiplier(focus,scales["pool"]),
                    pooler=affine("pooler",scales["pool"],scales["head_linear"]),
                    head_gelu=np.array(activation_table("gelu",scales["head_linear"],scales["head_gelu"]),dtype=np.int8),
                    head_norm=norm("head.norm",scales["head_gelu"],scales["head_norm"]))
     network["classifier"],network["score_scale_q48"] = affine("classifier",scales["head_norm"],None)
-    used["residual_q24"],used["final_q24"],used["embedding_q24"] = res,focus,emb_unit
+    used["final_q24"],used["embedding_q24"] = focus,emb_unit
     return network,used
 
 

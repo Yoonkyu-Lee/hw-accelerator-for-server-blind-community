@@ -209,15 +209,20 @@ def attention_window(length, row, radius):
 
 
 def attention(q, k, v, heads, logit_multiplier, context_multiplier, valid, *, radius=None):
-    """s8 질의·키·값 → s32 Q8 점수와 U8 exp를 거쳐 s8 문맥. radius는 양쪽의 포함 거리다."""
+    """s8 질의·키·값 → s32 Q8·U8 exp → s8 문맥. 두 Q23 배율은 헤드마다 줄 수 있다."""
     width = matrix(q)
     if (heads <= 0 or width > MODERN_HIDDEN or width % heads or matrix(k) != width or matrix(v) != width or
             not len(q) <= len(k) == len(v) == len(valid) <= POSITIONS):
         raise ValueError("주의 헤드나 입력 차원이 맞지 않는다")
-    values((logit_multiplier, context_multiplier), 0, ACC_MAX)
+    score_mul = [logit_multiplier]*heads if type(logit_multiplier) is int else logit_multiplier
+    mix_mul = [context_multiplier]*heads if type(context_multiplier) is int else context_multiplier
+    if len(score_mul) != heads or len(mix_mul) != heads:
+        raise ValueError("주의 배율 수가 헤드 수와 다르다")
+    values(score_mul,0,ACC_MAX)
+    values(mix_mul,0,ACC_MAX)
     size = width // heads
     result = [[] for _ in q]
-    for start in range(0, width, size):
+    for head,start in enumerate(range(0,width,size)):
         keys = [row[start:start+size] for row in k]
         content = [row[start:start+size] for row in v]
         for i, (row, out) in enumerate(zip(q, result)):
@@ -227,10 +232,10 @@ def attention(q, k, v, heads, logit_multiplier, context_multiplier, valid, *, ra
             if radius is not None and not any(keep):
                 out.extend([0]*size)
                 continue
-            logits = [sat(round_shift(sum(x*y for x,y in zip(a,b))*logit_multiplier, MULT_FRAC), ACC_MIN, ACC_MAX)
+            logits = [sat(round_shift(sum(x*y for x,y in zip(a,b))*score_mul[head], MULT_FRAC), ACC_MIN, ACC_MAX)
                       for b in keys[lo:hi]]
             weights, weight_sum = softmax(logits, keep)
-            out.extend(weighted_values(weights,content[lo:hi],context_multiplier,weight_sum))
+            out.extend(weighted_values(weights,content[lo:hi],mix_mul[head],weight_sum))
     return result
 
 

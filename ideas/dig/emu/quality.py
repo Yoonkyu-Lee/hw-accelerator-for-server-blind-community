@@ -24,7 +24,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"model"))
 from encoder import score_rows
 from fast import NumpyOps, fp64_dot, numpy_dot
 import modern
-from params import ACT_MAX, LAYERS, MAP_LENGTHS, MODERN_LAYERS
+from params import ACT_MAX, LAYERS, MAP_LENGTHS, MODERN_HEADS, MODERN_LAYERS
 from quantize import scale_q24
 from weights import load
 
@@ -231,6 +231,10 @@ def modern_calibrate(data, model_path, config_path, tok, out):
                 pieces = ((key,y),)
             for name,values in pieces:
                 samples[name].append(np.abs(values.reshape(-1)[::17]))
+                if name.rsplit(".",1)[-1] in ("q","k","v","rot_q","rot_k","context"):
+                    headed = values.reshape(len(values),MODERN_HEADS,-1)
+                    for head,group in enumerate(headed.transpose(1,0,2)):
+                        samples[f"{name}.head{head}"].append(np.abs(group.reshape(-1)[::17]))
         print(f"ModernBERT 보정 묶음 {n}",flush=True)
     maxima = {key:float(np.quantile(np.concatenate(v),ACT_ABS_PERCENTILE)) for key,v in samples.items()}
     q = {key:scale_q24(value/ACT_MAX) for key,value in maxima.items()}
@@ -408,10 +412,9 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
     else:
         ops = NumpyOps(fp64_dot())
 
-    scored = []
-    for c in cases:
-        pairs = {}
-        for keys,feed in batches([c],docs,tok):
+    def score(requests):
+        result = {}
+        for keys,feed in batches(requests,docs,tok):
             ids, mask = feed["input_ids"],feed["attention_mask"]
             check = list(range(len(keys))) if cached is None else [i for i,key in enumerate(keys) if key in correlation_set]
             fp32 = {}
@@ -423,11 +426,30 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
                 if cached is not None and min(cached["lens"][key],MAP_LENGTHS[-1]) != size:
                     raise ValueError(f"토큰 길이가 첫 관문과 다르다 ({key})")
                 original = fp32[i] if cached is None else cached["scores"][key]
-                pairs[key[1]] = dict(float=original,int8=int(value),tokens=int(size))
+                result[key] = dict(float=original,int8=int(value),tokens=int(size))
                 if i in fp32:
-                    pairs[key[1]]["fp32"] = fp32[i]
-            if not scored and len(pairs) == len(keys):
-                print(f"첫 FiQA 묶음 {len(keys)}쌍 확인",flush=True)
+                    result[key]["fp32"] = fp32[i]
+        return result
+
+    focused = [dict(c,docs=[doc for doc in c["docs"] if (c["id"],doc) in correlation_set]) for c in cases[:EVAL_QUERIES]]
+    matched = {}
+    for c in focused:
+        matched.update(score([c]))
+        print(f'FiQA 256토큰 상관 표본 {len(matched)}/{len(correlation)}쌍',flush=True)
+    pairs = [matched[key] for key in correlation]
+    result = dict(integer_gemm=gemm,float_reference="첫 관문 FP16" if cached else "FP32",
+                  correlation_pairs=len(pairs),
+                  spearman_fp32=spearman([r["fp32"] for r in pairs],[r["int8"] for r in pairs]),
+                  spearman_float=spearman([r["float"] for r in pairs],[r["int8"] for r in pairs]))
+    save(out/"modern-correlation.json",dict(result,scores=[dict(query=q,doc=d,**matched[q,d]) for q,d in correlation]))
+    print(f'FiQA FP32 순위 상관 {result["spearman_fp32"]:.6f}',flush=True)
+
+    scored = []
+    for c in cases:
+        query = c["id"]
+        missing = [doc for doc in c["docs"] if (query,doc) not in matched]
+        fresh = score([dict(c,docs=missing)])
+        pairs = {doc:(fresh[query,doc] if doc in missing else matched[query,doc]) for doc in c["docs"]}
         a,b = [sorted(c["docs"],key=lambda d:(-pairs[d][key],d)) for key in ("float","int8")]
         overlap = len(set(a[:10]) & set(b[:10]))
         scores = [ndcg(r,c["labels"]) for r in (a,b)]
@@ -436,16 +458,10 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
               f'nDCG {scores[0]:.4f} → {scores[1]:.4f}',flush=True)
         save(out/"fiqa-scores.json",scored)
 
-    by_query = {row["id"]:row["pairs"] for row in scored}
-    pairs = [by_query[q][d] for q,d in correlation]
-    result = dict(integer_gemm=gemm,float_reference="첫 관문 FP16" if cached else "FP32",
-                  queries=len(scored),candidates=len(cases[0]["docs"]),overlap_queries=EVAL_QUERIES,
+    result.update(queries=len(scored),candidates=len(cases[0]["docs"]),overlap_queries=EVAL_QUERIES,
                   top10_mean_overlap=sum(r["overlap"] for r in scored[:EVAL_QUERIES])/EVAL_QUERIES,
                   ndcg_float=sum(r["ndcg_float"] for r in scored)/len(scored),
-                  ndcg_int8=sum(r["ndcg_int8"] for r in scored)/len(scored),
-                  correlation_pairs=len(pairs),
-                  spearman_fp32=spearman([r["fp32"] for r in pairs],[r["int8"] for r in pairs]),
-                  spearman_float=spearman([r["float"] for r in pairs],[r["int8"] for r in pairs]))
+                  ndcg_int8=sum(r["ndcg_int8"] for r in scored)/len(scored))
     save(out/"modern-quality.json",result)
     print(json.dumps(result,ensure_ascii=False),flush=True)
 

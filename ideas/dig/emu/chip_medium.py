@@ -61,7 +61,7 @@ def modern_workload(length):
         attention_live = residual+4*main+scores+rope
         ge_glu_live = residual+length*(d+3*f)*a
         rows.append(row(str(layer+1), norm_count*length,
-                        projection_weights+(5*d+2*f)*s+norm_count*norm_coeff+activation_table+rope,
+                        projection_weights+(5*d+2*f+2*h+5)*s+norm_count*norm_coeff+activation_table+rope,
                         max(attention_live, ge_glu_live, 2*main+residual),
                         2*(6*main + h*scores + length*3*f*a + (norm_count+2)*residual + rope),
                         dense_macs=(3*length*d*d, length*d*d, 2*length*d*f, length*f*d),

@@ -21,7 +21,8 @@ def network():
 
     norm = ([4*NORM_AFFINE_ONE]*d,None,1)
     table = list(range(ACT_MIN,ACT_MAX+1))
-    main = dict(attention_norm=None, qkv=affine(eye*3), logit_mul=MULT_ONE, context_mul=MULT_ONE,
+    main = dict(attention_norm=None, qkv=affine(eye*3), logit_mul=[MULT_ONE]*2,
+                context_mul=[MULT_ONE,MULT_ONE//2],
                 attention_output=affine(eye), attention_add=(MULT_ONE,MULT_ONE), mlp_norm=norm,
                 mlp_in=affine(eye*2), gelu=table, gate_mul=MULT_ONE//4, mlp_out=affine(eye),
                 mlp_add=(MULT_ONE,MULT_ONE), radius=None)
@@ -44,6 +45,10 @@ class ModernBertTest(unittest.TestCase):
         q = [[1,2],[3,4],[5,6]]
         self.assertEqual(integer.attention(q,q,q,1,MULT_ONE,MULT_ONE,[True,True,False],radius=0),
                          [[1,2],[3,4],[0,0]])
+
+    def test_context_multiplier_belongs_to_its_head(self):
+        x = [[8,8]]
+        self.assertEqual(integer.attention(x,x,x,2,[MULT_ONE]*2,[MULT_ONE,MULT_ONE//2],[True]),[[8,4]])
 
     def test_gate_and_mean_round_once_and_keep_signed_extremes(self):
         table = list(range(ACT_MIN,ACT_MAX+1))

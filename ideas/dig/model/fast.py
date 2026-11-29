@@ -167,10 +167,17 @@ class NumpyOps:
                 or m.dtype != np.bool_ or m.shape != (batches,keys) or not m.any(axis=-1).all()):
             raise ValueError("주의 헤드, 입력 차원 또는 마스크가 맞지 않는다")
         a,b,c = (x.reshape(batches,x.shape[1],heads,width//heads).transpose(0,2,1,3) for x in (a,b,c))
-        if any(type(m) is not int or not 0 <= m <= ACC_MAX for m in (logit_multiplier,context_multiplier)):
-            raise ValueError("주의 배율 폭이 맞지 않는다")
+        def scales(m):
+            if type(m) is int and 0 <= m <= ACC_MAX:
+                return m
+            h = checked(m,0,ACC_MAX,np.int64)
+            if h.shape != (heads,):
+                raise ValueError("주의 배율 수가 헤드 수와 다르다")
+            return h[None,:,None,None]
+
+        score_mul,mix_mul = (scales(m) for m in (logit_multiplier,context_multiplier))
         dots = self.dot(a,b.swapaxes(-1,-2)).astype(np.int64)
-        logits = narrow(round_shift(dots*logit_multiplier,MULT_FRAC),ACC_MIN,ACC_MAX,np.int32)
+        logits = narrow(round_shift(dots*score_mul,MULT_FRAC),ACC_MIN,ACC_MAX,np.int32)
         keep = m[:,None,None,:]
         if radius is not None:
             distance = np.abs(np.arange(queries)[:,None] - np.arange(keys))
@@ -185,7 +192,7 @@ class NumpyOps:
         shifted = (exp ^ 128).view(np.int8)
         acc = self.dot(shifted,c).astype(np.int64) + 128*c.sum(axis=-2,keepdims=True)
         denom = np.maximum(1,exp.sum(axis=-1,keepdims=True,dtype=np.int64))
-        inverse = round_div(context_multiplier<<ATTENTION_RECIP_FRAC,denom)
+        inverse = round_div(mix_mul<<ATTENTION_RECIP_FRAC,denom)
         ctx = narrow(round_shift(acc*inverse,MULT_FRAC+ATTENTION_RECIP_FRAC),
                      ACT_MIN,ACT_MAX,np.int8)
         x = ctx.transpose(0,2,1,3).reshape(batches,queries,width)
