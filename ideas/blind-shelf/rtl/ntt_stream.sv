@@ -27,7 +27,8 @@ module ntt_stream (
     assign y = link[LOG_N];
 
     for (genvar s = 0; s < LOG_N; s++) begin : stage
-        ntt_stage #(.S(s)) st (.clk(clk), .rst(rst), .sel(sel), .x(link[s]), .tw_wr_en(tw_wr_en),
+        // 단 s의 간격은 N >> (s + 1), 첫 계수가 닿는 클록은 앞 단들의 지연 합 (N - 2T) + 4 s다.
+        ntt_stage #(.T(N >> (s + 1)), .INV(0), .START((N - 2 * (N >> (s + 1))) + 4 * s)) st (.clk(clk), .rst(rst), .sel(sel), .x(link[s]), .tw_wr_en(tw_wr_en),
                                .tw_wr_addr(tw_wr_addr), .tw_wr_data(tw_wr_data), .y_q(link[s + 1]));
     end
 
