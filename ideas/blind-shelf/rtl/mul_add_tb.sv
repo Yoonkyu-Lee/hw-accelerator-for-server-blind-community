@@ -1,6 +1,7 @@
 // mul_add의 시험대. mul_add_vec.py가 쓴 정답(model/scan.py의 mul_add를 DIM0번 접은 값)과 묶음마다 대조하고 사이클을 센다.
 // 흘리는 차례: 쓰레기 쌍을 몇 개 넣은 뒤 clear와 함께 첫 묶음을 시작한다(clear가 앞의 누산을 버리는지).
 // 짝수 묶음은 valid를 매 클록 넣고, 홀수 묶음은 쌍 사이에 가끔 빈 클록을 넣는다(valid가 낮을 때 쌍을 받지 않는지).
+// 묶음 FLIP_GROUP은 첫 쌍 뒤에 sel을 가끔 뒤집어 넣는다. 정답은 그대로다(sel은 묶음의 첫 쌍에서만 읽는다).
 // 찍는 글은 영문이다: 게이트가 vvp 출력을 시스템 인코딩으로 읽으므로 한글을 찍으면 게이트가 깨질 수 있다.
 module mul_add_tb;
     localparam int ROW = 3;            // 벡터 한 줄: 법 고르기 a b
@@ -8,6 +9,7 @@ module mul_add_tb;
     localparam int GCAP = 64;          // 묶음 수의 상한
     localparam int JUNK = 37;          // clear 앞에 넣는 쓰레기 쌍의 수. 묶음 길이와 서로소라 clear를 무시하면 경계가 어긋난다
     localparam int MAX_LATENCY = 8;    // 마지막 쌍 뒤 이만큼 기다려도 done이 안 오면 실패
+    localparam int FLIP_GROUP = 2;     // 묶음 도중 sel이 바뀌는 묶음
 
     // 32비트로 받는다: params.py의 법이 28비트를 넘게 바뀌면 잘리지 않고 상수 대조에서 걸린다.
     logic [31:0] head [0:3];           // Q1 Q2 DIM0 묶음 수
@@ -37,9 +39,9 @@ module mul_add_tb;
         end
     end
 
-    task automatic pair(int k, logic clr);
+    task automatic pair(int k, logic clr, logic flip);
         @(negedge clk);
-        sel   = mem[k * ROW + 0][0];
+        sel   = mem[k * ROW + 0][0] ^ flip;
         a     = mem[k * ROW + 1][27:0];
         b     = mem[k * ROW + 2][27:0];
         clear = clr;
@@ -69,12 +71,12 @@ module mul_add_tb;
         rst = 1'b1; clear = 1'b0; valid = 1'b0; sel = 1'b0; a = '0; b = '0;
         repeat (2) @(negedge clk);
         rst = 1'b0;
-        for (int k = 0; k < JUNK; k++) pair((groups - 1) * dut.DIM0 + k, 1'b0);  // 마지막(무작위) 묶음의 쌍
+        for (int k = 0; k < JUNK; k++) pair((groups - 1) * dut.DIM0 + k, 1'b0, 1'b0);  // 마지막(무작위) 묶음의 쌍
 
         for (int g = 0; g < groups; g++)
             for (int j = 0; j < dut.DIM0; j++) begin
                 if (g % 2 == 1 && j % 7 == 3) idle();
-                pair(g * dut.DIM0 + j, g == 0 && j == 0);
+                pair(g * dut.DIM0 + j, g == 0 && j == 0, g == FLIP_GROUP && j % 5 == 2);
                 if (g == 0 && j == 0) start_cyc = cyc;
             end
         idle();
