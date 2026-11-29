@@ -18,6 +18,9 @@ MODERN_INTERMEDIATE = 1152
 MODERN_VOCAB = 50368
 MODERN_GLOBAL_EVERY = 3
 MODERN_LOCAL_RADIUS = 64
+MODERN_ROPE_LOCAL = 10_000
+MODERN_ROPE_GLOBAL = 160_000
+ROPE_FRAC = 14  # s16에서 sin/cos의 ±1까지 정확히 표현한다.
 
 ACT_BITS = 8
 RESIDUAL_BITS = 16
@@ -41,6 +44,9 @@ NORM_ROOT_FRAC = 7
 NORM_VALUE_FRAC = 15
 NORM_AFFINE_FRAC = 18
 NORM_AFFINE_ONE = 1 << NORM_AFFINE_FRAC
+NORM_RECIP_FRAC = 42  # 분모 u32, 2**42의 양의 나눗셈을 가장 가까운 정수(절반 올림)로.
+ATTENTION_RECIP_FRAC = 24  # 분모 u17, u31 Q23 문맥 배율의 자릿수를 더해 같은 규칙으로.
+MEAN_RECIP_FRAC = 15  # 분모 u10, u31 Q23 평균 배율의 자릿수를 더해 같은 규칙으로.
 
 # 넓은 합의 입력 배율 총합을 이 값에 맞춘다. s8의 최대 절댓값과 곱해도 s16에 든다.
 WIDE_SCALE_TARGET = 200
