@@ -5,7 +5,8 @@ import numpy as np
 
 from integer import lookup
 from params import (
-    ACC_MAX, ACC_MIN, ACT_MAX, ACT_MIN, ATTENTION_RECIP_FRAC, MODERN_HIDDEN, MODERN_NARROW_SHIFT, LOGIT_FRAC, LUT_FRAC,
+    ACC_MAX, ACC_MIN, ACT_MAX, ACT_MIN, ATTENTION_RECIP_FRAC, LOGIT_FRAC, LUT_FRAC, MODERN_DYNAMIC_MAX_SHIFT,
+    MODERN_HIDDEN, MODERN_NARROW_SHIFT,
     MEAN_RECIP_FRAC, MULT_FRAC, NORM_AFFINE_FRAC, NORM_RECIP_FRAC, NORM_ROOT_FRAC, NORM_VALUE_FRAC,
     POSITIONS, RESIDUAL_MAX, RESIDUAL_MIN, ROPE_FRAC, WIDE_ACC_BITS, WIDE_EXP_STEP, WIDE_GELU_STEP,
     WIDE_LOGIT_FRAC, WIDE_MIX_RECIP_FRAC, WIDE_MULT_FRAC,
@@ -15,6 +16,7 @@ from tables import EXP_U8
 # Q8의 모든 유효한 간격을 순수 정수 보간으로 채웠다. 그 뒤에는 전부 0이다.
 _EXP_LIMIT = (len(EXP_U8)-1) << (LOGIT_FRAC-LUT_FRAC)
 _EXP = np.array([lookup(EXP_U8,i,LOGIT_FRAC) for i in range(_EXP_LIMIT+1)], dtype=np.uint8)
+_DYNAMIC_LIMITS = ACT_MAX << np.arange(MODERN_DYNAMIC_MAX_SHIFT+1,dtype=np.int64)
 
 
 def round_shift(x, shift):
@@ -240,6 +242,12 @@ class NumpyOps:
     @staticmethod
     def narrow_activation(x):
         return narrow(round_shift(x.astype(np.int32),MODERN_NARROW_SHIFT),ACT_MIN,ACT_MAX,np.int8)
+
+    @staticmethod
+    def dynamic_activation(x):
+        data = x.astype(np.int32)
+        shifts = np.searchsorted(_DYNAMIC_LIMITS,np.abs(data).max(axis=-1,keepdims=True))
+        return round_div(data,1 << shifts).astype(np.int8),shifts
 
     def linear16(self, x, coeff, wide=True, *, input_shift=0):
         """s48 사상. s16 입력은 부호 상위 바이트와 원점을 옮긴 하위 바이트를 정확히 합친다."""

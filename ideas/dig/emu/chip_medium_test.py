@@ -3,7 +3,7 @@ import unittest
 
 from chip_medium import fixed_grades, key_widths, matrix_weight_bytes, mixed_macs, modern_workload, precision_macs, sram_choices, summarize
 from chip_sizing import HERE, MAP_LENGTHS, choose, load_inputs, point
-from params import MODERN_HEADS, MODERN_HIDDEN, MODERN_LAYERS, MODERN_NARROW_GROUPS
+from params import MODERN_DYNAMIC_SITES, MODERN_HEADS, MODERN_HIDDEN, MODERN_LAYERS, MODERN_NARROW_GROUPS
 
 
 class ChipMediumTest(unittest.TestCase):
@@ -65,6 +65,14 @@ class ChipMediumTest(unittest.TestCase):
         self.assertEqual(all_groups["gate_8x8"],sum(row["gate_products"] for row in rows[1:-1]))
         self.assertEqual(alone["mac_8x8"],sum(row["dense_macs"][0]+row["dense_macs"][2]
                                             for row in rows[1:1+MODERN_LAYERS//2]))
+
+    def test_dynamic_sites_count_only_their_projection_inputs(self):
+        length = max(MAP_LENGTHS)
+        rows = modern_workload(length)
+        for site,index in zip(MODERN_DYNAMIC_SITES,(0,2,3),strict=True):
+            counts = mixed_macs(length,(),dynamic_inputs=(site,))
+            self.assertEqual(counts["mac_8x8"],sum(row["dense_macs"][index] for row in rows[1:-1]))
+            self.assertEqual(counts["mac_16x16"],sum(row["attention_macs"] for row in rows))
 
     def test_resizing_includes_fixed_hardware_as_a_candidate(self):
         small = list(choose(self.entries))

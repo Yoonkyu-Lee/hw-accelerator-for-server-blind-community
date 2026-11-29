@@ -17,7 +17,8 @@ from integer import attention_window
 from modern import layer_radius
 from params import (
     ACC_BITS, ACT_BITS, HIDDEN, MODERN_HEADS, MODERN_HIDDEN, MODERN_INTERMEDIATE,
-    MODERN_LAYERS, MODERN_MODEL, MODERN_NARROW_PROFILES, MODERN_REFERENCE_PRECISION, MODERN_VOCAB, RESIDUAL_BITS,
+    MODERN_DYNAMIC_PROFILES, MODERN_LAYERS, MODERN_MODEL, MODERN_NARROW_PROFILES, MODERN_REFERENCE_PRECISION,
+    MODERN_VOCAB, RESIDUAL_BITS,
 )
 from precision import narrow_norm
 
@@ -102,16 +103,25 @@ def precision_macs(length):
     for mode,groups in MODERN_NARROW_PROFILES.items():
         yield dict(precision=mode,reference=False,length=length,kind=ROUGH,source=source,
                    **mixed_macs(length,groups))
+    for mode,sites in MODERN_DYNAMIC_PROFILES.items():
+        yield dict(precision=mode,reference=False,length=length,kind=ROUGH,source=source,
+                   **mixed_macs(length,(),dynamic_inputs=sites))
 
 
-def mixed_macs(length, groups):
-    """Q·K·V는 RoPE 뒤에 줄인다. 문맥과 Wo 사이에는 s16을 쓴다."""
+def mixed_macs(length, groups, *, dynamic_inputs=()):
+    """정적 Q·K·V는 RoPE 뒤에 줄인다. 문맥과 주의 출력 사상 사이에는 s16을 쓴다."""
     rows = modern_workload(length)
     dense = sum(sum(row["dense_macs"]) for row in rows)
-    dense8 = sum(row["dense_macs"][0]+row["dense_macs"][2]
-                 for i,row in enumerate(rows[1:-1]) if narrow_norm(groups,i))
-    if "mlp-gate" in groups:
-        dense8 += sum(row["dense_macs"][3] for row in rows[1:-1])
+    dense8 = 0
+    for i,row in enumerate(rows[1:-1]):
+        qkv,_,mlp_in,mlp_out = row["dense_macs"]
+        norm8 = narrow_norm(groups,i)
+        if norm8 or "qkv-input" in dynamic_inputs:
+            dense8 += qkv
+        if norm8 or "mlp-input" in dynamic_inputs:
+            dense8 += mlp_in
+        if "mlp-gate" in groups or "mlp-gate" in dynamic_inputs:
+            dense8 += mlp_out
     if "head" in groups:
         dense8 += sum(rows[-1]["dense_macs"])
     one_attention = sum(row["attention_macs"] for row in rows)//2
