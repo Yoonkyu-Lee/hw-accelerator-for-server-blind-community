@@ -4,15 +4,15 @@ module layer_norm_tb;
     localparam int CAPW = 1 << 16;
     logic [63:0]  head [0:5];
     logic [63:0]  cs   [0:CAPW-1];
-    logic         clk = 1'b0, rst = 1'b1, start = 1'b0, wide = 1'b0;
+    logic         clk = 1'b0, rst = 1'b1, start = 1'b0;
     logic [9:0]   n;
     logic [30:0]  eps;
     logic signed [15:0] x, y_q;
-    logic signed [31:0] gamma, beta;
+    logic signed [39:0] gamma, beta;
     logic         ready_q, yv_q, done_q;
     int           ncase, p, got, wait_cycles, longest_wait;
 
-    layer_norm dut (.clk(clk), .rst(rst), .start(start), .n(n), .eps(eps), .wide(wide), .x(x), .gamma(gamma), .beta(beta),
+    layer_norm dut (.clk(clk), .rst(rst), .start(start), .n(n), .eps(eps), .x(x), .gamma(gamma), .beta(beta),
                     .ready_q(ready_q), .y_q(y_q), .yv_q(yv_q), .done_q(done_q));
 
     always #1 clk = ~clk;
@@ -28,10 +28,10 @@ module layer_norm_tb;
         @(negedge clk); rst = 1'b0;
         for (int c = 0; c < ncase; c++) begin
             int W, base;
-            W = int'(cs[p]); eps = cs[p + 1][30:0]; base = p + 3;
+            W = int'(cs[p]); eps = cs[p + 1][30:0]; base = p + 2;
             n = 10'(W);
             for (int k = 0; k < W; k++) begin
-                start = k == 0; x = cs[base + 3 * k][15:0]; gamma = 32'hdeadbeef; beta = 32'h0badcafe;
+                start = k == 0; x = cs[base + 3 * k][15:0]; gamma = 40'hdeadbeef00; beta = 40'h0badcafe00;
                 @(negedge clk);
             end
             start = 1'b0; x = 16'h5a5a;
@@ -41,12 +41,11 @@ module layer_norm_tb;
                 if (wait_cycles > 200) $fatal(1, "FAIL case %0d: ready never came", c);
             end
             if (wait_cycles > longest_wait) longest_wait = wait_cycles;
-            wide = cs[p + 2][0];
             got = 0;
             for (int k = 0; k < W + 8; k++) begin
                 start = k == 0;
-                if (k < W) begin x = cs[base + 3 * k][15:0]; gamma = cs[base + 3 * k + 1][31:0]; beta = cs[base + 3 * k + 2][31:0]; end
-                else begin x = 16'h5a5a; gamma = 32'hdeadbeef; beta = 32'h0badcafe; end
+                if (k < W) begin x = cs[base + 3 * k][15:0]; gamma = cs[base + 3 * k + 1][39:0]; beta = cs[base + 3 * k + 2][39:0]; end
+                else begin x = 16'h5a5a; gamma = 40'hdeadbeef00; beta = 40'h0badcafe00; end
                 @(negedge clk);
                 if (yv_q) begin
                     if (y_q !== cs[base + 3 * W + got][15:0])
