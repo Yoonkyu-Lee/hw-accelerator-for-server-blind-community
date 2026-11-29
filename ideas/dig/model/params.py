@@ -21,6 +21,13 @@ MODERN_LOCAL_RADIUS = 64
 MODERN_ROPE_LOCAL = 10_000
 MODERN_ROPE_GLOBAL = 160_000
 ROPE_FRAC = 14  # s16에서 sin/cos의 ±1까지 정확히 표현한다.
+WIDE_ACC_BITS = 48  # s16×s8 사상, s16×s16 점수와 u16×s16 값 섞기에 공용하는 누산 폭.
+WIDE_MULT_FRAC = 30  # 가중치 사상과 GeGLU의 넓은 되돌리기 배율.
+WIDE_DELTA_FRAC = 12  # 행 최대값을 뺀 뒤 u16에 담는 점수 거리.
+WIDE_LOGIT_FRAC = 32  # 원시 내적을 점수 거리 단위로 바꾸는 배율.
+WIDE_MIX_RECIP_FRAC = 46  # u16 지수 합의 양의 역수.
+WIDE_EXP_STEP = 16  # u16 Q12 점수 거리의 표 간격.
+WIDE_GELU_STEP = 64  # s16 입력 주소에서 GELU 표의 간격.
 
 ACT_BITS = 8
 RESIDUAL_BITS = 16

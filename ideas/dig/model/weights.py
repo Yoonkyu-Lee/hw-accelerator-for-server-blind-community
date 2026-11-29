@@ -1,4 +1,4 @@
-"""정수 계수 꾸러미를 표준 라이브러리만으로 읽는다. 배열은 little-endian s8/s16/s32다."""
+"""정수 계수 꾸러미를 표준 라이브러리로 읽는다. 넓은 배율은 little-endian s64에 담는다."""
 from json import loads
 from math import prod
 from struct import iter_unpack
@@ -6,8 +6,8 @@ from zipfile import ZipFile
 
 
 def unpack_rows(data, shape, fmt):
-    """s8/s16/s32 배열을 정수 행·벡터로 읽는다."""
-    code = {"i1":"<b","i2":"<h","i4":"<i"}[fmt]
+    """s8/s16/s32/s64 배열을 정수 행·벡터로 읽는다."""
+    code = {"i1":"<b","i2":"<h","i4":"<i","i8":"<q"}[fmt]
     width = int(fmt[1])
     if len(shape) not in (1,2) or not all(n>0 for n in shape) or len(data) != width*prod(shape):
         raise ValueError("저장된 배열 크기가 다르다")

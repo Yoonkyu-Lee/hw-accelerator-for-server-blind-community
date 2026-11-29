@@ -1,0 +1,77 @@
+"""주의와 넓은 사상의 폭 경계를 순수 정수와 배열 경로에서 대조한다."""
+import unittest
+
+import precision
+from modern_test import network
+from params import MODERN_INTERMEDIATE, MULT_FRAC, WIDE_EXP_STEP, WIDE_GELU_STEP, WIDE_LOGIT_FRAC, WIDE_MULT_FRAC
+
+try:
+    import numpy as np
+    from fast import NumpyOps, fp64_dot
+except ImportError:
+    NumpyOps=None
+
+
+class PrecisionTest(unittest.TestCase):
+    def test_accumulator_preserves_more_than_signed_32_bits(self):
+        n=MODERN_INTERMEDIATE
+        coeff=([[-128]*n],None,None)
+        data=[[-32768]*n]
+        expected=[[n*32768*128]]
+        self.assertEqual(precision.linear16(data,coeff),expected)
+        if NumpyOps is not None:
+            actual=NumpyOps(fp64_dot()).linear16(np.array(data,dtype=np.int16),coeff)
+            self.assertEqual(actual.tolist(),expected)
+
+    def test_rounding_and_saturation_at_each_output_width(self):
+        x=[[-32768],[32767]]
+        coeff=([[1]],None,[1<<WIDE_MULT_FRAC])
+        self.assertEqual(precision.linear16(x,coeff),x)
+        self.assertEqual(precision.linear16(x,coeff,False),[[-128],[127]])
+
+    def test_context_keeps_wide_values_and_discards_padded_rows(self):
+        q=[[-32768],[32767],[32767]]
+        v=[[12345],[-30000],[30000]]
+        keep=[True,True,False]
+        table=[65535]+[0]*(65536//WIDE_EXP_STEP)
+        args=q,q,v,1,[1<<WIDE_LOGIT_FRAC],keep,table,0
+        expected=[[12345],[-30000],[0]]
+        self.assertEqual(precision.attention16(*args),expected)
+        if NumpyOps is not None:
+            actual=NumpyOps.attention16(*(np.array(x,dtype=np.int16) for x in (q,q,v)),
+                                        1,[1<<WIDE_LOGIT_FRAC],np.array(keep),table,0)
+            self.assertEqual(actual.tolist(),expected)
+
+    @unittest.skipIf(NumpyOps is None,"선택 NumPy 미설치")
+    def test_both_precision_steps_match_the_pure_encoder(self):
+        def promote(coeff):
+            w,b,m=coeff
+            return w,b,[q<<(WIDE_MULT_FRAC-MULT_FRAC) for q in m]
+
+        for mode in ("attention16","all16"):
+            net=network()
+            net["precision"]=mode
+            net["exp_wide"]=[max(0,65535-i*WIDE_EXP_STEP) for i in range(65536//WIDE_EXP_STEP+1)]
+            identity=[min(32767,i) for i in range(-32768,32769,WIDE_GELU_STEP)]
+            for layer in net["layers"]:
+                layer["qkv"]=promote(layer["qkv"])
+                layer["attention_output"]=promote(layer["attention_output"])
+                layer["logit_gain"]=[1<<WIDE_LOGIT_FRAC]*net["heads"]
+                if mode=="all16":
+                    for key in ("mlp_in","mlp_out"):
+                        layer[key]=promote(layer[key])
+                    layer["gelu"]=identity
+                    layer["gate_mul"]<<=WIDE_MULT_FRAC-MULT_FRAC
+            if mode=="all16":
+                net["pooler"]=promote(net["pooler"])
+                net["head_gelu"]=identity
+                net["classifier"]=(*net["classifier"],None)
+            ids=[0,2,3]
+            mask=[True,True,False]
+            expected=precision.score_rows(ids,mask,net)
+            actual=precision.score_rows(np.array([ids]),np.array([mask]),net,ops=NumpyOps(fp64_dot()))
+            self.assertEqual(actual.tolist(),[expected])
+
+
+if __name__=="__main__":
+    unittest.main()

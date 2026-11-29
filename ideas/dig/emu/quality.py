@@ -25,6 +25,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"model"))
 from encoder import score_rows
 from fast import NumpyOps, fp64_dot, numpy_dot
 import modern
+import precision
 from params import ACT_MAX, LAYERS, MAP_LENGTHS, MODERN_HEADS, MODERN_LAYERS
 from quantize import scale_q24
 from weights import load
@@ -223,6 +224,7 @@ def modern_calibrate(data, model_path, config_path, tok, out):
     work = session(str(scratch))
     docs = load_docs(data)
     samples = defaultdict(list)
+    peaks = defaultdict(float)
     for n,(_,feed) in enumerate(batches(cases["calibration"],docs,tok),1):
         mask = feed["attention_mask"].astype(bool)
         for (key,(_,width,parts)),x in zip(fields.items(),work.run([v[0] for v in fields.values()],{
@@ -233,15 +235,19 @@ def modern_calibrate(data, model_path, config_path, tok, out):
             else:
                 pieces = ((key,y),)
             for name,values in pieces:
-                samples[name].append(np.abs(values.reshape(-1)[::17]))
+                absolute = np.abs(values)
+                samples[name].append(absolute.reshape(-1)[::17])
+                peaks[name] = max(peaks[name],float(absolute.max()))
                 if name.rsplit(".",1)[-1] in ("q","k","v","rot_q","rot_k","context"):
-                    headed = values.reshape(len(values),MODERN_HEADS,-1)
+                    headed = absolute.reshape(len(absolute),MODERN_HEADS,-1)
                     for head,group in enumerate(headed.transpose(1,0,2)):
-                        samples[f"{name}.head{head}"].append(np.abs(group.reshape(-1)[::17]))
+                        field = f"{name}.head{head}"
+                        samples[field].append(group.reshape(-1)[::17])
+                        peaks[field] = max(peaks[field],float(group.max()))
         print(f"ModernBERT 보정 묶음 {n}",flush=True)
     maxima = {key:float(np.quantile(np.concatenate(v),ACT_ABS_PERCENTILE)) for key,v in samples.items()}
     q = {key:scale_q24(value/ACT_MAX) for key,value in maxima.items()}
-    save(out/"modern-scales.json",{"scales_q24":q,"epsilon":config["norm_eps"],
+    save(out/"modern-scales.json",{"scales_q24":q,"maxima":dict(peaks),"epsilon":config["norm_eps"],
                                   "train_pairs":2*CALIBRATION_CLAIMS,"max_length":MAP_LENGTHS[-1],
                                   "absolute_percentile":ACT_ABS_PERCENTILE,"seed":SEED})
     save(out/"calibration-cases.json",cases["calibration"])
@@ -382,7 +388,7 @@ def gate_scores(path):
 
 
 def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, float_cache, resume=False,
-                    shard=(0,1)):
+                    shard=(0,1), correlation_only=False, fp32_samples=None):
     """같은 FiQA 후보에서 시험 물음의 앞부분으로 순위 보존, 전체로 nDCG를 잰다."""
     docs,questions,labels = gate_data(data/"fiqa")
     fixed = json.loads(audit.read_text(encoding="utf-8"))
@@ -404,22 +410,33 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
     plan = {"cases":cases,"correlation":[list(key) for key in correlation],"seed":SEED,
             "overlap_queries":EVAL_QUERIES,"float_cache":str(float_cache) if float_cache else None,"sources":sources}
     plan_path = out/"modern-evaluation-cases.json"
+    fixed_fp32 = None
+    if fp32_samples is not None:
+        prior = json.loads((fp32_samples.parent/"modern-evaluation-cases.json").read_text(encoding="utf-8"))
+        saved = json.loads(fp32_samples.read_text(encoding="utf-8"))["scores"]
+        fixed_fp32 = {(r["query"],r["doc"]):r["fp32"] for r in saved if r["tokens"] == MAP_LENGTHS[-1]}
+        if (prior["sources"]["fp32"] != sources["fp32"] or prior["cases"] != cases
+                or fixed_fp32.keys() != correlation_set):
+            raise ValueError("FP32 원본의 모형·물음·후보 또는 표본이 다르다")
+        with fp32_samples.open("rb") as file:
+            sources["fp32_samples"] = file_digest(file,"sha256").hexdigest()
     if resume:
         if json.loads(plan_path.read_text(encoding="utf-8")) != plan:
             raise ValueError("이전 평가의 물음·후보·상관 표본 또는 FP16 출처가 다르다")
     else:
         save(plan_path,plan)
     cached = gate_scores(float_cache) if float_cache else None
-    fp = session(str(model_path.resolve()),threads)
+    fp = None if cached and fixed_fp32 is not None else session(str(model_path.resolve()),threads)
     net = load(bundle,unpack=numpy_unpack)
+    scorer=precision.score_rows if "precision" in net else modern.score_rows
     if gemm == "ort-int8":
         ops = NumpyOps(onnx_dot(threads))
         q,d = correlation[0]
         probe = tok.encode(questions[q],docs[d]).ids
         ids = np.array([probe],dtype=np.int64)
         valid = np.ones_like(ids,dtype=bool)
-        expected = modern.score_rows(ids,valid,net,ops=NumpyOps(fp64_dot()))
-        got = modern.score_rows(ids,valid,net,ops=ops)
+        expected = scorer(ids,valid,net,ops=NumpyOps(fp64_dot()))
+        got = scorer(ids,valid,net,ops=ops)
         if not np.array_equal(got,expected):
             raise ValueError("배포 모형의 FP64 내적과 ORT INT8 내적이 다르다")
         print(f"배포 가중치 {len(probe)}토큰 한 쌍의 FP64·ORT INT8 정수 점수 일치 ({got.item()})",flush=True)
@@ -431,11 +448,12 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
         for keys,feed in batches(requests,docs,tok):
             ids, mask = feed["input_ids"],feed["attention_mask"]
             check = list(range(len(keys))) if cached is None else [i for i,key in enumerate(keys) if key in correlation_set]
-            fp32 = {}
-            if check:
-                full, = fp.run(["logits"],{"input_ids":ids[check],"attention_mask":mask[check]})
-                fp32 = {i:float(f) for i,f in zip(check,full.reshape(-1))}
-            qi = modern.score_rows(ids,mask.astype(bool),net,ops=ops)
+            fp32 = {i:fixed_fp32[key] for i,key in enumerate(keys) if key in fixed_fp32} if fixed_fp32 is not None else {}
+            missing_fp = [i for i in check if i not in fp32]
+            if missing_fp:
+                full, = fp.run(["logits"],{"input_ids":ids[missing_fp],"attention_mask":mask[missing_fp]})
+                fp32.update((i,float(f)) for i,f in zip(missing_fp,full.reshape(-1)))
+            qi = scorer(ids,mask.astype(bool),net,ops=ops)
             for i,(key,value,size) in enumerate(zip(keys,qi.reshape(-1),mask.sum(axis=1))):
                 if cached is not None and min(cached["lens"][key],MAP_LENGTHS[-1]) != size:
                     raise ValueError(f"토큰 길이가 첫 관문과 다르다 ({key})")
@@ -446,6 +464,16 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
         return result
 
     focused = [dict(c,docs=[doc for doc in c["docs"] if (c["id"],doc) in correlation_set]) for c in cases[:EVAL_QUERIES]]
+    part,parts = shard
+    if correlation_only and parts != 1:
+        focused = focused[part::parts]
+        partial = {}
+        for start in range(0,len(focused),4):
+            partial.update(score(focused[start:start+4]))
+            print(f"FiQA 상관 표본 갈래 {part}에서 {len(partial)}쌍",flush=True)
+        save(out/"correlation-shard.json",{"integer_gemm":gemm,
+             "scores":[dict(value,query=q,doc=d) for (q,d),value in partial.items()]})
+        return
     matched = {}
     corr_path = out/"modern-correlation.json"
     if resume and corr_path.exists():
@@ -464,9 +492,10 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
                   spearman_float=spearman([r["float"] for r in pairs],[r["int8"] for r in pairs]))
     save(corr_path,dict(result,scores=[dict(matched[q,d],query=q,doc=d) for q,d in correlation]))
     print(f'FiQA FP32 순위 상관 {result["spearman_fp32"]:.6f}',flush=True)
+    if correlation_only:
+        return
 
     all_path = out/"fiqa-scores.json"
-    part,parts = shard
     scoring_cases = cases[part::parts]
     scored = json.loads(all_path.read_text(encoding="utf-8")) if resume and all_path.exists() else []
     if len(scored) > len(scoring_cases) or any(r["id"] != c["id"] or r["pairs"].keys() != set(c["docs"])
@@ -518,6 +547,8 @@ def main():
     p.add_argument("--resume",action="store_true",help="같은 ModernBERT 가중치로 완료한 물음을 다시 쓰지 않는다")
     p.add_argument("--shard",nargs=2,type=int,metavar=("INDEX","TOTAL"),default=(0,1),
                    help="FiQA 원본을 나눠 잴 물음의 번호와 전체 갈래 수")
+    p.add_argument("--correlation-only",action="store_true",help="정밀도 걸음의 고정 200쌍만 잰다")
+    p.add_argument("--fp32-samples",type=Path,help="같은 FP32 모델과 후보의 200쌍 점수를 재사용한다")
     a = p.parse_args()
     tok = tokenizer(a.tokenizer,a.max_length)
     if a.action == "calibrate":
@@ -543,7 +574,7 @@ def main():
             if not 0 <= part < parts <= 30:
                 p.error("FiQA 갈래 번호의 범위가 맞지 않는다")
             modern_evaluate(a.data,a.onnx,a.bundle,a.gate_cases,tok,a.output,a.gemm,a.threads,a.float_cache,
-                            a.resume,a.shard)
+                            a.resume,a.shard,a.correlation_only,a.fp32_samples)
             return
         cases_path = a.cases if a.cases is not None else a.output/"cases.json"
         cases = json.loads(cases_path.read_text(encoding="utf-8"))
