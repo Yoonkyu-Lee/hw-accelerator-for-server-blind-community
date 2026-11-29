@@ -1,9 +1,9 @@
 """중간 모형의 평균 모으기·지역 주의와 SRAM이 모자란 칩의 외부 왕복을 대조한다."""
 import unittest
 
-from chip_medium import fixed_grades, key_widths, matrix_weight_bytes, modern_workload, precision_macs, sram_choices, summarize
+from chip_medium import fixed_grades, key_widths, matrix_weight_bytes, mixed_macs, modern_workload, precision_macs, sram_choices, summarize
 from chip_sizing import HERE, MAP_LENGTHS, choose, load_inputs, point
-from params import MODERN_HEADS, MODERN_HIDDEN, MODERN_LAYERS
+from params import MODERN_HEADS, MODERN_HIDDEN, MODERN_LAYERS, MODERN_NARROW_GROUPS
 
 
 class ChipMediumTest(unittest.TestCase):
@@ -40,13 +40,31 @@ class ChipMediumTest(unittest.TestCase):
         self.assertLess(smaller["area_mm2"], full["area_mm2"])
 
     def test_wide_precision_preserves_work_and_counts_both_wide_attention_products(self):
-        narrow,attention,whole=precision_macs(max(MAP_LENGTHS))
+        narrow,attention,whole,*mixed=precision_macs(max(MAP_LENGTHS))
         for row in (attention,whole):
             self.assertEqual(row["mac_8x8"]+row["mac_16x8"]+row["mac_16x16"],narrow["mac_8x8"])
             self.assertEqual(row["qk_s16xs16"]+row["av_u16xs16"],row["mac_16x16"])
         self.assertGreater(whole["mac_16x8"],attention["mac_16x8"])
         self.assertEqual(whole["mac_8x8"],0)
         self.assertTrue(whole["reference"])
+        for row in mixed:
+            self.assertFalse(row["reference"])
+            self.assertEqual(sum(row[key] for key in ("mac_8x8","mac_16x8","mac_16x16")),narrow["mac_8x8"])
+
+    def test_mixed_geometry_separates_query_keys_value_mix_and_gate(self):
+        length = max(MAP_LENGTHS)
+        rows = modern_workload(length)
+        all_groups = mixed_macs(length,MODERN_NARROW_GROUPS)
+        alone = mixed_macs(length,("norm-first",))
+        attention = sum(row["attention_macs"] for row in rows)//2
+        wo = length*MODERN_LAYERS*MODERN_HIDDEN**2
+        self.assertEqual(all_groups["mac_16x8"],wo+attention)
+        self.assertEqual(all_groups["mac_16x16"],0)
+        self.assertEqual(all_groups["qk_s8xs8"],attention)
+        self.assertEqual(all_groups["av_u16xs8"],attention)
+        self.assertEqual(all_groups["gate_8x8"],sum(row["gate_products"] for row in rows[1:-1]))
+        self.assertEqual(alone["mac_8x8"],sum(row["dense_macs"][0]+row["dense_macs"][2]
+                                            for row in rows[1:1+MODERN_LAYERS//2]))
 
     def test_resizing_includes_fixed_hardware_as_a_candidate(self):
         small = list(choose(self.entries))

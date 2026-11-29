@@ -25,7 +25,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"model"))
 from encoder import score_rows
 from fast import NumpyOps, fp64_dot, numpy_dot
 import modern
-from params import ACT_MAX, LAYERS, MAP_LENGTHS, MODERN_HEADS, MODERN_LAYERS
+from params import ACT_MAX, LAYERS, MAP_LENGTHS, MODERN_HEADS, MODERN_LAYERS, MODERN_NARROW_GROUPS
 from quantize import scale_q24
 from weights import load
 
@@ -387,7 +387,7 @@ def gate_scores(path):
 
 
 def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, float_cache, resume=False,
-                    shard=(0,1), correlation_only=False, fp32_samples=None):
+                    shard=(0,1), correlation_only=False, fp32_samples=None, narrow_groups=()):
     """같은 FiQA 후보에서 시험 물음의 앞부분으로 순위 보존, 전체로 nDCG를 잰다."""
     docs,questions,labels = gate_data(data/"fiqa")
     fixed = json.loads(audit.read_text(encoding="utf-8"))
@@ -408,6 +408,8 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
                 sources[key] = file_digest(file,"sha256").hexdigest()
     plan = {"cases":cases,"correlation":[list(key) for key in correlation],"seed":SEED,
             "overlap_queries":EVAL_QUERIES,"float_cache":str(float_cache) if float_cache else None,"sources":sources}
+    if narrow_groups:
+        plan["narrow_groups"] = list(narrow_groups)
     plan_path = out/"modern-evaluation-cases.json"
     fixed_fp32 = None
     if fp32_samples is not None:
@@ -427,6 +429,10 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
     cached = gate_scores(float_cache) if float_cache else None
     fp = None if cached and fixed_fp32 is not None else session(str(model_path.resolve()),threads)
     net = load(bundle,unpack=numpy_unpack)
+    if narrow_groups:
+        if net.get("precision") != "all16" or "narrow_groups" in net:
+            raise ValueError("자리별 실험에는 합격한 W8A16 원본 묶음이 필요하다")
+        net["narrow_groups"] = narrow_groups
     scorer=modern.score_rows
     if gemm == "ort-int8":
         ops = NumpyOps(onnx_dot(threads))
@@ -548,7 +554,11 @@ def main():
                    help="FiQA 원본을 나눠 잴 물음의 번호와 전체 갈래 수")
     p.add_argument("--correlation-only",action="store_true",help="정밀도 걸음의 고정 200쌍만 잰다")
     p.add_argument("--fp32-samples",type=Path,help="같은 FP32 모델과 후보의 200쌍 점수를 재사용한다")
+    p.add_argument("--narrow",nargs="+",choices=MODERN_NARROW_GROUPS,default=(),
+                   help="W8A16에서 s8로 내릴 자리")
     a = p.parse_args()
+    if a.narrow and (not a.modern or a.action != "evaluate"):
+        p.error("--narrow는 ModernBERT 품질 평가에서만 쓴다")
     tok = tokenizer(a.tokenizer,a.max_length)
     if a.action == "calibrate":
         if a.config is None:
@@ -573,7 +583,7 @@ def main():
             if not 0 <= part < parts <= 30:
                 p.error("FiQA 갈래 번호의 범위가 맞지 않는다")
             modern_evaluate(a.data,a.onnx,a.bundle,a.gate_cases,tok,a.output,a.gemm,a.threads,a.float_cache,
-                            a.resume,a.shard,a.correlation_only,a.fp32_samples)
+                            a.resume,a.shard,a.correlation_only,a.fp32_samples,a.narrow)
             return
         cases_path = a.cases if a.cases is not None else a.output/"cases.json"
         cases = json.loads(cases_path.read_text(encoding="utf-8"))

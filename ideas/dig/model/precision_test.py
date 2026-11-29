@@ -4,7 +4,10 @@ import unittest
 import precision
 import modern
 from modern_test import network
-from params import MODERN_INTERMEDIATE, MULT_FRAC, WIDE_EXP_STEP, WIDE_GELU_STEP, WIDE_LOGIT_FRAC, WIDE_MULT_FRAC
+from params import (
+    ACT_MAX, ACT_MIN, MODERN_INTERMEDIATE, MODERN_NARROW_SHIFT, MULT_FRAC, RESIDUAL_MAX,
+    RESIDUAL_MIN, WIDE_EXP_STEP, WIDE_GELU_STEP, WIDE_LOGIT_FRAC, WIDE_MULT_FRAC,
+)
 
 try:
     import numpy as np
@@ -42,6 +45,38 @@ class PrecisionTest(unittest.TestCase):
             actual=NumpyOps.attention16(*(np.array(x,dtype=np.int16) for x in (q,q,v)),
                                         1,[1<<WIDE_LOGIT_FRAC],np.array(keep),table,0)
             self.assertEqual(actual.tolist(),expected)
+
+    def test_narrow_projection_restores_dot_units_before_bias(self):
+        unit = 1 << MODERN_NARROW_SHIFT
+        row = [[unit//2,-unit//2-1,RESIDUAL_MAX,RESIDUAL_MIN]]
+        coeff = ([[2,3,4,-5]],[3],None)
+        self.assertEqual(precision.narrow_activation(row),[[1,-1,ACT_MAX,ACT_MIN]])
+        expected = [[(2-3+ACT_MAX*4-ACT_MIN*5)*unit+3]]
+        self.assertEqual(precision.projected(precision,row,coeff,True),expected)
+        if NumpyOps is not None:
+            self.assertEqual(precision.projected(NumpyOps(),np.array(row),coeff,True).tolist(),expected)
+
+    def test_narrow_attention_matches_attention_in_restored_units(self):
+        unit = 1 << MODERN_NARROW_SHIFT
+        x = [[unit//2,-3*unit],[-unit//2,2*unit],[0,2*unit//3]]
+        grid = [[unit,-3*unit],[-unit,2*unit],[0,unit]]
+        weights = [65535//(i+1) for i in range(65536//WIDE_EXP_STEP+1)]
+        args = (1,[1<<24],[True,True,False],weights,1)
+        expected = precision.attention16(grid,grid,grid,*args)
+        self.assertEqual(precision.attention16(x,x,x,*args,narrow_qkv=True),expected)
+        if NumpyOps is not None:
+            data = np.array(x,dtype=np.int16)
+            self.assertEqual(NumpyOps.attention16(data,data,data,*args,narrow_qkv=True).tolist(),expected)
+
+    def test_narrow_gate_restores_both_operand_scales(self):
+        unit = 1 << MODERN_NARROW_SHIFT
+        row = [[unit//2,-unit//2,unit//2,3*unit//2]]
+        table = [min(i,RESIDUAL_MAX) for i in range(RESIDUAL_MIN,RESIDUAL_MAX+2,WIDE_GELU_STEP)]
+        gain = 1 << (WIDE_MULT_FRAC-3)
+        expected = [[unit**2//8,-unit**2//4]]
+        self.assertEqual(precision.geglu16(row,table,gain,narrow_arms=True),expected)
+        if NumpyOps is not None:
+            self.assertEqual(NumpyOps.geglu16(np.array(row),table,gain,narrow_arms=True).tolist(),expected)
 
     @unittest.skipIf(NumpyOps is None,"선택 NumPy 미설치")
     def test_both_precision_steps_match_the_pure_encoder(self):

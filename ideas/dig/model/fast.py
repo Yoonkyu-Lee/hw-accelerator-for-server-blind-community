@@ -5,7 +5,7 @@ import numpy as np
 
 from integer import lookup
 from params import (
-    ACC_MAX, ACC_MIN, ACT_MAX, ACT_MIN, ATTENTION_RECIP_FRAC, MODERN_HIDDEN, LOGIT_FRAC, LUT_FRAC,
+    ACC_MAX, ACC_MIN, ACT_MAX, ACT_MIN, ATTENTION_RECIP_FRAC, MODERN_HIDDEN, MODERN_NARROW_SHIFT, LOGIT_FRAC, LUT_FRAC,
     MEAN_RECIP_FRAC, MULT_FRAC, NORM_AFFINE_FRAC, NORM_RECIP_FRAC, NORM_ROOT_FRAC, NORM_VALUE_FRAC,
     POSITIONS, RESIDUAL_MAX, RESIDUAL_MIN, ROPE_FRAC, WIDE_ACC_BITS, WIDE_EXP_STEP, WIDE_GELU_STEP,
     WIDE_LOGIT_FRAC, WIDE_MIX_RECIP_FRAC, WIDE_MULT_FRAC,
@@ -237,7 +237,11 @@ class NumpyOps:
         result = round_shift(total*inverse,MULT_FRAC+MEAN_RECIP_FRAC)
         return narrow(result,RESIDUAL_MIN,RESIDUAL_MAX,np.int16) if wide else narrow(result,ACT_MIN,ACT_MAX,np.int8)
 
-    def linear16(self, x, coeff, wide=True):
+    @staticmethod
+    def narrow_activation(x):
+        return narrow(round_shift(x.astype(np.int32),MODERN_NARROW_SHIFT),ACT_MIN,ACT_MAX,np.int8)
+
+    def linear16(self, x, coeff, wide=True, *, input_shift=0):
         """s48 사상. s16 입력은 부호 상위 바이트와 원점을 옮긴 하위 바이트를 정확히 합친다."""
         w,b,m = coeff
         wt=i8(w).T
@@ -250,6 +254,7 @@ class NumpyOps:
             lo=(data.astype(np.uint8)^128).view(np.int8)
             hi_result,lo_result=np.split(self.dot(np.concatenate((hi,lo),axis=-2),wt),2,axis=-2)
             acc=(hi_result.astype(np.int64)<<8)+lo_result+128*wt.sum(axis=0,dtype=np.int64)
+        acc <<= input_shift
         if b is not None:
             acc+=b
         limit=1<<(WIDE_ACC_BITS-1)
@@ -277,14 +282,24 @@ class NumpyOps:
         return NumpyOps.interpolated(table,x.astype(np.int32)-RESIDUAL_MIN,WIDE_GELU_STEP).astype(np.int16)
 
     @staticmethod
-    def geglu16(x, table, m):
+    def geglu16(x, table, m, *, narrow_arms=False):
         a,b=NumpyOps.split(x,2)
-        y=NumpyOps.gelu16(a,table).astype(np.int64)*b
-        return narrow(round_shift(y*m,WIDE_MULT_FRAC),RESIDUAL_MIN,RESIDUAL_MAX,np.int16)
+        shift = MODERN_NARROW_SHIFT if narrow_arms else 0
+        if narrow_arms:
+            a = NumpyOps.narrow_activation(a).astype(np.int16) << shift
+            b = NumpyOps.narrow_activation(b)
+        a = NumpyOps.gelu16(a,table)
+        if narrow_arms:
+            a = NumpyOps.narrow_activation(a)
+        y = a.astype(np.int64)*b
+        return narrow(round_shift(y*m,WIDE_MULT_FRAC-2*shift),RESIDUAL_MIN,RESIDUAL_MAX,np.int16)
 
     @staticmethod
-    def attention16(q,k,v,heads,logit_gain,valid,table,radius):
+    def attention16(q,k,v,heads,logit_gain,valid,table,radius, *, narrow_qkv=False):
         """s48 두 내적의 절댓값 합은 2**53 미만이라 FP64로도 정수와 일치한다."""
+        shift = MODERN_NARROW_SHIFT if narrow_qkv else 0
+        if narrow_qkv:
+            q,k,v = (NumpyOps.narrow_activation(z) for z in (q,k,v))
         single=q.ndim==2
         if single:
             q,k,v,valid=(np.asarray(z)[None,...] for z in (q,k,v,valid))
@@ -299,13 +314,13 @@ class NumpyOps:
         peak=np.where(keep,raw,-(1<<47)).max(axis=-1,keepdims=True)
         # 지운 값과 전부 지운 행은 거리의 곱셈에도 넣지 않는다.
         dist=np.where(keep,peak-raw,0)
-        scaled=round_shift(dist*np.asarray(logit_gain,dtype=np.int64)[None,:,None,None],WIDE_LOGIT_FRAC)
+        scaled=round_shift(dist*np.asarray(logit_gain,dtype=np.int64)[None,:,None,None],WIDE_LOGIT_FRAC-2*shift)
         delta=np.minimum(scaled,65535)
         exp=NumpyOps.interpolated(table,delta,WIDE_EXP_STEP)
         np.copyto(exp,0,where=~keep)
         mass=np.maximum(1,exp.sum(axis=-1,keepdims=True,dtype=np.int64))
         inv=round_div(1<<WIDE_MIX_RECIP_FRAC,mass)
         acc=(exp.astype(np.float64)@v.astype(np.float64)).astype(np.int64)
-        ctx=narrow(round_shift(acc*inv,WIDE_MIX_RECIP_FRAC),RESIDUAL_MIN,RESIDUAL_MAX,np.int16)
+        ctx=narrow(round_shift(acc*inv,WIDE_MIX_RECIP_FRAC-shift),RESIDUAL_MIN,RESIDUAL_MAX,np.int16)
         result=ctx.transpose(0,2,1,3).reshape(batch,length,width)
         return result[0] if single else result

@@ -8,10 +8,12 @@ VOCAB = 30522
 POSITIONS = 512
 SEGMENTS = 2
 
-# 첫 관문의 중간 재순위 모형. 사양 어림에만 쓰는 공개 설정.
+# 첫 관문의 중간 재순위 모형의 배포 설정.
 # https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base/blob/f7481e6055501a30fb19d090657df9ec1f79ab2c/config.json
 MODERN_MODEL = "Alibaba-NLP/gte-reranker-modernbert-base"
 MODERN_REFERENCE_PRECISION = "all16"  # FiQA의 사전 품질 합격선을 통과한 W8A16 구성.
+MODERN_NARROW_GROUPS = ("norm-first", "norm-last", "mlp-arms", "mlp-gate", "qkv", "head")
+MODERN_NARROW_PROFILES = {"mixed": ("qkv", "head")}
 MODERN_LAYERS = 22
 MODERN_HIDDEN = 768
 MODERN_HEADS = 12
@@ -32,6 +34,7 @@ WIDE_GELU_STEP = 64  # s16 입력 주소에서 GELU 표의 간격.
 
 ACT_BITS = 8
 RESIDUAL_BITS = 16
+MODERN_NARROW_SHIFT = RESIDUAL_BITS - ACT_BITS  # s16이 담는 범위를 고정한 채 s8 격자로 반올림한다.
 ACC_BITS = 32
 ACT_MIN, ACT_MAX = -(1 << (ACT_BITS - 1)), (1 << (ACT_BITS - 1)) - 1
 RESIDUAL_MIN, RESIDUAL_MAX = -(1 << (RESIDUAL_BITS - 1)), (1 << (RESIDUAL_BITS - 1)) - 1
