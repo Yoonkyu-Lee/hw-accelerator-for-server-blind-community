@@ -1,4 +1,7 @@
-"""쓸모지도를 CSV로 쓴다. PYTHONPATH를 model로 두고 python emu/use_map.py <출력 폴더>."""
+"""쓸모지도를 CSV로 쓴다. 아래 명령은 저장소 루트의 PowerShell에서 돌린다.
+
+    $env:PYTHONPATH='ideas/blind-shelf/model'; python -X utf8 ideas/blind-shelf/emu/use_map.py work/demo-map
+"""
 import argparse
 from contextlib import ExitStack
 import csv
@@ -89,13 +92,17 @@ def write_map(directory):
                                      int(chip_method is not None)))
                 line = (size, documents, searches, *cells)
                 map_rows.writerow(line)
-                print(*line, sep=",", flush=True)
+                print(*line, sep=" | ", flush=True)
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description="쓸모지도를 실행하고 CSV로 쓴다.")
     parser.add_argument("directory", type=Path)
-    write_map(parser.parse_args().directory)
+    args = parser.parse_args()
+    print("측정 입력은 CPU 기준선의 시간과 실제 암호문 길이입니다. 표의 지연과 전송량, 칩 비교는 모형 추정입니다.",
+          flush=True)
+    print("박스", "서재 문서", "박스당 하루 검색", *(f"상향 {bps:,} bps" for bps in MAP_UP_BPS), sep=" | ", flush=True)
+    write_map(args.directory)
 
 
 if __name__ == "__main__":

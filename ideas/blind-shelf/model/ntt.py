@@ -24,6 +24,11 @@ def butterfly(u, v, w, q):
     return (u + t) % q, (u - t) % q
 
 
+def butterfly_gs(u, v, w, q):
+    """뒤 변환의 Gentleman-Sande 나비 하나. 칩의 butterfly_gs 모듈의 정답이다."""
+    return (u + v) % q, (u - v) * w % q
+
+
 def forward(a, q):
     """자연 순서 계수 a(길이 N, 값은 [0, q))를 비트 뒤집은 순서의 값으로 바꾼다."""
     psi = PSI[q]
@@ -49,8 +54,7 @@ def inverse(a, q):
         for i in range(h):
             w = pow(psi_inv, bitrev(h + i), q)
             for j in range(2 * i * t, 2 * i * t + t):
-                u, v = a[j], a[j + t]
-                a[j], a[j + t] = (u + v) % q, (u - v) * w % q
+                a[j], a[j + t] = butterfly_gs(a[j], a[j + t], w, q)
         t *= 2
         m = h
     n_inv = pow(N, -1, q)

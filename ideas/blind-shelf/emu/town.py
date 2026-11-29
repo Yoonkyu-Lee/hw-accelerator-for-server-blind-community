@@ -1,4 +1,11 @@
-"""동네 하루를 모형 시계로 실행한다. PYTHONPATH를 ideas/blind-shelf/model로 두고 python ideas/blind-shelf/emu/town.py."""
+"""검색과 조각 받기를 실행한다. 아래 명령은 저장소 루트의 PowerShell에서 돌린다.
+
+두 박스에서 검색하고 조각 한 번 받기
+    $env:PYTHONPATH='ideas/blind-shelf/model'; python -X utf8 ideas/blind-shelf/emu/town.py --demo
+동네 시뮬레이션 전체
+    $env:PYTHONPATH='ideas/blind-shelf/model'; python -X utf8 ideas/blind-shelf/emu/town.py
+"""
+import argparse
 from functools import cache
 import heapq
 from itertools import count
@@ -17,6 +24,8 @@ from search_once import dot, rank_groups
 from town_clock import new_clock
 from town_costs import COSTS
 from town_wire import demo_catalog, demo_shelf, layout_for, new_templates
+
+DEMO_QUESTION = "시간대가 있는 시각을 다른 나라의 현지 시각으로 바꾸려면?"
 
 
 def neighborhood(size, seed):
@@ -183,10 +192,31 @@ def summary(run):
             sum(duration is not None for _, _, duration in fetched) / len(fetched))
 
 
+def show_flow(run):
+    request, reader, peer, sentence, group, title, fragment = min(run[-1])
+    wire = {kind: length for req, _, kind, _, _, length in run[4] if req == request}
+    snippet = fragment.rstrip(b"\0").decode("utf-8", errors="replace")
+    print(f"박스 {reader} → {peer}, {sentence} → 묶음 {group}")
+    print(f"측정 바이트: 검색 {wire['search']:,}/{wire['response']:,}, "
+          f"조각 받기 {wire['fetch']:,}/{wire['fragment']:,} (각각 상향, 하향)")
+    print(f"복원한 제목 조각 {snippet!r}, 대조한 원문 제목 {title!r}")
+
+
 def main():
+    parser = argparse.ArgumentParser(description="두 박스의 검색과 조각 받기 또는 동네 하루를 실행한다.")
+    parser.add_argument("--demo", action="store_true", help="두 박스에서 고정 질의로 검색과 조각 받기를 한 번 실행")
+    args = parser.parse_args()
+    print("측정은 두 박스에서 만든 암호문 바이트와 복원 결과입니다. 표의 지연과 회선 사용량은 모형 추정입니다.",
+          flush=True)
     templates = new_templates()
-    print("추정: 모형 시계의 결과다. 두 박스의 혼합 등급은 실제 암호문을 보내고 복원한다. "
-          "그 밖의 경우는 같은 길이의 바이트열과 장치 비용표를 쓴다.")
+    if args.demo:
+        boxes, edges, _ = neighborhood(TOWN_SIZES[0], TOWN_SEED)
+        groups, reps, queries = demo_catalog()
+        query = next(row for row in queries if row[0] == DEMO_QUESTION)
+        run = simulate(boxes, edges, [(0, "search", 0)], templates, catalog=(groups, reps, (query,)))
+        show_flow(run)
+        return
+
     print("규모 | 등급 | 검색 중앙 초 | 검색 p95 초 | 박스당 하루 훑기 초 | "
           "박스당 하루 상향/하향 바이트 | 검색 늦음·실패 | 조각 수신(기한 무관)")
     for size in TOWN_SIZES:
@@ -202,13 +232,7 @@ def main():
             print(f"{size} | {label} | {p50:.3f} | {p95:.3f} | {busy:.4f} | {up:.0f}/{down:.0f} | "
                   f"{late:.1%} | {completed:.1%}")
             if run[-1]:
-                request, reader, peer, sentence, group, title, fragment = min(run[-1])
-                wire = {kind: length for req, _, kind, _, _, length in run[4] if req == request}
-                snippet = fragment.rstrip(b"\0").decode("utf-8", errors="replace")
-                print(f"측정 예: 박스 {reader} → {peer}, {sentence} → 묶음 {group}")
-                print(f"측정 바이트: 검색 {wire['search']:,}/{wire['response']:,}, "
-                      f"조각 받기 {wire['fetch']:,}/{wire['fragment']:,} (각각 상향, 하향)")
-                print(f"복원한 제목 조각 {snippet!r}, 대조한 원문 제목 {title!r}")
+                show_flow(run)
 
 
 if __name__ == "__main__":

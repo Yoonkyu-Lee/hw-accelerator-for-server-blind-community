@@ -10,7 +10,7 @@ import hashlib
 import random
 import unittest
 
-from ntt import forward, inverse
+from ntt import butterfly, butterfly_gs, forward, inverse
 from params import MODULI, N, PSI, Q1, Q2
 
 
@@ -79,6 +79,15 @@ SPIRAL = {
 
 
 class NttTest(unittest.TestCase):
+    def test_gentleman_sande_undoes_one_butterfly_before_normalization(self):
+        for q in MODULI:
+            w = PSI[q]
+            w_inv = pow(w, -1, q)
+            for u, v in ((0, 0), (0, q - 1), (q - 1, 1), (q - 1, q - 1)):
+                with self.subTest(q=q, u=u, v=v):
+                    a, b = butterfly(u, v, w, q)
+                    self.assertEqual(butterfly_gs(a, b, w_inv, q), (2 * u % q, 2 * v % q))
+
     def test_psi_is_primitive_2n_th_root(self):
         # psi^N = -1이면 psi의 차수는 2N을 나누되 N은 나누지 않으므로 정확히 2N이다.
         for q in MODULI:
