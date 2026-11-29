@@ -1,9 +1,9 @@
 // 반올림 나눗셈: 음 아닌 분자 num, 양수 분모 den → (num + den/2)/den의 내림(절반은 올림). 정답 model/integer.py의 round_div(분자가 음이 아닐 때).
-// 줄마다 역수 한 번에 쓴다: 값 섞기는 u55 ÷ u17(NW 55, DW 17), 층 정규화는 2^42 ÷ u32(NW 43, DW 32). 두 실제 값이 있어 폭을 매개변수로 둔다.
+// 줄마다 역수 한 번에 쓴다: 주의는 2^46 ÷ u25(NW 47, DW 25), 층 정규화는 2^42 ÷ u32(NW 43, DW 32), 평균은 u46 ÷ u10(NW 46, DW 10). 실제 값이 셋이라 폭을 매개변수로 둔다.
 // 되돌림 나눗셈으로 한 클록에 몫 한 비트를 낸다(NW+1클록). 버린 안: 한 클록에 두 비트(뺄셈기 셋, 줄마다 한 번이라 시간 몫이 작다).
 module round_div #(
-    parameter int NW = 55,                  // 분자 폭
-    parameter int DW = 17                   // 분모 폭
+    parameter int NW = 47,                  // 분자 폭
+    parameter int DW = 25                   // 분모 폭
 ) (
     input  logic          clk,
     input  logic          rst,

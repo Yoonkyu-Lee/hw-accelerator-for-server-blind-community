@@ -1,18 +1,18 @@
-"""round_div 시험대의 정답 벡터. 정답은 model/integer.py의 round_div. 두 폭(값 섞기 55/17, 층 정규화 43/32)을 함께 본다. 64비트 16진수.
+"""round_div 시험대의 정답 벡터. 정답은 model/integer.py의 round_div. 쓰이는 세 폭(주의 47/25, 층 정규화 43/32, 평균 46/10)을 함께 본다. 64비트 16진수.
 
-round_div_head.hex: 경우 수(값 섞기) 경우 수(층 정규화). round_div.hex: 경우마다 num den q (값 섞기 먼저).
+round_div_head.hex: 폭마다의 경우 수(주의, 층 정규화, 평균). round_div.hex: 경우마다 num den q (같은 차례).
 """
 import random
 
 from integer import round_div
-from params import ACC_MAX, ATTENTION_RECIP_FRAC, NORM_RECIP_FRAC, PROB_MAX, POSITIONS
+from params import ACC_MAX, MEAN_RECIP_FRAC, MULT_ONE, NORM_RECIP_FRAC, POSITIONS, WIDE_MIX_RECIP_FRAC
 
 SEED = 20261129
 rng = random.Random(SEED)
 
 
 def cases(nw, dw, fixed_num=None):
-    """분모의 끝(1, 2, 홀짝, 최대), 몫이 정확히 절반에 걸리는 분자와 그 이웃, 분자의 끝, 실제 쓰임의 범위와 무작위."""
+    """분모의 끝(1, 2, 홀짝, 최대), 몫이 정확히 절반에 걸리는 분자와 그 이웃, 분자의 끝, 무작위."""
     out = []
     dens = [1, 2, 3, 255, 256, (1 << dw) - 1, (1 << (dw - 1)) + 1]
     for d in dens:
@@ -26,10 +26,10 @@ def cases(nw, dw, fixed_num=None):
     return out
 
 
-attn = cases(55, 17)
-attn += [(m << ATTENTION_RECIP_FRAC, s) for m in (0, 1, 1 << 23, ACC_MAX) for s in (255, 256, POSITIONS * PROB_MAX)]
+attn = cases(47, 25, 1 << WIDE_MIX_RECIP_FRAC) + [(1 << WIDE_MIX_RECIP_FRAC, s) for s in (65535, 65536, POSITIONS * 65535)]
 norm = cases(43, 32, 1 << NORM_RECIP_FRAC) + [(1 << NORM_RECIP_FRAC, r) for r in (128, 129, (1 << 32) - 1, 3037000499)]
-words = [w for n, d in attn + norm for w in (n, d, round_div(n, d))]
-for name, ws in (("round_div_head.hex", [len(attn), len(norm)]), ("round_div.hex", words)):
+mean = cases(46, 10) + [(m << MEAN_RECIP_FRAC, t) for m in (0, 1, MULT_ONE, ACC_MAX) for t in (1, 2, 3, 255, POSITIONS)]
+words = [w for n, d in attn + norm + mean for w in (n, d, round_div(n, d))]
+for name, ws in (("round_div_head.hex", [len(attn), len(norm), len(mean)]), ("round_div.hex", words)):
     with open(name, "w") as f:
         f.writelines(f"{w:x}\n" for w in ws)
