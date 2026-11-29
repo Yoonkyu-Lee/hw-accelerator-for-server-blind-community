@@ -23,7 +23,7 @@ module scan_lane_tb;
     logic [27:0] tw_wr_data, q_a, q_b, resp_a_q, resp_b_q;
     logic [7:0]  x;
     int          configs, groups, polys, total, k, o, lat, first_lat, in_base, q_base, r_base, qbase, want_k;
-    int          n_in, n_q, n_resp;
+    int          n_in, n_q, n_resp, done_k;
 
     scan_lane dut (.clk(clk), .rst(rst), .sel(sel), .x(x), .tw_wr_en(tw_wr_en), .tw_wr_addr(tw_wr_addr),
                    .tw_wr_data(tw_wr_data), .n_groups(n_groups), .q_group(q_group), .q_slot(q_slot), .q_a(q_a),
@@ -61,7 +61,7 @@ module scan_lane_tb;
             groups = head[5 + 2 * c];
             polys = head[6 + 2 * c];
             total = polys * groups * N;
-            if (groups < 1 || groups > 512 || polys < 1) $fatal(1, "FAIL config %0d: %0d groups, %0d polys", c, groups, polys);
+            if (groups < 2 || groups > 512 || polys < 1) $fatal(1, "FAIL config %0d: %0d groups, %0d polys", c, groups, polys);
             for (int s = 0; s < MODS; s++) begin
                 qbase = q_base + s * groups * 2 * N;
                 @(negedge clk);
@@ -74,8 +74,10 @@ module scan_lane_tb;
                 tw_wr_en = 1'b0;
                 rst = 1'b0;
                 x = lane_in[in_base];
-                k = 1; o = 0; lat = -1;
-                while (k <= total + 4 * N) begin
+                // 마지막 정답 응답 뒤 N 클록까지 본다. 그 뒤에 흘린 0은 다음 다항식으로 읽혀 묶음 수 x N 클록 뒤에 응답이 나오므로
+                // (묶음 수가 2 이상이면) 이 창 안에서 켜지는 resp_valid는 모두 잘못이다.
+                k = 1; o = 0; lat = -1; done_k = -1;
+                while (done_k < 0 ? k <= total + 4 * N : k <= done_k + N) begin
                     @(negedge clk);
                     if (resp_valid_q) begin
                         if (lat < 0) lat = k - 1;
@@ -91,6 +93,7 @@ module scan_lane_tb;
                                    resp[r_base + (((o / N) * MODS + s) * 2 + 0) * N + o % N],
                                    resp[r_base + (((o / N) * MODS + s) * 2 + 1) * N + o % N]);
                         o++;
+                        if (o == polys * N) done_k = k;
                     end
                     x = k < total ? lane_in[in_base + k] : 8'd0;
                     k++;

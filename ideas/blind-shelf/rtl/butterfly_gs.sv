@@ -1,5 +1,5 @@
 // 뒤 변환의 나비 하나(Gentleman-Sande): (u + v) mod q와 (u - v) * w mod q를 입력 세 클록 뒤에 낸다.
-// 정답은 model/ntt.py의 inverse 안의 나비(함수로 떼어 있지 않다). 모듈별 시험 파일이 없고 intt_stream의 시험대가 inverse 전체로 덮는다.
+// 정답은 model/ntt.py의 butterfly_gs. 시험은 옆의 butterfly_gs_tb.sv이고, intt_stream의 시험대가 inverse 전체로 한 번 더 덮는다.
 // 단 셋, 단마다 끊는 길: 더하기·빼기와 한 번 빼기 | 곱셈 | 축약(reduce_q). butterfly(앞 변환)와 지연이 같아 ntt_stage가 함께 쓴다.
 module butterfly_gs (
     input  logic        clk,
