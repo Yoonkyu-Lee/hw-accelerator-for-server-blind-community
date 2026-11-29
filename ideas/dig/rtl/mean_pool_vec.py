@@ -19,6 +19,7 @@ def rows(n, c):
 
 cases.append(([[5]], MULT_ONE))                                             # 토큰 하나, 열 하나
 cases.append(([[RESIDUAL_MIN, RESIDUAL_MAX, 0]], ACC_MAX))                  # 배율 끝의 포화
+cases.append(([[1, -1, 3, 100, -127]], ACC_MAX))                         # 배율 끝에서 포화하지 않는 값(역수가 2^45 이상)
 cases.append(([[RESIDUAL_MIN] * 4] * POSITIONS, MULT_ONE))                  # 가장 큰 합
 cases.append(([[RESIDUAL_MAX] * 3] * POSITIONS, ACC_MAX))
 cases.append(([[1], [2]], MULT_ONE))                                        # 1.5: 절반 올림

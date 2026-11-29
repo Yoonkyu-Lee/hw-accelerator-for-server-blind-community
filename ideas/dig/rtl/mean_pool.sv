@@ -23,7 +23,8 @@ module mean_pool (
     phase_t      phase_q;
     logic [9:0]  n_q, cols_q, left_q, col_left_q;   // left_q: 이 열에서 지금 값 뒤에 남은 수
     logic [30:0] mult_q;
-    logic [46:0] q, inv_q;
+    logic [46:0] q;
+    logic [45:0] inv_q;                     // (2^31 - 1) x 2^15 / 1 < 2^46
     logic        div_go_q, div_done;
     round_div #(.NW(46), .DW(10)) recip (.clk(clk), .rst(rst), .start(div_go_q), .num(46'(mult_q) << RECIP), .den(n_q),
                                          .q_q(q), .done_q(div_done));
@@ -35,18 +36,18 @@ module mean_pool (
 
     // 1단: 열의 합, 2단: x 역수, 3단: 38자리 반올림 밀기와 s16 포화
     logic signed [24:0] sum_q;              // 512 x 2^15 = 2^24
-    logic signed [71:0] p_q;
-    logic [71:0] mag;
+    logic signed [70:0] p_q;
+    logic [70:0] mag;
     logic [33:0] rounded;
     logic        fin1_q, fin2_q, lastcol1_q, lastcol2_q;
-    assign mag     = p_q[71] ? 72'(-p_q) : p_q;
-    assign rounded = 34'((mag + (72'd1 << (SHIFT - 1))) >> SHIFT);
+    assign mag     = p_q[70] ? 71'(-p_q) : p_q;
+    assign rounded = 34'((mag + (71'd1 << (SHIFT - 1))) >> SHIFT);
     always_ff @(posedge clk) begin
         if (phase_q == IDLE && start) begin n_q <= n; cols_q <= cols; mult_q <= mult; end
-        if (div_done) inv_q <= q;
+        if (div_done) inv_q <= q[45:0];
         if (take) sum_q <= (first ? 25'sd0 : sum_q) + 25'(x);
         p_q <= sum_q * $signed({1'b0, inv_q});
-        y_q <= !p_q[71] ? (rounded > 34'd32767 ? 16'sd32767 : 16'(rounded)) : (rounded > 34'd32768 ? -16'sd32768 : 16'(-rounded));
+        y_q <= !p_q[70] ? (rounded > 34'd32767 ? 16'sd32767 : 16'(rounded)) : (rounded > 34'd32768 ? -16'sd32768 : 16'(-rounded));
     end
 
     always_ff @(posedge clk)
