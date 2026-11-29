@@ -5,9 +5,9 @@ import numpy as np
 
 from integer import lookup
 from params import (
-    ACC_MAX, ACC_MIN, ACT_MAX, ACT_MIN, MODERN_HIDDEN, LOGIT_FRAC, LUT_FRAC, MULT_FRAC,
-    NORM_AFFINE_FRAC, NORM_ROOT_FRAC, NORM_VALUE_FRAC, POSITIONS,
-    RESIDUAL_MAX, RESIDUAL_MIN, ROPE_FRAC,
+    ACC_MAX, ACC_MIN, ACT_MAX, ACT_MIN, ATTENTION_RECIP_FRAC, MODERN_HIDDEN, LOGIT_FRAC, LUT_FRAC,
+    MEAN_RECIP_FRAC, MULT_FRAC, NORM_AFFINE_FRAC, NORM_RECIP_FRAC, NORM_ROOT_FRAC, NORM_VALUE_FRAC,
+    POSITIONS, RESIDUAL_MAX, RESIDUAL_MIN, ROPE_FRAC,
 )
 from tables import EXP_U8
 
@@ -131,7 +131,8 @@ class NumpyOps:
         var = width*(t*t).sum(axis=-1,keepdims=True) - sums*sums + eps
         roots = np.fromiter((isqrt(int(v) << (2*NORM_ROOT_FRAC)) for v in var.flat),
                             dtype=np.int64,count=var.size).reshape(var.shape)
-        scaled = round_div((width*t-sums) << (NORM_ROOT_FRAC+NORM_VALUE_FRAC),roots)
+        inverse = round_div(1<<NORM_RECIP_FRAC,roots)
+        scaled = round_shift((width*t-sums)*inverse,NORM_RECIP_FRAC-NORM_ROOT_FRAC-NORM_VALUE_FRAC)
         y = scaled*gamma + (bias << NORM_VALUE_FRAC)
         output = round_shift(y,NORM_AFFINE_FRAC+NORM_VALUE_FRAC)
         return narrow(output,RESIDUAL_MIN,RESIDUAL_MAX,np.int16) if wide else narrow(output,ACT_MIN,ACT_MAX,np.int8)
@@ -183,8 +184,9 @@ class NumpyOps:
         # 부호 있는 내적 커널을 사용하되 U8 가중치의 원점을 정확히 복원한다.
         shifted = (exp ^ 128).view(np.int8)
         acc = self.dot(shifted,c).astype(np.int64) + 128*c.sum(axis=-2,keepdims=True)
-        denom = np.maximum(1,exp.sum(axis=-1,keepdims=True,dtype=np.int64)) << MULT_FRAC
-        ctx = narrow(round_div(acc*context_multiplier,denom),
+        denom = np.maximum(1,exp.sum(axis=-1,keepdims=True,dtype=np.int64))
+        inverse = round_div(context_multiplier<<ATTENTION_RECIP_FRAC,denom)
+        ctx = narrow(round_shift(acc*inverse,MULT_FRAC+ATTENTION_RECIP_FRAC),
                      ACT_MIN,ACT_MAX,np.int8)
         x = ctx.transpose(0,2,1,3).reshape(batches,queries,width)
         return x[0] if single else x
@@ -217,8 +219,10 @@ class NumpyOps:
     def masked_mean(x, valid, multiplier):
         data = checked(x,RESIDUAL_MIN,RESIDUAL_MAX,np.int64)
         keep = np.asarray(valid)
-        if keep.dtype != np.bool_ or keep.shape != data.shape[:-1] or not keep.any(axis=-1).all():
+        if (keep.dtype != np.bool_ or keep.shape != data.shape[:-1] or data.shape[-2]>POSITIONS
+                or not keep.any(axis=-1).all()):
             raise ValueError("평균에 넣을 토큰 마스크가 맞지 않는다")
         total = (data*keep[...,None]).sum(axis=-2,keepdims=True)
         count = keep.sum(axis=-1,keepdims=True)[...,None]
-        return narrow(round_div(total*multiplier,count<<MULT_FRAC),ACT_MIN,ACT_MAX,np.int8)
+        inverse = round_div(multiplier<<MEAN_RECIP_FRAC,count)
+        return narrow(round_shift(total*inverse,MULT_FRAC+MEAN_RECIP_FRAC),ACT_MIN,ACT_MAX,np.int8)

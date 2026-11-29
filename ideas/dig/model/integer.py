@@ -9,9 +9,9 @@ https://arxiv.org/abs/1606.08415
 from math import isqrt
 
 from params import (
-    ACC_MAX, ACC_MIN, ACT_MAX, ACT_MIN, ACTIVATION_FRAC, MODERN_HIDDEN, LOGIT_FRAC, LUT_FRAC,
-    MULT_FRAC, NORM_AFFINE_FRAC, NORM_ROOT_FRAC, NORM_VALUE_FRAC, POSITIONS, PROB_MAX,
-    RESIDUAL_MAX, RESIDUAL_MIN, ROPE_FRAC, SCALE_FRAC,
+    ACC_MAX, ACC_MIN, ACT_MAX, ACT_MIN, ACTIVATION_FRAC, ATTENTION_RECIP_FRAC, MODERN_HIDDEN,
+    LOGIT_FRAC, LUT_FRAC, MEAN_RECIP_FRAC, MULT_FRAC, NORM_AFFINE_FRAC, NORM_RECIP_FRAC,
+    NORM_ROOT_FRAC, NORM_VALUE_FRAC, POSITIONS, PROB_MAX, RESIDUAL_MAX, RESIDUAL_MIN, ROPE_FRAC, SCALE_FRAC,
 )
 from tables import EXP_U8, GELU_TAIL_Q12, TANH_Q12
 
@@ -81,10 +81,8 @@ def linear(x, coeff):
     weight, bias, multipliers = coeff
     if len(multipliers) != len(weight):
         raise ValueError("출력별 배율 수가 다르다")
-    values(multipliers, 0, ACC_MAX)
     acc = linear_acc(x, weight, bias)
-    return [[sat(round_shift(x * m, MULT_FRAC), ACT_MIN, ACT_MAX)
-             for x, m in zip(row, multipliers)] for row in acc]
+    return [[requantize(x,m) for x,m in zip(row,multipliers)] for row in acc]
 
 
 def residual(a, b, multipliers, *, wide=False):
@@ -155,8 +153,8 @@ gelu = tanh = activation
 
 
 def layer_norm(x, coeff, *, wide=False):
-    """s16 행, s32 Q18 감마·베타와 u31 분산 분자 보정 → s8 또는 s16."""
-    gamma, beta, epsilon = coeff
+    """s16 행 → s8/s16. 행마다 u43(2**42) ÷ u32 Q7 제곱근을 절반 올림해 u36 Q42로 쓴다."""
+    gamma, beta, epsilon = coeff  # s32 Q18 감마·베타와 u31 분산 분자 보정.
     width = matrix(x, RESIDUAL_MIN, RESIDUAL_MAX)
     if beta is None:
         beta = [0]*width
@@ -171,7 +169,9 @@ def layer_norm(x, coeff, *, wide=False):
         total = sum(row)
         variance = width*sum(v*v for v in row) - total*total + epsilon
         root = isqrt(variance << (2*NORM_ROOT_FRAC))
-        scaled = [round_div((width*v-total) << (NORM_ROOT_FRAC+NORM_VALUE_FRAC), root) for v in row]
+        inverse = round_div(1<<NORM_RECIP_FRAC,root)
+        scaled = [round_shift((width*v-total)*inverse,NORM_RECIP_FRAC-NORM_ROOT_FRAC-NORM_VALUE_FRAC)
+                  for v in row]
         out.append([sat(round_shift(v*g + (b << NORM_VALUE_FRAC), NORM_AFFINE_FRAC+NORM_VALUE_FRAC),
                         low, high) for v,g,b in zip(scaled,gamma,beta)])
     return out
@@ -189,15 +189,17 @@ def softmax(logits, valid):
     return weights, sum(weights)
 
 
-def weighted_values(weights, value, multiplier):
-    """U8 가중치와 s8 값의 s32 내적을 행 합으로 나누고 u31 Q23 계수를 적용해 s8."""
+def weighted_values(weights, value, multiplier, denom=None):
+    """U8·s8 내적 → s8. 행마다 u55(Q23 배율<<24) ÷ u17 exp 합을 절반 올림한 역배율을 쓴다."""
     matrix(value)
     values(weights, 0, PROB_MAX)
     values((multiplier,), 0, ACC_MAX)
-    denom = sum(weights)
+    if denom is None:
+        denom = sum(weights)
     if not denom or len(value) != len(weights) or len(weights) > POSITIONS:
         raise ValueError("값 섞기의 길이나 가중치 합이 맞지 않는다")
-    return [sat(round_div(sum(w*v for w,v in zip(weights,col))*multiplier, denom << MULT_FRAC), ACT_MIN, ACT_MAX)
+    inverse = round_div(multiplier<<ATTENTION_RECIP_FRAC,denom)
+    return [sat(round_shift(sum(w*v for w,v in zip(weights,col))*inverse,MULT_FRAC+ATTENTION_RECIP_FRAC),ACT_MIN,ACT_MAX)
             for col in zip(*value)]
 
 
@@ -227,8 +229,8 @@ def attention(q, k, v, heads, logit_multiplier, context_multiplier, valid, *, ra
                 continue
             logits = [sat(round_shift(sum(x*y for x,y in zip(a,b))*logit_multiplier, MULT_FRAC), ACC_MIN, ACC_MAX)
                       for b in keys[lo:hi]]
-            weights, _ = softmax(logits, keep)
-            out.extend(weighted_values(weights, content[lo:hi], context_multiplier))
+            weights, weight_sum = softmax(logits, keep)
+            out.extend(weighted_values(weights,content[lo:hi],context_multiplier,weight_sum))
     return result
 
 
@@ -274,11 +276,11 @@ def geglu(x, table, multiplier):
 
 
 def masked_mean(x, valid, multiplier):
-    """유효 s16 토큰의 채널별 합에 u31 Q23을 곱하고 유효 개수까지 한 번에 나눠 s8로 포화한다."""
+    """s16 유효 행의 평균 → s8. u46(Q23 배율<<15) ÷ u10 토큰 수를 절반 올림해 공유한다."""
     matrix(x,RESIDUAL_MIN,RESIDUAL_MAX)
-    if len(x) != len(valid) or not any(valid) or any(type(b) is not bool for b in valid):
+    if len(x) != len(valid) or len(x)>POSITIONS or not any(valid) or any(type(b) is not bool for b in valid):
         raise ValueError("평균에 넣을 토큰 마스크가 맞지 않는다")
     values((multiplier,),0,ACC_MAX)
     kept = [row for row, ok in zip(x,valid) if ok]
-    den = len(kept)<<MULT_FRAC
-    return [[sat(round_div(sum(col)*multiplier,den),ACT_MIN,ACT_MAX) for col in zip(*kept)]]
+    inverse = round_div(multiplier<<MEAN_RECIP_FRAC,len(kept))
+    return [[sat(round_shift(sum(col)*inverse,MULT_FRAC+MEAN_RECIP_FRAC),ACT_MIN,ACT_MAX) for col in zip(*kept)]]
