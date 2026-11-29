@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parent.parent
 IDEAS = ROOT / "ideas"
 SIM = ROOT / "work" / "sim"
 
-# 추적하는 글은 루트의 넷과 아이디어마다 하나(의도.md)뿐이다. 다른 글은 work/에 두고 일이 끝나면 지운다.
-ROOT_DOCS = {"README.md", "AGENTS.md", "CLAUDE.md", "남은일.md"}
+# 루트 문서는 과제문과 결정 기록을 포함해 이름으로 고정한다.
+ROOT_DOCS = {"README.md", "AGENTS.md", "CLAUDE.md", "남은일.md", "TASK.md", "결정.md"}
 INTENT = "의도.md"
 # 모음 폴더와 모음 파일은 개념이 아니므로 만들지 않는다.
 CATCHALL = {"common", "utils", "util", "helpers", "shared", "misc", "lib"}
@@ -58,9 +58,11 @@ def layout():
         rel = p.relative_to(ROOT)
         parts = rel.parts
         idea = split_idea(parts)
-        if len(parts) > 1 and parts[0] != "tools" and not idea:
+        presentation = parts[0] == "발표" and len(parts) == 2 and p.suffix.lower() not in CODE
+        if len(parts) > 1 and parts[0] != "tools" and not idea and not presentation:
             bad.append(f"{rel}: 아이디어 폴더 밖의 파일 (ideas/<이름>/ 아래에)")
-        if p.suffix == ".md" and rel.as_posix() not in ROOT_DOCS and not (idea and idea[1] == (INTENT,)):
+        if (p.suffix == ".md" and not presentation and rel.as_posix() not in ROOT_DOCS
+                and not (idea and idea[1] == (INTENT,))):
             bad.append(f"{rel}: 새 문서 파일 (뜻은 코드나 {INTENT}에, 임시 글은 work/에)")
         if CATCHALL & {part.lower() for part in rel.with_suffix("").parts}:
             bad.append(f"{rel}: 모음 이름 (개념 이름으로)")
