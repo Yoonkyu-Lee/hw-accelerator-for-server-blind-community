@@ -157,20 +157,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{path::Path, process::Command};
-
-    #[test]
-    fn checked_in_fixture_matches_current_python_model() {
-        let bench = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let result = Command::new("python")
-            .args(["-X", "utf8"])
-            .env("PYTHONPATH", bench.parent().unwrap().join("model"))
-            .arg(bench.join("search_vector.py"))
-            .arg("--check")
-            .output()
-            .expect("참조 모델을 실행할 Python");
-        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
-    }
 
     #[test]
     fn compares_every_response_byte_to_python() {

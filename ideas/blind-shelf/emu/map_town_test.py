@@ -7,7 +7,7 @@ from map_town import map_neighborhood, simulate_searches, summary
 from params import MAP_DOCS, MAP_SEARCHES, MAP_SIZES, MAP_UP_BPS, N, SEARCH_DIM, TOWN_SEED
 from town_costs import PACKAGE_W
 from town_wire import new_templates
-from use_map import energy_stats
+from use_map import chip_power, comparison, energy_stats
 
 
 class MapTownTest(unittest.TestCase):
@@ -73,17 +73,31 @@ class MapTownTest(unittest.TestCase):
             self.assertGreater(ideal[0], 0)
             self.assertGreater(ideal[1], 0)
 
-    def test_chip_box_energy_keeps_host_work_at_package_power(self):
+    def test_chip_box_energy_separates_both_host_power_bounds(self):
         docs, uplink = MAP_DOCS[0], MAP_UP_BPS[-1]
         boxes = [(i, CPU_ALL, docs, uplink, uplink) for i in range(2)]
         profile = (1, 0, 0, 0, 1)
         run = simulate_searches(boxes, [(0, 1)], [(0, "search", 0)], DIRECT, profile, self.template_sizes)
         self.assertEqual(run[1], [0, 2])
         self.assertEqual(run[-1], [0, 1])
-        host, chip, total = energy_stats(summary(run), 2)[-3:]
+        stats = summary(run)
+        total_power = chip_power(DIRECT, 2)[0]
+        direct = energy_stats(stats, total_power)
+        host, chip, host0, host45 = direct[-4:]
         self.assertAlmostEqual(host, PACKAGE_W[0] / 2)
         self.assertAlmostEqual(chip, CHIP_PAIR_W[0])
-        self.assertEqual(total, host + chip)
+        self.assertEqual(host0, host + chip)
+        self.assertAlmostEqual(host45 - host0, PACKAGE_W[0] / 2)
+        ratio0, ratio45, interval = comparison(energy_stats(stats, 0), direct)[-3:]
+        self.assertAlmostEqual(ratio0, PACKAGE_W[0] / host0)
+        self.assertAlmostEqual(ratio45, PACKAGE_W[0] / host45)
+        self.assertEqual(interval, f"{ratio0:.2f}~{ratio45:.2f}×")
+
+    def test_reduced_query_adds_inverse_hardware_for_both_laws(self):
+        inverse_lane = 11 * 6.42e-3 + 2.41e-3 + (114_632 + 57_316) * (54.98e-9 + 18.55e-9)
+        self.assertAlmostEqual(chip_power(REDUCED, 1)[0], CHIP_PAIR_W[0] + 2 * inverse_lane)
+        self.assertEqual(chip_power(DIRECT, 1), CHIP_PAIR_W)
+        self.assertEqual(chip_power(HINT, 1)[0], 0)
 
 
 if __name__ == "__main__":

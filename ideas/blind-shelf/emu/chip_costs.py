@@ -7,6 +7,23 @@ CHIP_SCAN = (1, "측정", "Icarus scan_lane. 법 두 줄이 바이트 한 개를
 CHIP_TRANSFORM = (N, "측정", "Icarus ntt_stream과 intt_stream. 이어지는 다항식의 처리 간격")
 CHIP_FOLD_MAC = (1, "어림", "펼치기·접기의 제어가 미구현이므로 법당 계수 곱·누산 한 건을 한 클록으로 둠")
 CHIP_PAIR_W = (0.22, "어림", "결정 50. 합성한 나비 전력에 개수를 곱하고 메모리 셀 누설을 더함. 메모리 동적 전력과 배선 제외")
+INVERSE_BUTTERFLIES = N.bit_length() - 1
+INVERSE_BUTTERFLY_W = (6.42e-3, "추정", "Design Compiler FreePDK45 4 ns butterfly_gs의 동적 전력")
+INVERSE_SCALE_W = (2.41e-3, "추정", "Design Compiler FreePDK45 4 ns reduce_q의 동적 전력. N^-1 곱의 축약에 적용")
+RESIDUE_BITS = max(MODULI).bit_length()
+INVERSE_TWIDDLE_BITS = (N - 1) * RESIDUE_BITS
+INVERSE_DELAY_BITS = 2 * INVERSE_TWIDDLE_BITS
+DFF_LEAK_W = (54.98e-9, "옮겨 적음", "FreePDK45 DFF 셀의 누설")
+MUX2_LEAK_W = (18.55e-9, "옮겨 적음", "FreePDK45 MUX2 셀의 누설")
+INVERSE_LANE_W = (INVERSE_BUTTERFLIES * INVERSE_BUTTERFLY_W[0] + INVERSE_SCALE_W[0]
+                  + (INVERSE_DELAY_BITS + INVERSE_TWIDDLE_BITS) * (DFF_LEAK_W[0] + MUX2_LEAK_W[0]))
+CHIP_REDUCED_PAIR_W = (
+    CHIP_PAIR_W[0] + len(MODULI) * INVERSE_LANE_W,
+    "어림",
+    f"앞 변환·훑기 {CHIP_PAIR_W[0]} W + {len(MODULI)} × ({INVERSE_BUTTERFLIES} × {INVERSE_BUTTERFLY_W[0]} W "
+    f"+ {INVERSE_SCALE_W[0]} W + ({INVERSE_DELAY_BITS} + {INVERSE_TWIDDLE_BITS}) × "
+    f"({DFF_LEAK_W[0]} W + {MUX2_LEAK_W[0]} W)). 나비·축약은 Design Compiler FreePDK45 4 ns, 셀 누설은 옮겨 적음",
+)
 CHIP_PAIR_COUNTS = (
     (1, "가정", "법 두 줄의 최소 등급"),
     (2, "가정", "최소 등급의 두 배"),
