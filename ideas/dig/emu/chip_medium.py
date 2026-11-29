@@ -69,11 +69,11 @@ def modern_workload(length):
                         softmax_values=h*logits, softmax_widths=tuple((w,n*h) for w,n in Counter(widths).items()),
                         rotary_products=4*length*d, gate_products=length*f,
                         # 사상 재양자화, RoPE, 잔차, 문맥 나눗셈과 GeGLU 곱.
-                        post_values=length*(10*d+3*f)+h*logits))
+                        post_values=length*(10*d+3*f)+h*logits, requant_values=length*(5*d+2*f)))
     # 마지막 LayerNorm과 평균, 분류 머리의 Linear–GELU–LayerNorm–Linear.
     rows.append(row("score", length+1, (d*d+d)*a+(d+2)*s+2*norm_coeff+activation_table,
                     length*d*(a+r), 2*length*d*(a+r)+4*d*a, query_rows=1,
-                    dense_macs=(d*d,d), lookup_values=d, post_values=(length+1)*d+1))
+                    dense_macs=(d*d,d), lookup_values=d, post_values=(length+1)*d+1, requant_values=d))
     return rows
 
 

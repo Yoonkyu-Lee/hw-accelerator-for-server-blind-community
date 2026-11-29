@@ -113,9 +113,8 @@ class ChipSizingTest(unittest.TestCase):
                         self.assertIsNone(exported[key])
                 with (out/"process.csv").open(encoding="utf-8", newline="") as stream:
                     row, = csv.DictReader(stream)
-                self.assertEqual(row["kind"], ROUGH if trial else UNKNOWN)
-                if trial:
-                    self.assertEqual(Decimal(row["area_factor"]), (Decimal(7)/45)**2)
+                self.assertEqual(row["kind"], ROUGH)
+                self.assertEqual(Decimal(row["area_factor"]), (Decimal(7)/45)**2)
 
 
 if __name__ == "__main__":

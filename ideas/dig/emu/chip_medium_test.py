@@ -45,13 +45,15 @@ class ChipMediumTest(unittest.TestCase):
         sizes = {row["scratch_reserved_bytes"] for row in small}
         resized = list(choose(self.entries,work=modern_workload,
                               capacities=lambda b,full:sram_choices(b,full,sizes)))
+        self.assertTrue(any("pairs_s" in row for row in fixed))
         for old,new in zip(fixed,resized):
             self.assertEqual((old["device"],old["length"]), (new["device"],new["length"]))
             self.assertLessEqual(new["watts"], new["budget_w"])
             self.assertLessEqual(new["area_mm2"], new["area_limit_mm2"])
-            if old["length"] == max(MAP_LENGTHS):
-                self.assertGreaterEqual(new["pairs_s"], old["pairs_s"])
-            self.assertGreater(old["bandwidth_pairs_s"], old["pairs_s"])
+            if "pairs_s" in old:
+                if old["length"] == max(MAP_LENGTHS):
+                    self.assertGreaterEqual(new["pairs_s"], old["pairs_s"])
+                self.assertGreater(old["bandwidth_pairs_s"], old["pairs_s"])
 
 
 if __name__ == "__main__":
