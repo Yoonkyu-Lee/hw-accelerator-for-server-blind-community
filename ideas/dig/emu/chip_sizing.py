@@ -40,9 +40,10 @@ WORK_FIELDS = ("length", "layer", "query_rows", "dense_macs", "attention_macs",
 POINT_FIELDS = (
     "device", "length", "kind", "source", "budget_w", "area_limit_mm2", "lanes", "batch",
     "cycles_per_pair", "dense_cycles", "attention_cycles", "aux_cycles", "weight_cycles",
-    "lookup_cycles", "norm_cycles", "softmax_cycles", "post_cycles",
+    "lookup_cycles", "norm_cycles", "softmax_cycles", "post_cycles", "spill_cycles",
     "batch_cycles", "batch_seconds", "pairs_s", "mac_j_pair", "weight_j_pair", "tile_j_pair", "scratch_j_pair",
-    "other_j_pair", "j_pair", "watts", "area_mm2", "scratch_bytes", "weight_bytes_batch",
+    "spill_j_pair", "other_j_pair", "j_pair", "watts", "area_mm2", "scratch_bytes",
+    "scratch_reserved_bytes", "weight_bytes_batch", "spill_bytes_batch",
     "time_bound", "next_lanes_limit", "next_batch_limit",
 )
 PROCESS_FIELDS = ("source_nm", "target_nm", "lane_area_um2", "area_factor", "kind", "source")
@@ -119,34 +120,36 @@ def cycles(units, rate):
 
 
 @lru_cache
-def batch_load(length, batch):
-    shared = sum(row["shared_weight_bytes"] for row in workload(length))
-    words = sum(row["word_bytes"] for row in workload(length))
-    scratch = batch*max(row["peak_bytes"] for row in workload(length))
+def batch_load(length, batch, work=workload):
+    rows = work(length)
+    shared = sum(row["shared_weight_bytes"] for row in rows)
+    words = sum(row["word_bytes"] for row in rows)
+    scratch = batch*max(row["peak_bytes"] for row in rows)
     return shared + batch*words, scratch
 
 
 @lru_cache
-def batch_compute(length, lanes, batch):
+def batch_compute(length, lanes, batch, work=workload):
     dense = 0
     attention = 0
-    for row in workload(length):
+    for row in work(length):
         dense += sum((batch*count + lanes-1)//lanes for count in row["dense_macs"])
         # QK와 AV는 헤드별 별도 단계다. 각 줄이 클록마다 항 하나를 누산한다고 둔다.
-        per_head = row["attention_macs"] // (2*HEADS)
-        attention += 2*HEADS*((batch*per_head + lanes-1)//lanes)
+        heads = row.get("attention_heads", HEADS)
+        per_head = row["attention_macs"] // (2*heads)
+        attention += 2*heads*((batch*per_head + lanes-1)//lanes)
     return dense, attention
 
 
-def pair_energy(length, batch, inputs):
-    rows = workload(length)
+def pair_energy(length, batch, inputs, work):
+    rows = work(length)
     macs = sum(sum(row["dense_macs"]) + row["attention_macs"] for row in rows)
-    weight_bytes, _ = batch_load(length, batch)
+    weight_bytes, _ = batch_load(length, batch, work)
     scratch_bytes = sum(row["scratch_traffic_bytes"] for row in rows)
-    aux_pj = sum(sum(row[name]*inputs[key] for name, key in (
-        ("lookup_values", "lookup_pj"), ("norm_rows", "norm_pj_row"),
-        ("softmax_values", "softmax_pj_value"), ("post_values", "post_pj"),
-    )) for row in rows)
+    aux_pj = sum(row["lookup_values"]*inputs["lookup_pj"]
+                 + row["norm_rows"]*row.get("norm_width_ratio", 1)*inputs["norm_pj_row"]
+                 + row["softmax_values"]*inputs["softmax_pj_value"]
+                 + row["post_values"]*inputs["post_pj"] for row in rows)
     to_j = Decimal("1e-12")
     # 타일은 바이트마다 쓰고 한 번 읽어 공급한다. 줄마다 다시 읽는 데이터 흐름은 구현에 달려 있다.
     sram_j_byte = inputs["scratch_pj_byte"]*to_j
@@ -154,34 +157,44 @@ def pair_energy(length, batch, inputs):
             2*weight_bytes*sram_j_byte/batch, scratch_bytes*sram_j_byte, aux_pj*to_j)
 
 
-def point(length, lanes, batch, inputs):
-    rows = workload(length)
-    dense, attention = batch_compute(length, lanes, batch)
+def point(length, lanes, batch, inputs, work=workload, scratch_capacity=None):
+    rows = work(length)
+    dense, attention = batch_compute(length, lanes, batch, work)
     # 헤드의 softmax는 행 단위다. 표 찾기와 후처리는 층의 원소 수로 센다.
     lookup = sum(cycles(batch*r["lookup_values"], inputs["lookup_values_cycle"]) for r in rows)
-    norm = sum(cycles(batch*r["norm_rows"]*inputs["norm_cycles_row"], 1) for r in rows)
-    softmax = batch*sum(r["softmax_rows"] for r in rows)*cycles(length, inputs["softmax_values_cycle"])
+    norm = sum(cycles(batch*r["norm_rows"]*r.get("norm_width_ratio", 1)*inputs["norm_cycles_row"], 1)
+               for r in rows)
+    softmax = batch*sum(count*cycles(width, inputs["softmax_values_cycle"]) for r in rows
+                        for width, count in r.get("softmax_widths", ((length, r["softmax_rows"]),)))
     post = sum(cycles(batch*r["post_values"], inputs["post_values_cycle"]) for r in rows)
     aux = lookup+norm+softmax+post
-    weight_bytes, scratch = batch_load(length, batch)
+    weight_bytes, scratch = batch_load(length, batch, work)
+    reserved = scratch if scratch_capacity is None else scratch_capacity
     hz = inputs["clock_mhz"]*10**6
     bytes_cycle = inputs["weight_gb_s"]*10**9/hz
     memory = sum(cycles(r["shared_weight_bytes"] + batch*r["word_bytes"], bytes_cycle) for r in rows)
-    total = dense+attention+aux+memory
+    # 고정 SRAM에서 넘칠 때 층별 초과량을 외부 메모리에 한 번 쓰고 한 번 읽는다.
+    overflow = [max(0, batch*r["peak_bytes"] - reserved) for r in rows]
+    spill_cycles = 2*sum(cycles(n, bytes_cycle) for n in overflow)
+    spill_bytes = 2*sum(overflow)
+    total = dense+attention+aux+memory+spill_cycles
     seconds = total/hz
-    mac_j, weight_j, tile_j, scratch_j, aux_j = pair_energy(length, batch, inputs)
+    mac_j, weight_j, tile_j, scratch_j, aux_j = pair_energy(length, batch, inputs, work)
+    spill_j = spill_bytes*inputs["weight_pj_byte"]*Decimal("1e-12")/batch
     other_j = aux_j + inputs["static_w"]*seconds/batch
-    pair_j = mac_j+weight_j+tile_j+scratch_j+other_j
-    area = (lanes*inputs["lane_um2"] + (scratch+WEIGHT_TILE_BYTES)*inputs["scratch_um2_byte"]
+    pair_j = mac_j+weight_j+tile_j+scratch_j+spill_j+other_j
+    area = (lanes*inputs["lane_um2"] + (reserved+WEIGHT_TILE_BYTES)*inputs["scratch_um2_byte"]
             + inputs["aux_um2"])/10**6
-    stages = {"곱·누산": dense+attention, "가중치 대역": memory, "보조 연산": aux}
+    stages = {"곱·누산": dense+attention, "외부 메모리 대역": memory+spill_cycles, "보조 연산": aux}
     return dict(length=length, lanes=lanes, batch=batch, cycles_per_pair=Decimal(total)/batch,
                 dense_cycles=dense, attention_cycles=attention, aux_cycles=aux, weight_cycles=memory,
                 lookup_cycles=lookup, norm_cycles=norm, softmax_cycles=softmax, post_cycles=post,
+                spill_cycles=spill_cycles,
                 batch_cycles=total, batch_seconds=seconds, pairs_s=batch/seconds, mac_j_pair=mac_j,
-                weight_j_pair=weight_j, tile_j_pair=tile_j, scratch_j_pair=scratch_j,
+                weight_j_pair=weight_j, tile_j_pair=tile_j, scratch_j_pair=scratch_j, spill_j_pair=spill_j,
                 other_j_pair=other_j, j_pair=pair_j,
-                watts=pair_j*batch/seconds, area_mm2=area, scratch_bytes=scratch, weight_bytes_batch=weight_bytes,
+                watts=pair_j*batch/seconds, area_mm2=area, scratch_bytes=scratch,
+                scratch_reserved_bytes=reserved, weight_bytes_batch=weight_bytes, spill_bytes_batch=spill_bytes,
                 time_bound=max(stages, key=stages.get))
 
 
@@ -194,25 +207,23 @@ def limit(points, watts, area, area_name):
     return "·".join(reasons) or "허용"
 
 
-def fastest(values, budget, area):
-    """묶음마다 면적으로 줄 수의 상한을 잡고 전력 한도를 이분 탐색한다."""
+def fastest(values, budget, area, work=workload, capacities=None):
+    """묶음과 SRAM 용량마다 면적으로 줄 수의 상한을 잡고 전력 한도를 이분 탐색한다."""
     def worst(points, field):
         return max(p[field] for p in points)
 
     def slowest_rate(points):
         return min(p["pairs_s"] for p in points)
 
-    best = []
-    for batch in range(1, MAX_BATCH+1):
-        scratch = max(batch_load(length, batch)[1] for length in MAP_LENGTHS)
+    def best_for_capacity(batch, scratch, reserve):
         free = area*10**6 - (scratch+WEIGHT_TILE_BYTES)*values["scratch_um2_byte"] - values["aux_um2"]
         cap = int(free//values["lane_um2"])
         if cap < 1:
-            break
+            return None
 
         @lru_cache
         def at(lanes):
-            return tuple(point(length, lanes, batch, values) for length in MAP_LENGTHS)
+            return tuple(point(length, lanes, batch, values, work, reserve) for length in MAP_LENGTHS)
 
         # 묶음당 동적 에너지는 고정이다. 줄을 늘리면 시간이 줄고 바쁜 전력은 커진다.
         possible = range(1, cap+1)
@@ -220,11 +231,23 @@ def fastest(values, budget, area):
         if allowed:
             rate = slowest_rate(at(allowed))
             smallest = bisect_left(range(1, allowed+1), rate, key=lambda n: slowest_rate(at(n))) + 1
-            best.append(at(smallest))
+            return at(smallest)
+        return None
+
+    best = []
+    for batch in range(1, MAX_BATCH+1):
+        full = max(batch_load(length, batch, work)[1] for length in MAP_LENGTHS)
+        reserves = capacities(batch, full) if capacities else (None,)
+        if (reserves[0] or full)*values["scratch_um2_byte"] >= area*10**6:
+            break
+        for reserve in reserves:
+            candidate = best_for_capacity(batch, reserve or full, reserve)
+            if candidate:
+                best.append(candidate)
     return max(best, key=lambda p: (slowest_rate(p), -worst(p, "watts"), -worst(p, "area_mm2")), default=None)
 
 
-def choose(entries, power=MAP_POWER_W, area=AREA_LIMIT_MM2):
+def choose(entries, power=MAP_POWER_W, area=AREA_LIMIT_MM2, work=workload, model_name="MiniLM", capacities=None):
     missing = [name for name, entry in entries.items() if entry[0] is None]
     values = {name: entry[0] for name, entry in entries.items()}
     if missing:
@@ -237,19 +260,24 @@ def choose(entries, power=MAP_POWER_W, area=AREA_LIMIT_MM2):
     for device, divisor in GRADE_DIVISORS.items():
         budget = Decimal(power)/divisor
         base = dict(device=device, budget_w=budget, area_limit_mm2=area)
-        chosen = None if note else fastest(values, budget, area)
+        chosen = None if note else fastest(values, budget, area, work, capacities)
         if not chosen:
             for length in MAP_LENGTHS:
                 yield dict(base, length=length, kind=UNKNOWN, source=note or "탐색한 사양이 전력·면적 한도를 넘음")
             continue
         n, b = chosen[0]["lanes"], chosen[0]["batch"]
-        source = f"MiniLM 모형 환산, 줄 {n}·후보 {b}, 가득 찬 묶음의 초/쌍과 바쁜 전력"
-        next_n = tuple(point(length, n+1, b, values) for length in MAP_LENGTHS)
+        source = f"{model_name} 모형 환산, 줄 {n}·후보 {b}, 가득 찬 묶음의 초/쌍과 바쁜 전력"
+        reserve = chosen[0]["scratch_reserved_bytes"] if capacities else None
+        next_n = tuple(point(length, n+1, b, values, work, reserve) for length in MAP_LENGTHS)
         width_limit = limit(next_n, budget, area, "줄 면적")
         if b == MAX_BATCH:
             batch_limit = "탐색 끝"
         else:
-            next_b = tuple(point(length, n, b+1, values) for length in MAP_LENGTHS)
+            next_reserve = None
+            if capacities:
+                full = max(batch_load(length, b+1, work)[1] for length in MAP_LENGTHS)
+                next_reserve = max(reserve, capacities(b+1, full)[0])
+            next_b = tuple(point(length, n, b+1, values, work, next_reserve) for length in MAP_LENGTHS)
             batch_limit = limit(next_b, budget, area, "중간값 SRAM 면적")
         for row in chosen:
             yield dict(base, **row, kind=kind, source=source,

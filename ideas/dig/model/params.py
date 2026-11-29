@@ -8,6 +8,17 @@ VOCAB = 30522
 POSITIONS = 512
 SEGMENTS = 2
 
+# 첫 관문의 중간 재순위 모형. 사양 어림에만 쓰는 공개 설정.
+# https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base/blob/f7481e6055501a30fb19d090657df9ec1f79ab2c/config.json
+MODERN_MODEL = "Alibaba-NLP/gte-reranker-modernbert-base"
+MODERN_LAYERS = 22
+MODERN_HIDDEN = 768
+MODERN_HEADS = 12
+MODERN_INTERMEDIATE = 1152
+MODERN_VOCAB = 50368
+MODERN_GLOBAL_EVERY = 3
+MODERN_LOCAL_RADIUS = 64
+
 ACT_BITS = 8
 RESIDUAL_BITS = 16
 ACC_BITS = 32
