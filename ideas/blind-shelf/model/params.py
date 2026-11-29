@@ -14,3 +14,14 @@ PSI = {Q1: 66687, Q2: 158221}
 
 # 질의 하나가 누산기 하나에 쌓는 곱의 수. 서재의 첫 차원 2^nu_1이다. bench의 params_from_json이 nu_1 = 9를 쓴다.
 DIM0 = 2**9
+
+# multilingual-e5-small의 출력 차원과 숨긴찾기 견적의 양자화 폭.
+SEARCH_DIM = 384
+SEARCH_VALUE_BITS = 4
+# 한 다항식에 겹치지 않는 문서를 채우고, 곱하고 더하는 줄의 한 묶음에 맞춘다.
+SEARCH_DOCS_PER_GROUP = N // SEARCH_DIM
+SEARCH_GROUPS = DIM0
+# 숨긴찾기 견적의 평문 법. 내적의 최댓값과 잡음 여유를 시험에서 대조한다.
+SEARCH_PLAINTEXT_MOD = 2**17
+# 계산한 잡음 상한을 지키기 위해 두 비트 개수의 차로 오차를 만든다.
+SEARCH_NOISE_RADIUS = 32
