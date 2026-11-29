@@ -2,7 +2,7 @@
 from params import N, SEARCH_DOCS_PER_POLY, TOWN_DOCS
 
 # Intel 185H 사양의 Processor Base Power를 같은 패키지의 가정값으로 대입한다.
-PACKAGE_W = (45, "어림", "Intel Core Ultra 9 185H 제품 사양의 기본 전력")
+PACKAGE_W = (45, "추정", "Intel Core Ultra 9 185H 제품 사양의 기본 전력")
 BASELINE_SOURCE = "측정 87ac330의 AVX2 검색 기준선, Core Ultra 9 185H, 데모 서재 중앙값"
 BASELINE_DOCS = TOWN_DOCS[0]
 ALL_S = 0.0039751

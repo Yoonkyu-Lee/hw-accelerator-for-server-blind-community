@@ -23,6 +23,7 @@ def map_neighborhood(size, searches, seed):
 
 def simulate_searches(boxes, edges, agenda, method, costs, template_sizes, daily_wire=TOWN_DAILY_WIRE):
     transmit, work, busy, outgoing, incoming = new_clock(boxes, daily_wire)
+    chip_busy = [0.0] * len(boxes)
     neighbors = [[] for _ in boxes]
     for a, b in edges:
         neighbors[a].append(b)
@@ -65,8 +66,12 @@ def simulate_searches(boxes, edges, agenda, method, costs, template_sizes, daily
             if kind == "query":
                 send_query(t, reader, peer, request, peer_profile)
             elif kind == "arrive":
-                _, service_s, _, _ = peer_profile
+                _, service_s, _, chip_s = peer_profile
+                before = busy[peer]
                 end = work(t, peer, service_s)
+                # 자정을 넘긴 작업은 하루 안에 쓴 시간만 칩과 호스트의 몫으로 나눈다.
+                if chip_s:
+                    chip_busy[peer] += (busy[peer] - before) * chip_s / service_s
                 heappush(events, (end, next(serial), "respond", reader, peer, request, peer_profile))
             else:
                 wire, _, compute_s, accelerated_s = peer_profile
@@ -105,15 +110,15 @@ def simulate_searches(boxes, edges, agenda, method, costs, template_sizes, daily
                 send_query(t, reader, peer, request, peer_profile)
 
     drain(inf)
-    return results, busy, outgoing, incoming
+    return results, busy, outgoing, incoming, chip_busy
 
 
 def summary(run):
-    results, busy, outgoing, incoming = run
+    results, busy, outgoing, incoming, chip_busy = run
     delays = sorted(row[0] for row in results)
     successful = [row for row in results if row[0] < inf]
     share = median(row[1] for row in successful) if successful else None
     chip_share = median(row[2] for row in successful) if successful else None
     return (median(delays), delays[ceil(len(delays) * .95) - 1], share, chip_share, mean(busy),
             mean(outgoing), mean(incoming), sum(t > TOWN_DEADLINE_S for t in delays) / len(delays),
-            len(successful) / len(delays))
+            len(successful) / len(delays), mean(chip_busy))

@@ -1,5 +1,6 @@
 //! 숨긴 검색의 내주는 박스 기준선. search_baseline <질의.bin> <서재.bin> <스레드 수> <반복 수>.
 //! 원본은 운영체제 파일 캐시를 이용해 읽고, 응답 자리별로 변환과 누산을 이어 실행한다.
+//! 묶음 수는 256 미만을 지원 범위로 둔다. 곱을 64비트에 쌓고 자리마다 한 번 줄인다.
 use spiral_rs::params::Params;
 use spiral_rs::poly::{PolyMatrix, PolyMatrixNTT};
 use spiral_rs::util::params_from_json;
@@ -156,6 +157,20 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{path::Path, process::Command};
+
+    #[test]
+    fn checked_in_fixture_matches_current_python_model() {
+        let bench = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let result = Command::new("python")
+            .args(["-X", "utf8"])
+            .env("PYTHONPATH", bench.parent().unwrap().join("model"))
+            .arg(bench.join("search_vector.py"))
+            .arg("--check")
+            .output()
+            .expect("참조 모델을 실행할 Python");
+        assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    }
 
     #[test]
     fn compares_every_response_byte_to_python() {
