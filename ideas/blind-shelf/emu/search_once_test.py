@@ -2,7 +2,7 @@
 import unittest
 
 from params import SEARCH_COMPARISON_LAYOUT, SEARCH_LAYOUT
-from search_once import HERE, cluster, dot, load_corpus, pack_shelf, rank_groups, read_vectors, search_once
+from search_once import HERE, cluster, dot, pack_shelf, rank_groups, read_vectors, search_once
 
 TOP = 10
 REQUESTS = 3
@@ -20,7 +20,7 @@ def retained_top_ten(ranked, groups, selected):
 class SearchOnceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.corpus = load_corpus()
+        cls.corpus = read_vectors(HERE / "corpus.jsonl")
         cls.layouts = {layout: cluster(cls.corpus, layout) for layout in (SEARCH_LAYOUT, SEARCH_COMPARISON_LAYOUT)}
         cls.queries = read_vectors(HERE / "queries.jsonl")
 

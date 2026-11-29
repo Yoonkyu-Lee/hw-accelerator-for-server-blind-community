@@ -30,11 +30,6 @@ def read_vectors(path):
     return rows
 
 
-def load_corpus():
-    rows = read_vectors(HERE / "corpus.jsonl")
-    return rows
-
-
 def dot(a, b):
     return sum(map(mul, a, b))
 
@@ -92,7 +87,7 @@ def main():
     parser.add_argument("sentence")
     args = parser.parse_args()
     layout = SEARCH_COMPARISON_LAYOUT if args.comparison else SEARCH_LAYOUT
-    corpus = load_corpus()
+    corpus = read_vectors(HERE / "corpus.jsonl")
     groups, reps = cluster(corpus, layout)
     shelf = pack_shelf(corpus, groups)
     query, = load_embedder(args.model_dir)([args.sentence], "query")

@@ -1,17 +1,21 @@
-"""동네 하루를 모형 시계로 실행한다. PYTHONPATH를 model/로 두고 python emu/town.py."""
+"""동네 하루를 모형 시계로 실행한다. PYTHONPATH를 ideas/blind-shelf/model로 두고 python ideas/blind-shelf/emu/town.py."""
+from functools import cache
 import heapq
 from itertools import count
 from math import ceil
 from random import Random
 from statistics import mean, median
 
+from fragment import FRAGMENT_QUERY, decode_fragment, fragment_layout, pack_fragments
 from params import (
-    SEARCH_DOCS_PER_POLY, SEARCH_GROUPS, TOWN_BURST_S, TOWN_DAILY_WIRE, TOWN_DAY_S,
+    TOWN_BURST_S, TOWN_DAILY_WIRE, TOWN_DAY_S, TOWN_FRAGMENT_BYTES,
     TOWN_DEADLINE_S, TOWN_DOCS, TOWN_DOWN_BPS, TOWN_POSTS_PER_DAY, TOWN_SEARCHES_PER_DAY,
     TOWN_SEED, TOWN_SIZES, TOWN_SLOW_UP_BPS, TOWN_TARGET_DEGREE, TOWN_UP_BPS,
 )
+from search import decode_scores, encode_query, new_key, scan_shelf, shelf_poly_count
+from search_once import dot, rank_groups
 from town_costs import COSTS
-from town_wire import FRAGMENT_DOCS, layout_for, new_templates, real_exchange
+from town_wire import demo_catalog, demo_shelf, layout_for, new_templates
 
 
 def neighborhood(size, seed):
@@ -34,7 +38,7 @@ def neighborhood(size, seed):
     return boxes, sorted(edges), sorted(jobs)
 
 
-def simulate(boxes, edges, agenda, templates, device=None, daily_wire=TOWN_DAILY_WIRE):
+def simulate(boxes, edges, agenda, templates, device=None, daily_wire=TOWN_DAILY_WIRE, *, catalog=None):
     """같은 회선과 사건에서 장치 등급만 바꿀 수 있다. 시각 순서로 회선과 훑기 자리를 잡는다."""
     size = len(boxes)
     neighbors = [[] for _ in boxes]
@@ -45,18 +49,32 @@ def simulate(boxes, edges, agenda, templates, device=None, daily_wire=TOWN_DAILY
     scan_time = [COSTS[row[1] if device is None else device][1] for row in boxes]
     upload, download, worker, busy = ([0.0] * size for _ in range(4))
     outgoing, incoming = [0] * size, [0] * size
-    transfers, arrivals, results = [], [], []
+    transfers, arrivals, results, fetched, flows = [], [], [], [], []
     serial = count()
-    events = [(t, next(serial), action, origin, -1, -1, 0) for t, action, origin in agenda]
+    events = [(t, next(serial), action, origin, -1, -1, None) for t, action, origin in agenda]
     heapq.heapify(events)
     pending = {}
-    query, ciphertext = templates
-    responses = {}
+    query_template, ciphertext = templates
+    rng = Random(TOWN_SEED)
+    live = {}
 
-    def schedule(t, action, origin, peer, request, detail=0):
+    @cache
+    def shelf(documents):
+        return demo_shelf(catalog[0], documents)
+
+    @cache
+    def fragments(documents):
+        _, groups = shelf(documents)
+        return pack_fragments([[title for title, _ in group] for group in groups], layout_for(documents))
+
+    @cache
+    def response(layout):
+        return ciphertext * shelf_poly_count(layout)
+
+    def schedule(t, action, origin, peer, request, detail=None):
         heapq.heappush(events, (t, next(serial), action, origin, peer, request, detail))
 
-    def send(t, src, dst, payload, kind):
+    def send(t, src, dst, payload, kind, request):
         length = len(payload)
         if outgoing[src] + length > daily_wire[0] or incoming[dst] + length > daily_wire[1]:
             return None
@@ -64,7 +82,7 @@ def simulate(boxes, edges, agenda, templates, device=None, daily_wire=TOWN_DAILY
         upload[src] = download[dst] = finish
         outgoing[src] += length
         incoming[dst] += length
-        transfers.append((t, kind, src, dst, length))
+        transfers.append((request, t, kind, src, dst, length))
         return finish
 
     def scan(t, peer, work_docs):
@@ -74,11 +92,6 @@ def simulate(boxes, edges, agenda, templates, device=None, daily_wire=TOWN_DAILY
         busy[peer] += max(0, min(finish, TOWN_DAY_S) - start)
         return finish
 
-    def response(polys):
-        if polys not in responses:
-            responses[polys] = ciphertext * polys
-        return responses[polys]
-
     while events:
         t, event, action, reader, peer, request, detail = heapq.heappop(events)
         if action == "post":
@@ -86,73 +99,128 @@ def simulate(boxes, edges, agenda, templates, device=None, daily_wire=TOWN_DAILY
         elif action == "search":
             # 검색은 직접 아는 이웃에게만 보내고 다른 박스가 이어 보내지 않는다.
             pending[event] = [t, len(neighbors[reader]), None, False]
+            if catalog is not None:
+                _, reps, queries = catalog
+                text, vector = rng.choice(queries)
+                group = rank_groups(vector, reps)[0]
+                key = new_key(rng)
+                live[event] = (text, vector, group, key)
             for peer in neighbors[reader]:
-                end = send(t, reader, peer, query, "search")
-                schedule(t if end is None else end, "reply" if end is None else "arrive",
-                         reader, peer, event, int(end is not None))
+                query = query_template if catalog is None else encode_query(vector, group, key, rng)
+                end = send(t, reader, peer, query, "search", event)
+                if end is None:
+                    schedule(t, "reply", reader, peer, event)
+                else:
+                    schedule(end, "arrive", reader, peer, event, query)
         elif action == "arrive":
             count_at_read = documents[peer]
             arrivals.append((request, reader, peer, count_at_read))
-            _, capacity = layout_for(count_at_read)
-            finish = scan(t, peer, SEARCH_GROUPS * capacity)
-            schedule(finish, "respond", reader, peer, request, capacity // SEARCH_DOCS_PER_POLY)
+            groups, capacity = layout_for(count_at_read)
+            finish = scan(t, peer, groups * capacity)
+            schedule(finish, "respond", reader, peer, request, (count_at_read, detail))
         elif action == "respond":
-            finish = send(t, peer, reader, response(detail), "response")
-            schedule(t if finish is None else finish, "reply", reader, peer, request, int(finish is not None))
+            docs, query = detail
+            layout = layout_for(docs)
+            payload = response(layout) if catalog is None else scan_shelf(shelf(docs)[0], query, layout=layout)
+            finish = send(t, peer, reader, payload, "response", request)
+            if finish is None:
+                schedule(t, "reply", reader, peer, request)
+            else:
+                schedule(finish, "reply", reader, peer, request, (docs, payload))
         elif action == "reply":
             state = pending[request]
-            if detail and state[2] is None:
-                state[2] = peer
+            if detail is not None and state[2] is None:
+                state[2] = (peer, *detail)
             state[1] -= 1
-            state[3] |= not detail
+            state[3] |= detail is None
             if state[1] == 0:
                 start, _, first, failed = pending.pop(request)
                 latency = None if failed else t - start
                 results.append((request, reader, latency, latency is None or latency > TOWN_DEADLINE_S))
-                if first is not None:
-                    finish = send(t, reader, first, query, "fetch")
-                    if finish is not None:
-                        schedule(finish, "fetch_arrive", reader, first, request)
+                if failed:
+                    live.pop(request, None)
+                    fetched.append((request, reader, None))
+                    continue
+                first_peer, docs, payload = first
+                query = query_template
+                if catalog is not None:
+                    text, vector, group, key = live[request]
+                    layout = layout_for(docs)
+                    rows = shelf(docs)[1][group]
+                    scores = decode_scores(payload, key, layout=layout)
+                    if scores[:len(rows)] != [dot(vector, values) for _, values in rows] or any(scores[len(rows):]):
+                        raise ValueError("암호 점수가 평문 점수와 다르다")
+                    doc = max(range(len(rows)), key=scores.__getitem__)
+                    title = rows[doc][0]
+                    key = new_key(rng)
+                    query = encode_query(FRAGMENT_QUERY, group, key, rng, layout=fragment_layout(layout))
+                    live[request] = (text, group, key, doc, title)
+                finish = send(t, reader, first_peer, query, "fetch", request)
+                if finish is None:
+                    schedule(t, "fetch_done", reader, first_peer, request, (start, docs, None))
+                else:
+                    schedule(finish, "fetch_arrive", reader, first_peer, request, (start, docs, query))
         elif action == "fetch_arrive":
-            finish = scan(t, peer, SEARCH_GROUPS * FRAGMENT_DOCS)
-            schedule(finish, "fetch_respond", reader, peer, request)
+            start, docs, query = detail
+            groups, capacity = fragment_layout(layout_for(docs))
+            finish = scan(t, peer, groups * capacity)
+            schedule(finish, "fetch_respond", reader, peer, request, (start, docs, query))
         elif action == "fetch_respond":
-            send(t, peer, reader, response(FRAGMENT_DOCS // SEARCH_DOCS_PER_POLY), "fragment")
+            start, docs, query = detail
+            layout = fragment_layout(layout_for(docs))
+            payload = response(layout) if catalog is None else scan_shelf(fragments(docs), query, layout=layout)
+            finish = send(t, peer, reader, payload, "fragment", request)
+            schedule(t if finish is None else finish, "fetch_done", reader, peer, request,
+                     (start, docs, payload if finish is not None else None))
+        elif action == "fetch_done":
+            start, docs, payload = detail
+            fetched.append((request, reader, None if payload is None else t - start))
+            if catalog is not None:
+                text, group, key, doc, title = live.pop(request)
+                if payload is not None:
+                    fragment = decode_fragment(payload, key, layout_for(docs), doc)
+                    expected = title.encode("utf-8")[:TOWN_FRAGMENT_BYTES].ljust(TOWN_FRAGMENT_BYTES, b"\0")
+                    if fragment != expected:
+                        raise ValueError("받은 제목 조각이 내준 조각과 다르다")
+                    flows.append((request, reader, peer, text, group, title, fragment))
 
-    return results, busy, outgoing, incoming, transfers, arrivals
+    return results, busy, outgoing, incoming, transfers, arrivals, fetched, flows
 
 
 def summary(run):
-    results, busy, outgoing, incoming, _, _ = run
+    results, busy, outgoing, incoming, _, _, fetched, _ = run
     ordered = sorted(float("inf") if latency is None else latency for _, _, latency, _ in results)
     return (median(ordered), ordered[ceil(len(ordered) * .95) - 1], mean(busy),
-            mean(outgoing), mean(incoming), sum(late for _, _, _, late in results) / len(results))
+            mean(outgoing), mean(incoming), sum(late for _, _, _, late in results) / len(results),
+            sum(duration is not None for _, _, duration in fetched) / len(fetched))
 
 
 def main():
-    templates = new_templates(TOWN_SEED)
-    print("추정: 두 박스의 검색과 조각 받기는 실제 암호 연산과 대조한다. "
-          "더 큰 동네는 같은 형식의 바이트열과 비용 표로 모형 시계를 돌린다.")
-    print("규모 | 등급 | 중앙 초 | p95 초 | 박스당 하루 훑기 초 | 박스당 하루 상향/하향 바이트 | 늦음·실패")
+    templates = new_templates()
+    print("추정: 모형 시계의 결과다. 두 박스의 혼합 등급은 실제 암호문을 보내고 복원한다. "
+          "그 밖의 경우는 같은 길이의 바이트열과 장치 비용표를 쓴다.")
+    print("규모 | 등급 | 검색 중앙 초 | 검색 p95 초 | 박스당 하루 훑기 초 | "
+          "박스당 하루 상향/하향 바이트 | 검색 늦음·실패 | 조각 수신(기한 무관)")
     for size in TOWN_SIZES:
         boxes, edges, jobs = neighborhood(size, TOWN_SEED)
-        for device, (label, seconds, _, _) in enumerate(COSTS):
-            if seconds is None:
+        for device in (*range(len(COSTS)), None):
+            label = "혼합" if device is None else COSTS[device][0]
+            if device is not None and COSTS[device][1] is None:
                 print(f"{size} | {label} | 미정")
                 continue
-            row = summary(simulate(boxes, edges, jobs, templates, device=device))
-            p50, p95, busy, up, down, late = row
-            print(f"{size} | {label} | {p50:.3f} | {p95:.3f} | {busy:.4f} | {up:.0f}/{down:.0f} | {late:.1%}")
-        mixed = simulate(boxes, edges, jobs, templates)
-        p50, p95, busy, up, down, late = summary(mixed)
-        print(f"{size} | 혼합 | {p50:.3f} | {p95:.3f} | {busy:.4f} | {up:.0f}/{down:.0f} | {late:.1%}")
-        if size == TOWN_SIZES[0]:
-            for i, (_, reader, peer, docs) in enumerate(mixed[-1]):
-                flow = real_exchange(docs, TOWN_SEED + i)
-                if i == 0:
-                    text, group, title, search_wire, fetch_wire = flow
-                    print(f"실제 예: 박스 {reader} → {peer}, {text} → 묶음 {group} → {title}")
-                    print(f"측정 바이트: 검색 {search_wire}, 조각 받기 {fetch_wire} (각각 상향, 하향)")
+            catalog = demo_catalog() if size == TOWN_SIZES[0] and device is None else None
+            run = simulate(boxes, edges, jobs, templates, device=device, catalog=catalog)
+            p50, p95, busy, up, down, late, completed = summary(run)
+            print(f"{size} | {label} | {p50:.3f} | {p95:.3f} | {busy:.4f} | {up:.0f}/{down:.0f} | "
+                  f"{late:.1%} | {completed:.1%}")
+            if run[-1]:
+                request, reader, peer, sentence, group, title, fragment = min(run[-1])
+                wire = {kind: length for req, _, kind, _, _, length in run[4] if req == request}
+                snippet = fragment.rstrip(b"\0").decode("utf-8", errors="replace")
+                print(f"측정 예: 박스 {reader} → {peer}, {sentence} → 묶음 {group}")
+                print(f"측정 바이트: 검색 {wire['search']:,}/{wire['response']:,}, "
+                      f"조각 받기 {wire['fetch']:,}/{wire['fragment']:,} (각각 상향, 하향)")
+                print(f"복원한 제목 조각 {snippet!r}, 대조한 원문 제목 {title!r}")
 
 
 if __name__ == "__main__":

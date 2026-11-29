@@ -55,6 +55,20 @@ class SearchTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 encode_query(self.vector, 0, self.key, self.rng, layout=LAYOUT)
 
+    def test_rejects_group_outside_layout(self):
+        for group in (-1, LAYOUT[0]):
+            with self.assertRaisesRegex(ValueError, "묶음 번호"):
+                encode_query(self.vector, group, self.key, self.rng, layout=LAYOUT)
+
+    def test_rejects_group_with_partial_polynomial(self):
+        bad_layout = (LAYOUT[0], LAYOUT[1] + 1)
+        with self.assertRaisesRegex(ValueError, "다항식"):
+            encode_query(self.vector, 1, self.key, self.rng, layout=bad_layout)
+        with self.assertRaisesRegex(ValueError, "다항식"):
+            scan_shelf(self.shelf, self.query, layout=bad_layout)
+        with self.assertRaisesRegex(ValueError, "다항식"):
+            decode_scores(self.response, self.key, layout=bad_layout)
+
     def test_only_selected_group_produces_plaintext_dots(self):
         want = [dot(doc, self.vector) for doc in self.docs]
         self.assertNotEqual(want, [dot(doc, self.vector) for doc in self.other_docs])

@@ -57,8 +57,16 @@ def new_key(rng=SYSTEM_RANDOM):
     return tuple(rng.randrange(-1, 2) for _ in range(N))
 
 
+def shelf_poly_count(layout):
+    groups, docs = layout
+    if groups <= 0 or docs <= 0 or docs % SEARCH_DOCS_PER_POLY:
+        raise ValueError("묶음은 비어 있지 않고 다항식 단위로 채워야 한다")
+    return docs // SEARCH_DOCS_PER_POLY
+
+
 def encode_query(vector, selected_group, key, rng=SYSTEM_RANDOM, *, layout=SEARCH_LAYOUT):
     """고른 묶음에는 질의 벡터, 다른 묶음에는 영을 암호화한다."""
+    shelf_poly_count(layout)
     group_count, _ = layout
     if SCORE_LIMIT >= SEARCH_PLAINTEXT_MOD // 2 or 2 * noise_bound(SEARCH_NOISE_RADIUS, group_count) >= DELTA:
         raise ValueError("점수 또는 잡음이 평문 복원 한도를 넘는다")
@@ -92,8 +100,8 @@ def _read_row(wire, offset, q):
 
 def scan_shelf(shelf, query, *, layout=SEARCH_LAYOUT):
     """각 서재 다항식을 변환하고 같은 자리의 응답 두 줄에 곱해 더한다."""
-    group_count, docs_per_group = layout
-    poly_count = docs_per_group // SEARCH_DOCS_PER_POLY
+    group_count, _ = layout
+    poly_count = shelf_poly_count(layout)
     if len(shelf) != group_count * poly_count * N or len(query) != group_count * CIPHERTEXT_BYTES:
         raise ValueError("서재나 질의의 길이가 다르다")
 
@@ -114,24 +122,30 @@ def scan_shelf(shelf, query, *, layout=SEARCH_LAYOUT):
 
 
 def decode_scores(response, key, *, layout=SEARCH_LAYOUT):
-    """CRT로 합쳐 가운데 나머지를 취한 뒤 점수가 든 자리만 반올림한다."""
-    group_count, docs_per_group = layout
-    poly_count = docs_per_group // SEARCH_DOCS_PER_POLY
+    """문서의 내적이 놓인 계수만 읽는다."""
+    slots = range(SEARCH_DIM - 1, SEARCH_DIM * SEARCH_DOCS_PER_POLY, SEARCH_DIM)
+    return decode_positions(response, key, layout, ((p, slots) for p in range(shelf_poly_count(layout))))
+
+
+def decode_positions(response, key, layout, positions):
+    """CRT로 합쳐 가운데 나머지를 취하고 읽을 계수만 반올림한다."""
+    group_count, _ = layout
+    poly_count = shelf_poly_count(layout)
     if len(response) != poly_count * CIPHERTEXT_BYTES:
         raise ValueError("응답의 길이가 다르다")
 
     key_ntt = [forward([x % q for x in key], q) for q in MODULI]
     bound = noise_bound(SEARCH_NOISE_RADIUS, group_count)
-    scores = []
-    offset = 0
-    for _ in range(poly_count):
+    values = []
+    for poly, slots in positions:
         residues = []
+        offset = poly * CIPHERTEXT_BYTES
         for q, secret in zip(MODULI, key_ntt):
             a = _read_row(response, offset, q)
             b = _read_row(response, offset + ROW.size, q)
             offset += 2 * ROW.size
             residues.append(inverse([(y - x * s) % q for x, y, s in zip(a, b, secret)], q))
-        for end in range(SEARCH_DIM - 1, SEARCH_DIM * SEARCH_DOCS_PER_POLY, SEARCH_DIM):
+        for end in slots:
             lo, hi = residues[0][end], residues[1][end]
             value = lo + Q1 * ((hi - lo) * Q1_INVERSE % Q2)
             if value > Q // 2:
@@ -139,5 +153,5 @@ def decode_scores(response, key, *, layout=SEARCH_LAYOUT):
             score = (value + DELTA // 2) // DELTA
             if abs(score) > SCORE_LIMIT or abs(value - score * DELTA) > bound:
                 raise ValueError("응답의 점수나 잡음이 복원 한도를 넘었다")
-            scores.append(score)
-    return scores
+            values.append(score)
+    return values
