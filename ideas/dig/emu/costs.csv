@@ -9,13 +9,15 @@ npu,rerank,small,128,,0.02612840624715318,측정,work/측정/dig/2026-11-29-첫�
 cpu_one,rerank,gte,128,,0.3170662250049645,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/17 (묶음 1) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
 cpu_one,rerank,gte,256,,0.670527262496762,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/19 (묶음 1) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
 cpu_all,rerank,gte,128,,0.0616270468744915,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/20 (묶음 32) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
-cpu_all,rerank,gte,256,,0.13349174062750535,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/22 (묶음 32) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
 gpu,rerank,gte,128,,0.014037565626495052,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/24 (묶음 32) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
-gpu,rerank,gte,256,,0.0311355156263744,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/26 (묶음 32) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
 npu,rerank,small,256,,,미정,work/측정/dig/2026-11-29-첫관문/bench.json#/15 (묶음 1) 장치 실행·준비 실패,,미정,측정 대기
+cpu_all,rerank,gte,256,,0.1407797093229166666666666667,측정,work/측정/dig/2026-11-29-기기전력/summary.json#/devices/CPU RAPL_Package0_PKG 전체 창 참고값(측정 조건은 원본 참조),48.69559215105268971128906757,측정,work/측정/dig/2026-11-29-기기전력/summary.json#/devices/CPU RAPL_Package0_PKG 전체 창 참고값(측정 조건은 원본 참조)
+cpu_all,idle,,,,1,가정,초당 비용의 단위,34.79367657904298,측정,work/측정/dig/2026-11-29-기기전력/summary.json#/idle_w RAPL 패키지의 유휴 구간 중앙값 참고값(측정 조건은 원본 참조)
+gpu,rerank,gte,256,,0.02856587203125,측정,work/측정/dig/2026-11-29-기기전력/summary.json#/devices/GPU RAPL_Package0_PKG 전체 창 참고값(측정 조건은 원본 참조),45.99260572695736615471014880,측정,work/측정/dig/2026-11-29-기기전력/summary.json#/devices/GPU RAPL_Package0_PKG 전체 창 참고값(측정 조건은 원본 참조)
+gpu,idle,,,,1,가정,초당 비용의 단위,34.79367657904298,측정,work/측정/dig/2026-11-29-기기전력/summary.json#/idle_w RAPL 패키지의 유휴 구간 중앙값 참고값(측정 조건은 원본 참조)
 gpu,embed,,,,0.035072638448913565,측정,work/측정/dig/2026-11-29-미리계산/ladder.json#/datasets/scifact/lateon/ms_per_doc (OpenVINO 내장 그래픽 실제 글 길이),,미정,측정 대기
 npu,embed,,,,,미정,같은 노트북의 LateOn은 미측정. Snapdragon 논문 수치는 별도 경계,,미정,측정 대기
-npu,rerank,gte,256,,,미정,노트북 256토큰 NPU 경로 실패 보고. GTE 쌍당 시간 미확인,,미정,측정 대기
+npu,rerank,gte,256,,,미정,work/측정/dig/2026-11-29-기기전력/npu.json GTE 첫 실행 시간 내 응답 없음. 지속 처리율과 전력 미정,,미정,측정 대기
 chip_low,idle,,,,1,가정,초당 비용의 단위,0.52,가정,호스트 0.5 W와 칩 대기 0.02 W (dynamic_inputs.csv)
 chip_low,rerank,gte,64,,0.0794116,추정,"35줄과 보조 3벌, dynamic_inputs.csv의 메모리 높음",0.8756954455178493557822704022,추정,"35줄과 보조 3벌, dynamic_inputs.csv의 메모리 높음"
 chip_low,rerank,ettin32,64,,0.009485293451935122523513776852,어림,"35줄과 보조 3벌, dynamic_inputs.csv의 메모리 높음 및 pick.json의 MAC 비례 환산. 같은 폭·후처리 비율 가정. 정수 품질과 실효 속도 미정",0.8756954455178493557822704022,추정,"35줄과 보조 3벌, dynamic_inputs.csv의 메모리 높음 및 pick.json의 MAC 비례 환산. 같은 폭·후처리 비율 가정. 정수 품질과 실효 속도 미정"

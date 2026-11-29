@@ -215,6 +215,9 @@ def row_for(dataset,docs,length,device,wait,power,curves,costs):
     timed=min(in_time,key=choice_rank)
     point.update(time_model=timed[0],time_k=timed[1],time_length=timed[2],time_vectors=timed[3],
                  time_ndcg10=timed[4]["ndcg10"],time_s=timed[5]+base_s)
+    if idle>power:
+        return dict(point,status="예산 부족",basis="시간·전력",missing="유휴 전력이 예산보다 큼",
+                    rate_source=lookup_cost(costs,device,"idle")[2])
     feasible=[]
     for row in in_time:
         energy=row[6]
@@ -256,10 +259,12 @@ def night_rows(devices,costs,power):
     for device,docs in product(devices,MAP_CORPUS_SIZES):
         seconds,watts,source=lookup_cost(costs,device,"embed")
         out=dict(device=device,documents=docs,wait_s=NIGHT_S,budget_w=power,status=UNKNOWN,source=source)
+        standby=idle_w(costs,device)
+        if standby>power:
+            out.update(status="예산 부족",source=lookup_cost(costs,device,"idle")[2])
         if seconds is not None:
             count=min(docs,int(Decimal(NIGHT_S)//seconds))
             out["time_only_documents"]=count
-            standby=idle_w(costs,device)
             if watts is not None and standby<power:
                 delta=max(0,watts-standby)*seconds
                 if delta:
@@ -303,12 +308,14 @@ def collection():
 
 
 def display(rows,devices,nights,versus,power):
-    print("측정은 입력 품질·지연, 추정은 시간·전력 계산, 어림은 자료 평균, 미정은 비교에 필요한 값이 빈 칸입니다.")
+    print("측정은 입력 품질·지연과 CPU 전체·내장 그래픽의 GTE 패키지 전력, 추정은 예산 아래의 시간·에너지, 어림은 자료 평균, 미정은 비교에 필요한 값이 빈 칸입니다.")
     print(f"평균 nDCG@10 (값싼 방식 대비 차이) · 시간 · 에너지 | {power} W | 30건은 결과를 보고 고른 운용점")
-    print("프로세서와 내장 그래픽은 시간만 적용. 기기 전력은 미정.")
+    print("전력 미측정 경로는 시간만. 패키지 유휴가 예산보다 높으면 예산 부족.")
     average={(r["documents"],r["wait_s"],r["device"]):r for r in rows if r["dataset"]==MEAN}
 
     def choice(row):
+        if row is not None and row["status"]=="예산 부족":
+            return "예산 부족"
         if row is None or row["model"]==UNKNOWN:
             return UNKNOWN
         if row["model"]==CHEAP:
@@ -343,9 +350,9 @@ def display(rows,devices,nights,versus,power):
             if r["status"]==ESTIMATE:
                 cells.append(f'{r["vector_documents"]:,}건 · {r["night_j"]/3600:.2f}Wh')
             elif "time_only_documents" in r:
-                cells.append(f'미정 (시간만 {r["time_only_documents"]:,}건)')
+                cells.append(f'{r["status"]} (시간만 {r["time_only_documents"]:,}건)')
             else:
-                cells.append(UNKNOWN)
+                cells.append(r["status"])
         print(dev["name"],"|"," | ".join(cells))
     print("비교 | 같거나 낮음(같음/낮음) · 높음 · 미정. 네 자료와 평균을 포함")
     for chip in (key for key,dev in devices.items() if dev["role"]=="chip"):

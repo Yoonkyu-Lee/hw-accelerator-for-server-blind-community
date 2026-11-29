@@ -3,6 +3,7 @@ from contextlib import redirect_stdout
 import csv
 from decimal import Decimal as D
 import io
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -10,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 import import_quality
+from import_costs import package_costs
 import resolution as r
 
 
@@ -85,6 +87,28 @@ class ResolutionTest(unittest.TestCase):
         point=r.row_for("scifact",1000,128,"gpu",1,D(2),q,cs)
         self.assertEqual((point["status"],point["basis"]),("미정","시간만"))
         self.assertEqual((point["vectors"],point["rerank_s"],point["rerank_j"]),("lateon/int8-q32",D(".6"),None))
+
+    def test_measured_idle_can_exceed_budget_even_when_timing_fits(self):
+        cs={("gpu","rerank","small",128,0):(D(".05"),None,"측정 지연"),
+            ("gpu","idle","",0,0):cost(1,35)}
+        point=r.row_for("scifact",1000,128,"gpu",30,D(2),curves(),cs)
+        self.assertEqual(point["status"],"예산 부족")
+        self.assertEqual(point["missing"],"유휴 전력이 예산보다 큼")
+        self.assertEqual((point["time_k"],point["time_ndcg10"]),(100,D(".8")))
+        night=next(r.night_rows(("gpu",),cs,D(2)))
+        self.assertEqual(night["status"],"예산 부족")
+
+    def test_package_cost_import_keeps_paired_time_power_and_reference_mark(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder=Path(temp)
+            pairs=dict(pairs=960,repeats=3,total_s=120,gross_j=5760,reference_only=True)
+            (folder/"summary.json").write_text(json.dumps(
+                dict(idle_w=35,idle_runs=7,devices={"CPU":pairs,"GPU":pairs})),encoding="utf-8")
+            cpu,idle,gpu,_=package_costs(folder)
+            self.assertEqual((cpu["device"],cpu["model"],cpu["length"]),("cpu_all","gte",256))
+            self.assertEqual((cpu["seconds"],cpu["watts"],cpu["watts_kind"]),(D(".125"),D(48),"측정"))
+            self.assertEqual((idle["watts"],idle["watts_kind"]),(D(35),"측정"))
+            self.assertIn("참고값",gpu["watts_source"])
 
     def test_night_charges_the_idle_power_through_the_entire_window(self):
         cs={("gpu","embed","",0,0):(D(".2"),None,"측정 지연"),
