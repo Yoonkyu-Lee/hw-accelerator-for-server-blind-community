@@ -8,7 +8,7 @@
 module reduce_q (
     input  logic        clk,
     input  logic        sel,      // 법 고르기: 0이면 Q1, 1이면 Q2 (params.MODULI의 차례)
-    input  logic [55:0] x,        // x < q^2 이라고 믿는다 (법보다 작은 두 값의 곱)
+    input  logic [55:0] x,        // x < q^2 이라고 믿는다 (법보다 작은 두 값의 곱). 시험은 q^2 - 1까지 넣는다
     output logic [27:0] y_q       // x mod q
 );
     // 시험대가 Q1, Q2를 params.py와 대조하고, MU는 vec이 params.Q2로 계산한 값과 대조한다.

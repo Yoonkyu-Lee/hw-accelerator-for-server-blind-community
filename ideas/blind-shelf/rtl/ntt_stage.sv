@@ -1,3 +1,4 @@
+// 모듈별 시험 파일이 없다: 정답 함수(forward, inverse의 한 단)가 model/에 떼어 있지 않아 ntt_stream, intt_stream의 시험이 덮는다.
 // 흘림 변환의 단 하나: 간격 T의 나비를 흐르는 계수에 건다. 정답은 model/ntt.py의 forward(INV = 0) 또는 inverse(INV = 1)의 한 바퀴.
 // 들어오는 차례 그대로(배열의 자리 차례) 단을 지난 값이 나온다. 지연 T + BF_LAT + 1 클록.
 // 두 방향은 나비만 다르다: 앞은 butterfly(Cooley-Tukey), 뒤는 butterfly_gs(Gentleman-Sande). 방향은 합성 때 정해져 길을 늘리지 않는다.

@@ -2,7 +2,8 @@
 // 길: 부호 바꾸기(search.byte_residue) -> 흘림 변환(ntt_stream) -> 질의의 a 줄, b 줄과 곱하기 -> 축약(reduce_q) -> 자리마다 누산.
 // 흘리는 차례(호스트의 약속): 서재를 [다항식 자리 p][묶음 c][자연 순서 계수]로 흘린다. 모델의 서재 배열은 [c][p][계수]다.
 //   이 차례면 누산기가 다항식 하나 크기(자리 N개 x 줄 2)로 족하다. 묶음 c = 0에서 누산을 새로 시작하고,
-//   마지막 묶음 c = GROUPS - 1이 지날 때 누산값을 바로 응답으로 낸다(끝에 비우는 단계가 없다).
+//   마지막 묶음 c = n_groups - 1이 지날 때 누산값을 바로 응답으로 낸다(끝에 비우는 단계가 없다).
+// 묶음 수는 호스트가 주는 입력이다: 실제 값이 둘이다(찾기는 params.SEARCH_GROUPS, 받기는 2^nu_2 = 512).
 // 응답: 클록마다 자리 하나의 (a 줄, b 줄) 값. 다항식 자리 p 차례, 그 안은 forward의 출력 차례(응답 배열의 계수 차례)다.
 // 질의 값은 칩 밖 메모리에서 읽는다: 주소 (c, 자리)를 내면 다음 클록에 a, b 줄 값이 온다(줄은 두 데이터 길로 함께 읽는다).
 // 단: 변환 출력 | 질의 읽기 기다림 | 곱셈 | 축약 | 법 덧셈과 누산기. 곱셈과 축약을 떼는 까닭은 butterfly와 같다.
@@ -15,7 +16,8 @@ module scan_lane (
     input  logic        tw_wr_en,     // 회전 인자 넣기: ntt_stream과 같다
     input  logic [10:0] tw_wr_addr,
     input  logic [27:0] tw_wr_data,
-    output logic [5:0]  q_group,      // 질의 메모리 주소: 묶음
+    input  logic [9:0]  n_groups,     // 묶음 수 1..512. 줄을 켤 때 정해지는 값으로 본다
+    output logic [8:0]  q_group,      // 질의 메모리 주소: 묶음
     output logic [10:0] q_slot,       // 질의 메모리 주소: 자리(forward의 출력 차례)
     input  logic [27:0] q_a,          // 한 클록 전 주소의 a 줄 값
     input  logic [27:0] q_b,          // 한 클록 전 주소의 b 줄 값
@@ -23,16 +25,15 @@ module scan_lane (
     output logic [27:0] resp_b_q,     // 응답의 b 줄 계수
     output logic        resp_valid_q
 );
-    // 시험대가 N과 GROUPS를 params.py의 N, SEARCH_GROUPS와 대조하고, 법 두 개는 reduce_q의 시험대가 대조한다.
+    // 시험대가 N과 두 법을 params.py와 대조한다. 묶음 수의 상한은 q_group의 폭(9비트, 받기의 512)이 정한다.
     localparam int N = 2048;
-    localparam int GROUPS = 64;
     localparam logic [27:0] Q1 = 28'd268369921;
     localparam logic [27:0] Q2 = 28'd249561089;
 
     logic [27:0] q, xr, y, t1_q, ra, rb;
     logic        y_valid;
     logic [10:0] slot_q;              // 변환 출력의 자리
-    logic [5:0]  grp_q;               // 변환 출력의 묶음
+    logic [8:0]  grp_q;               // 변환 출력의 묶음
     logic [55:0] pa_q, pb_q;
     logic        v_q [0:2];           // 단마다: 값이 있는가, 묶음의 처음인가, 마지막인가, 자리
     logic        first_q [0:2];
@@ -61,7 +62,7 @@ module scan_lane (
         end else begin
             if (y_valid) begin
                 slot_q <= slot_q + 11'd1;
-                if (slot_q == 11'(N - 1)) grp_q <= grp_q == 6'(GROUPS - 1) ? 6'd0 : grp_q + 6'd1;
+                if (slot_q == 11'(N - 1)) grp_q <= 10'(grp_q) == n_groups - 10'd1 ? 9'd0 : grp_q + 9'd1;
             end
             v_q[0] <= y_valid;
             for (int k = 1; k < 3; k++) v_q[k] <= v_q[k - 1];
@@ -69,8 +70,8 @@ module scan_lane (
         end
         // 단 1: 질의 주소를 낸 클록의 변환 값을 붙잡는다.
         t1_q       <= y;
-        first_q[0] <= grp_q == 6'd0;
-        last_q[0]  <= grp_q == 6'(GROUPS - 1);
+        first_q[0] <= grp_q == 9'd0;
+        last_q[0]  <= 10'(grp_q) == n_groups - 10'd1;
         slot_p[0]  <= slot_q;
         for (int k = 1; k < 3; k++) begin
             first_q[k] <= first_q[k - 1];
