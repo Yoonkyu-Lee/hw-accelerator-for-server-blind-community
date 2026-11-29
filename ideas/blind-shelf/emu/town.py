@@ -14,6 +14,7 @@ from params import (
 )
 from search import decode_scores, encode_query, new_key, scan_shelf, shelf_poly_count
 from search_once import dot, rank_groups
+from town_clock import new_clock
 from town_costs import COSTS
 from town_wire import demo_catalog, demo_shelf, layout_for, new_templates
 
@@ -40,15 +41,13 @@ def neighborhood(size, seed):
 
 def simulate(boxes, edges, agenda, templates, device=None, daily_wire=TOWN_DAILY_WIRE, *, catalog=None):
     """같은 회선과 사건에서 장치 등급만 바꿀 수 있다. 시각 순서로 회선과 훑기 자리를 잡는다."""
-    size = len(boxes)
     neighbors = [[] for _ in boxes]
     for a, b in edges:
         neighbors[a].append(b)
         neighbors[b].append(a)
     documents = [row[2] for row in boxes]
     scan_time = [COSTS[row[1] if device is None else device][1] for row in boxes]
-    upload, download, worker, busy = ([0.0] * size for _ in range(4))
-    outgoing, incoming = [0] * size, [0] * size
+    transmit, work, busy, outgoing, incoming = new_clock(boxes, daily_wire)
     transfers, arrivals, results, fetched, flows = [], [], [], [], []
     serial = count()
     events = [(t, next(serial), action, origin, -1, -1, None) for t, action, origin in agenda]
@@ -76,20 +75,9 @@ def simulate(boxes, edges, agenda, templates, device=None, daily_wire=TOWN_DAILY
 
     def send(t, src, dst, payload, kind, request):
         length = len(payload)
-        if outgoing[src] + length > daily_wire[0] or incoming[dst] + length > daily_wire[1]:
-            return None
-        finish = max(t, upload[src], download[dst]) + 8 * length / min(boxes[src][3], boxes[dst][4])
-        upload[src] = download[dst] = finish
-        outgoing[src] += length
-        incoming[dst] += length
-        transfers.append((request, t, kind, src, dst, length))
-        return finish
-
-    def scan(t, peer, work_docs):
-        start = max(t, worker[peer])
-        finish = start + work_docs * scan_time[peer]
-        worker[peer] = finish
-        busy[peer] += max(0, min(finish, TOWN_DAY_S) - start)
+        finish = transmit(t, src, dst, length)
+        if finish is not None:
+            transfers.append((request, t, kind, src, dst, length))
         return finish
 
     while events:
@@ -116,7 +104,7 @@ def simulate(boxes, edges, agenda, templates, device=None, daily_wire=TOWN_DAILY
             count_at_read = documents[peer]
             arrivals.append((request, reader, peer, count_at_read))
             groups, capacity = layout_for(count_at_read)
-            finish = scan(t, peer, groups * capacity)
+            finish = work(t, peer, groups * capacity * scan_time[peer])
             schedule(finish, "respond", reader, peer, request, (count_at_read, detail))
         elif action == "respond":
             docs, query = detail
@@ -163,7 +151,7 @@ def simulate(boxes, edges, agenda, templates, device=None, daily_wire=TOWN_DAILY
         elif action == "fetch_arrive":
             start, docs, query = detail
             groups, capacity = fragment_layout(layout_for(docs))
-            finish = scan(t, peer, groups * capacity)
+            finish = work(t, peer, groups * capacity * scan_time[peer])
             schedule(finish, "fetch_respond", reader, peer, request, (start, docs, query))
         elif action == "fetch_respond":
             start, docs, query = detail
