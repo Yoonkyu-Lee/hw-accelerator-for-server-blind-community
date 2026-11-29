@@ -1,80 +1,80 @@
-"""linear 시험대의 정답 벡터. 정답은 model/integer.py의 linear(출력 채널 LANES개씩). 모두 16진수.
+"""linear 시험대의 정답 벡터. 정답은 model/precision.py의 linear16(출력 채널 LANES개씩)과 attention16의 점수 내적. 모두 16진수.
 
-linear_head.hex: LANES MULT_FRAC 채널 수 묶음 줄 수.
-linear_case.hex: 출력 채널마다 64비트 2의 보수로 묶음 수, 편향, 배율, 정답.
-linear_elem.hex: 묶음마다 한 줄, 256비트 = 위 128비트는 가중치 16개, 아래 128비트는 활성값 16개(원소 0이 맨 아래).
-실제 가중치 한 줄: DIG_MINILM_BUNDLE(없으면 work/측정/dig/2026-11-29-정수정답/minilm-int8.zip)이 있으면 넣는다.
+linear_head.hex: LANES WIDE_MULT_FRAC 채널 수 묶음 줄 수.
+linear_case.hex: 출력 채널마다 64비트 2의 보수로 묶음 수, 편향, 배율, y 정답, 누산 정답.
+linear_elem.hex: 묶음마다 한 줄, 512비트 = 위 256비트는 가중치 16개, 아래 256비트는 활성값 16개(원소 0이 맨 아래).
 """
-import os
 import random
 
-from integer import embedding, layer_norm, linear
-from params import ACC_MAX, ACC_MIN, ACT_MAX, ACT_MIN, MULT_FRAC, MULT_ONE
+from params import ACT_MAX, ACT_MIN, RESIDUAL_MAX, RESIDUAL_MIN, WIDE_ACC_BITS, WIDE_MULT_FRAC
+from precision import linear16
 
 LANES = 16
 SEED = 20261129
-HALF = 1 << (MULT_FRAC - 1)
-BUNDLE = os.environ.get("DIG_MINILM_BUNDLE",
-                        os.path.join("..", "..", "측정", "dig", "2026-11-29-정수정답", "minilm-int8.zip"))
+ONE = 1 << WIDE_MULT_FRAC
+HALF = ONE >> 1
+MULT_MAX = (1 << 40) - 1
+S48_MAX, S48_MIN = (1 << (WIDE_ACC_BITS - 1)) - 1, -(1 << (WIDE_ACC_BITS - 1))
 rng = random.Random(SEED)
-cases = []   # (x[n], w[LANES][n], bias, mult)
+cases = []   # (x[n], w[LANES][n], bias, mult); 가중치가 s8 밖이면 주의 점수(편향 0, 배율 없음)
 
 
 def same(v):
     return [v] * LANES
 
 
-def add(x, w, bias, mult):
-    cases.append((x, w, bias, mult))
+def rx(n):
+    return [rng.randint(RESIDUAL_MIN, RESIDUAL_MAX) >> rng.randrange(0, 15) for _ in range(n)]
 
 
-# 곱의 끝(-128 x -128), 편향의 양 끝에서의 s32 포화, 배율 0과 최대, s8 포화
-add([-128], [[-128]] * LANES, same(0), same(MULT_ONE))
-add([1], [[1]] * LANES, same(ACC_MAX), [0, 1, HALF, MULT_ONE, ACC_MAX] + [MULT_ONE >> k for k in range(11)])
-add([-128], [[127]] * LANES, same(ACC_MIN), same(1))
-add([127], [[-128]] * LANES, same(ACC_MIN), same(MULT_ONE >> 24 or 1))
-# 반올림이 정확히 절반에 걸리는 누산과 그 이웃: 누산 a에 배율 2^22 → a/2
-accs = [1, -1, 3, -3, 5, -5, 255, -255, 2, -2, 0, 127, -127, 257, -257, 256]
-add([1], [[a] if ACT_MIN <= a <= ACT_MAX else [0] for a in accs],
-    [0 if ACT_MIN <= a <= ACT_MAX else a for a in accs], same(HALF))
-add([1], [[a] if ACT_MIN <= a <= ACT_MAX else [0] for a in accs],
-    [0 if ACT_MIN <= a <= ACT_MAX else a for a in accs], [HALF + (1 if i % 2 else -1) for i in range(LANES)])
-# 긴 내적: 누산이 s32의 위쪽 끝을 넘는 33번째 비트, 그리고 MiniLM의 넓은 폭 1536
-add([-128] * 20000, [[-128] * 20000] * LANES, [ACC_MAX - k for k in range(LANES)], same(MULT_ONE >> 10))
-add([rng.randrange(-128, 128) for _ in range(1536)], [[rng.randrange(-128, 128) for _ in range(1536)] for _ in range(LANES)],
-    [rng.randrange(-1 << 20, 1 << 20) for _ in range(LANES)], [rng.randrange(1 << 10, 1 << 15) for _ in range(LANES)])
-# 고정 시드의 무작위: 연이어 줄 수 있는 폭(16 이상)과 기다려야 하는 폭(16 미만)
+def rw(n, low=ACT_MIN, high=ACT_MAX):
+    return [[rng.randint(low, high) for _ in range(n)] for _ in range(LANES)]
+
+
+# 곱의 끝, 편향의 양 끝에서의 s48 포화, 배율 0과 최대, s16 포화
+cases.append(([RESIDUAL_MIN], [[ACT_MIN]] * LANES, same(0), same(ONE)))
+cases.append(([1], [[1]] * LANES, same(S48_MAX), [0, 1, HALF, ONE, MULT_MAX] + [ONE >> k for k in range(11)]))
+cases.append(([RESIDUAL_MIN], [[ACT_MAX]] * LANES, same(S48_MIN), same(1)))
+cases.append(([RESIDUAL_MAX], [[ACT_MIN]] * LANES, same(S48_MIN), same(MULT_MAX)))
+# 반올림이 정확히 절반에 걸리는 누산과 그 이웃: 누산 a에 배율 2^29 → a/2
+accs = [1, -1, 3, -3, 5, -5, 65535, -65535, 2, -2, 0, 127, -127, 65537, -65537, 65536]
+cases.append(([1], [[0]] * LANES, accs, same(HALF)))
+cases.append(([1], [[0]] * LANES, accs, [HALF + (1 if i % 2 else -1) for i in range(LANES)]))
+# 가장 긴 내적(4095 묶음): s16 x s16이 s48의 위쪽 끝을 넘긴다
+cases.append(([RESIDUAL_MIN] * (4095 * LANES), [[RESIDUAL_MIN] * (4095 * LANES)] * LANES,
+              [S48_MAX - k for k in range(LANES)], None))
+# 중간 모형의 폭: 768(질의/키/값, 출력 사상, 앞먹임 앞), 1152(앞먹임 뒤), 머리 64의 점수(s16 키)
+for n in (768, 1152):
+    cases.append((rx(n), rw(n), [rng.randrange(S48_MIN, S48_MAX) >> rng.randrange(8, 40) for _ in range(LANES)],
+                  [rng.randrange(0, MULT_MAX) >> rng.randrange(10, 30) for _ in range(LANES)]))
+cases.append((rx(64), rw(64, RESIDUAL_MIN, RESIDUAL_MAX), same(0), None))
+cases.append(([RESIDUAL_MIN] * 64, [[RESIDUAL_MIN] * 64] * LANES, same(0), None))
+# 고정 시드의 무작위: 연이어 줄 수 있는 폭과 묶음 하나, 둘의 짧은 폭(acc_q가 done 전에 바뀌는 경우)
 for n in [16, 17, 40, 64, 16, 1, 5, 15, 33, 2, 384, 16, 3]:
-    add([rng.randrange(-128, 128) for _ in range(n)], [[rng.randrange(-128, 128) for _ in range(n)] for _ in range(LANES)],
-        [rng.randrange(ACC_MIN, ACC_MAX + 1) >> rng.randrange(0, 20) for _ in range(LANES)],
-        [rng.randrange(0, 4 * MULT_ONE) >> rng.randrange(0, 16) for _ in range(LANES)])
-# 실제 가중치 한 줄: 질의 사상의 앞 LANES 채널을, 실제 문장의 임베딩과 정규화를 거친 첫 행에 건다
-if os.path.exists(BUNDLE):
-    from weights import load
-    net = load(BUNDLE)
-    ids = [101, 2054, 2003, 6891, 102, 4300, 4086, 102]
-    x = layer_norm(embedding(ids, [0] * 5 + [1] * 3, net["embedding"]), net["embedding_norm"])[0]
-    for name in ("query", "ffn_up"):
-        w, b, m = net["layers"][0][name]
-        add(x, w[:LANES], b[:LANES], m[:LANES])
-    print("real weight rows included")
+    cases.append((rx(n), rw(n), [rng.randrange(S48_MIN, S48_MAX) >> rng.randrange(0, 40) for _ in range(LANES)],
+                  [rng.randrange(0, MULT_MAX) >> rng.randrange(0, 30) for _ in range(LANES)]))
+    cases.append((rx(n), rw(n, RESIDUAL_MIN, RESIDUAL_MAX), same(0), None))
 
-# 경우마다 출력 채널 LANES개를 따로 흘린다. 채널 하나 = 폭을 16의 배수로 0으로 채운 묶음들.
 jobs, elems = [], []
 for x, w, bias, mult in cases:
-    y = linear([x], (w, bias, mult))[0]
     groups = -(-len(x) // LANES)
     xp = x + [0] * (groups * LANES - len(x))
+    wide_key = any(not ACT_MIN <= v <= ACT_MAX for row in w for v in row)
+    if wide_key:   # attention16의 점수: 같은 식 sum(a*b)이 함수로 나뉘어 있지 않다
+        acc = [max(S48_MIN, min(S48_MAX, sum(a * b for a, b in zip(x, col)) + c)) for col, c in zip(w, bias)]
+        y = [0] * LANES
+    else:
+        acc = linear16([x], (w, bias, None))[0]
+        y = linear16([x], (w, bias, mult))[0] if mult is not None else [0] * LANES
     for j in range(LANES):
         wp = w[j] + [0] * (groups * LANES - len(x))
-        assert linear([xp], ([wp], [bias[j]], [mult[j]]))[0][0] == y[j]   # 0으로 채워도 정답이 같다
-        jobs += [groups, bias[j], mult[j], y[j]]
+        jobs += [groups, bias[j], 0 if mult is None else mult[j], y[j], acc[j]]
         for g in range(groups):
             line = 0
             for i in range(LANES):
-                line |= (xp[g * LANES + i] & 0xFF) << (8 * i) | (wp[g * LANES + i] & 0xFF) << (8 * (LANES + i))
+                line |= (xp[g * LANES + i] & 0xFFFF) << (16 * i) | (wp[g * LANES + i] & 0xFFFF) << (16 * (LANES + i))
             elems.append(line)
-for name, ws, bits in (("linear_head.hex", [LANES, MULT_FRAC, len(jobs) // 4, len(elems)], 64),
-                       ("linear_case.hex", jobs, 64), ("linear_elem.hex", elems, 256)):
+for name, ws, bits in (("linear_head.hex", [LANES, WIDE_MULT_FRAC, len(jobs) // 5, len(elems)], 64),
+                       ("linear_case.hex", jobs, 64), ("linear_elem.hex", elems, 512)):
     with open(name, "w") as f:
         f.writelines(f"{v & ((1 << bits) - 1):x}\n" for v in ws)
