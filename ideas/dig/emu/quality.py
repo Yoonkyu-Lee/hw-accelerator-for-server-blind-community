@@ -1,14 +1,17 @@
 """SciFact의 독립 보정·품질 대조. 원래 ONNX와 검증 행렬 내적에 외부 라이브러리를 사용한다.
 
-보정 쌍은 train, 평가 쌍은 dev다. 한 논리 작업 스레드로 제한한다.
+보정은 train에서 한다. MiniLM은 SciFact dev, ModernBERT는 첫 관문의 test 후보에서 평가한다.
 """
 import argparse
+import csv
 import json
 import math
+import pickle
 from collections import Counter, defaultdict
 from pathlib import Path
 import random
 import re
+import sys
 
 import numpy as np
 import onnx
@@ -16,9 +19,12 @@ from onnx import TensorProto as T, helper as H
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"model"))
+
 from encoder import score_rows
-from fast import NumpyOps, numpy_dot
-from params import ACT_MAX, LAYERS, MAP_LENGTHS
+from fast import NumpyOps, fp64_dot, numpy_dot
+import modern
+from params import ACT_MAX, LAYERS, MAP_LENGTHS, MODERN_LAYERS
 from quantize import scale_q24
 from weights import load
 
@@ -110,16 +116,17 @@ def tokenizer(path, max_length=MAX_LENGTH):
     return tok
 
 
-def options():
+def options(threads=1):
     opts = ort.SessionOptions()
-    opts.intra_op_num_threads = 1
+    opts.intra_op_num_threads = threads
     opts.inter_op_num_threads = 1
     opts.log_severity_level = 3
+    opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
     return opts
 
 
-def session(model):
-    return ort.InferenceSession(model,options(),providers=["CPUExecutionProvider"])
+def session(model, threads=1):
+    return ort.InferenceSession(model,options(threads),providers=["CPUExecutionProvider"])
 
 
 def calibration_outputs(model):
@@ -173,7 +180,67 @@ def calibrate(data, model_path, config_path, tok, out):
     print(f"보정 {2*CALIBRATION_CLAIMS}쌍, 참조값 {len(fields)}종, 시험 후보 {EVAL_QUERIES*CANDIDATES}쌍",flush=True)
 
 
-def onnx_dot():
+def modern_calibrate(data, model_path, config_path, tok, out):
+    """SciFact train에서만 배포 FP32 ONNX의 텐서 범위를 읽는다."""
+    cases = choose_pairs(data,load_docs(data))
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    graph = onnx.load(model_path)
+    nodes = {node.name:node for node in graph.graph.node}
+    fields = {}
+
+    def add(key,name,width=3,parts=()):
+        tensor = nodes[name].output[0]
+        fields[key] = (tensor,width,parts)
+        graph.graph.output.append(H.make_tensor_value_info(tensor,T.FLOAT,[None]*width))
+
+    add("embedding","/model/embeddings/norm/Mul")
+    add("final","/model/final_norm/Mul")
+    add("pool","/Div",2)
+    add("head_linear","/head/dense/MatMul",2)
+    add("head_gelu","/head/act/Mul_1",2)
+    add("head_norm","/head/norm/Mul",2)
+    for i in range(MODERN_LAYERS):
+        p = f"/model/layers.{i}"
+        for key,name in (
+            ("context","attn/Reshape_1"),("attention_output","attn/Wo/MatMul"),
+            ("residual_attn","Add"),("mlp_norm","mlp_norm/Mul"),
+            ("mlp_gelu","mlp/act/Mul_1"),("mlp_gate","mlp/Mul_2"),
+            ("mlp_output","mlp/Wo/MatMul"),("residual_mlp","Add_1"),
+        ):
+            add(f"{i}.{key}",f"{p}/{name}")
+        if i:
+            add(f"{i}.attention_norm",f"{p}/attn_norm/Mul")
+        add(f"{i}.qkv",f"{p}/attn/Wqkv/MatMul",parts=("q","k","v"))
+        add(f"{i}.rot_q",f"{p}/attn/Add",4)
+        add(f"{i}.rot_k",f"{p}/attn/Add_1",4)
+        add(f"{i}.mlp_input",f"{p}/mlp/Wi/MatMul",parts=("mlp_left","mlp_right"))
+    scratch = out/"calibration.onnx"
+    onnx.save(graph,scratch)
+    del graph,nodes
+    work = session(str(scratch))
+    docs = load_docs(data)
+    samples = defaultdict(list)
+    for n,(_,feed) in enumerate(batches(cases["calibration"],docs,tok),1):
+        mask = feed["attention_mask"].astype(bool)
+        for (key,(_,width,parts)),x in zip(fields.items(),work.run([v[0] for v in fields.values()],{
+                k:feed[k] for k in ("input_ids","attention_mask")})):
+            y = x[mask] if width == 3 else x.transpose(0,2,1,3)[mask] if width == 4 else x
+            if parts:
+                pieces = zip((key.split(".")[0]+"."+part for part in parts),np.split(y,len(parts),axis=-1))
+            else:
+                pieces = ((key,y),)
+            for name,values in pieces:
+                samples[name].append(np.abs(values.reshape(-1)[::17]))
+        print(f"ModernBERT 보정 묶음 {n}",flush=True)
+    maxima = {key:float(np.quantile(np.concatenate(v),ACT_ABS_PERCENTILE)) for key,v in samples.items()}
+    q = {key:scale_q24(value/ACT_MAX) for key,value in maxima.items()}
+    save(out/"modern-scales.json",{"scales_q24":q,"epsilon":config["norm_eps"],
+                                  "train_pairs":2*CALIBRATION_CLAIMS,"max_length":MAP_LENGTHS[-1],
+                                  "absolute_percentile":ACT_ABS_PERCENTILE,"seed":SEED})
+    save(out/"calibration-cases.json",cases["calibration"])
+
+
+def onnx_dot(threads=1):
     """계측에서만 ORT 정수 내적을 쓴다. 왼쪽 s8은 U8 원점 128로 옮긴다."""
     az = H.make_tensor("az",T.UINT8,[],[128])
     bz = H.make_tensor("bz",T.INT8,[],[0])
@@ -183,7 +250,7 @@ def onnx_dot():
     model = H.make_model(H.make_graph([node],"signed_dot",tensors[:2],tensors[2:],[az,bz]),
                          opset_imports=[H.make_opsetid("",13)])
     model.ir_version = 8
-    engine = session(model.SerializeToString())
+    engine = session(model.SerializeToString(),threads)
 
     def dot(a,b):
         if b.ndim == 2:
@@ -280,6 +347,109 @@ def evaluate(docs, model_path, bundle, tok, evaluation, out, max_length):
     print(f"측정: Spearman {rho:.6f} ({len(sample)}쌍), Top-10 평균 {mean:.2f}건",flush=True)
 
 
+def gate_data(folder):
+    docs = {str(r["_id"]):(r.get("title","")+" "+r["text"]).strip() for r in rows(folder/"corpus.jsonl")}
+    questions = {str(r["_id"]):r["text"] for r in rows(folder/"queries.jsonl")}
+    labels = defaultdict(dict)
+    with (folder/"qrels/test.tsv").open(encoding="utf-8-sig",newline="") as file:
+        for query,doc,grade in list(csv.reader(file,delimiter="\t"))[1:]:
+            if int(grade) > 0 and doc in docs:
+                labels[query][doc] = int(grade)
+    return docs,questions,labels
+
+
+def ndcg(ranking, labels):
+    def discounted(grades):
+        return sum(g/math.log2(i+2) for i,g in enumerate(grades[:10]))
+
+    return discounted([labels.get(d,0) for d in ranking])/discounted(sorted(labels.values(),reverse=True))
+
+
+def gate_scores(path):
+    class PlainScores(pickle.Unpickler):
+        def find_class(self, module, name):
+            raise pickle.UnpicklingError(f"허용하지 않은 값: {module}.{name}")
+
+    with path.open("rb") as stream:
+        return PlainScores(stream).load()
+
+
+def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, float_cache):
+    """같은 FiQA 후보에서 시험 물음의 앞부분으로 순위 보존, 전체로 nDCG를 잰다."""
+    docs,questions,labels = gate_data(data/"fiqa")
+    fixed = json.loads(audit.read_text(encoding="utf-8"))
+    selected = random.Random(SEED).sample(fixed["fiqa"]["cases"],30)
+    cases = [{"id":c["query"],"query":questions[c["query"]],"docs":c["candidates"],
+              "labels":labels[c["query"]]} for c in selected]
+    eligible = []
+    for c in cases[:EVAL_QUERIES]:
+        ids = c["docs"]
+        tokens = tok.encode_batch([(c["query"],docs[d]) for d in ids])
+        eligible.extend((c["id"],doc) for doc,encoded in zip(ids,tokens) if len(encoded.ids) == MAP_LENGTHS[-1])
+    correlation = random.Random(SEED).sample(eligible,EVAL_QUERIES*CORRELATION_PER_QUERY)
+    correlation_set = set(correlation)
+    save(out/"modern-evaluation-cases.json",{"cases":cases,"correlation":correlation,"seed":SEED,
+                                             "overlap_queries":EVAL_QUERIES,
+                                             "float_cache":str(float_cache) if float_cache else None})
+    cached = gate_scores(float_cache) if float_cache else None
+    fp = session(str(model_path.resolve()),threads)
+    net = load(bundle,unpack=numpy_unpack)
+    if gemm == "ort-int8":
+        ops = NumpyOps(onnx_dot(threads))
+        q,d = correlation[0]
+        probe = tok.encode(questions[q],docs[d]).ids
+        ids = np.array([probe],dtype=np.int64)
+        valid = np.ones_like(ids,dtype=bool)
+        expected = modern.score_rows(ids,valid,net,ops=NumpyOps(fp64_dot()))
+        got = modern.score_rows(ids,valid,net,ops=ops)
+        if not np.array_equal(got,expected):
+            raise ValueError("배포 모형의 FP64 내적과 ORT INT8 내적이 다르다")
+        print(f"배포 가중치 {len(probe)}토큰 한 쌍의 FP64·ORT INT8 정수 점수 일치 ({got.item()})",flush=True)
+    else:
+        ops = NumpyOps(fp64_dot())
+
+    scored = []
+    for c in cases:
+        pairs = {}
+        for keys,feed in batches([c],docs,tok):
+            ids, mask = feed["input_ids"],feed["attention_mask"]
+            check = list(range(len(keys))) if cached is None else [i for i,key in enumerate(keys) if key in correlation_set]
+            fp32 = {}
+            if check:
+                full, = fp.run(["logits"],{"input_ids":ids[check],"attention_mask":mask[check]})
+                fp32 = {i:float(f) for i,f in zip(check,full.reshape(-1))}
+            qi = modern.score_rows(ids,mask.astype(bool),net,ops=ops)
+            for i,(key,value,size) in enumerate(zip(keys,qi.reshape(-1),mask.sum(axis=1))):
+                if cached is not None and min(cached["lens"][key],MAP_LENGTHS[-1]) != size:
+                    raise ValueError(f"토큰 길이가 첫 관문과 다르다 ({key})")
+                original = fp32[i] if cached is None else cached["scores"][key]
+                pairs[key[1]] = dict(float=original,int8=int(value),tokens=int(size))
+                if i in fp32:
+                    pairs[key[1]]["fp32"] = fp32[i]
+            if not scored and len(pairs) == len(keys):
+                print(f"첫 FiQA 묶음 {len(keys)}쌍 확인",flush=True)
+        a,b = [sorted(c["docs"],key=lambda d:(-pairs[d][key],d)) for key in ("float","int8")]
+        overlap = len(set(a[:10]) & set(b[:10]))
+        scores = [ndcg(r,c["labels"]) for r in (a,b)]
+        scored.append(dict(id=c["id"],overlap=overlap,ndcg_float=scores[0],ndcg_int8=scores[1],pairs=pairs))
+        print(f'FiQA {len(scored)}/{len(cases)} 물음 {c["id"]} 겹침 {overlap}/10 '
+              f'nDCG {scores[0]:.4f} → {scores[1]:.4f}',flush=True)
+        save(out/"fiqa-scores.json",scored)
+
+    by_query = {row["id"]:row["pairs"] for row in scored}
+    pairs = [by_query[q][d] for q,d in correlation]
+    result = dict(integer_gemm=gemm,float_reference="첫 관문 FP16" if cached else "FP32",
+                  queries=len(scored),candidates=len(cases[0]["docs"]),overlap_queries=EVAL_QUERIES,
+                  top10_mean_overlap=sum(r["overlap"] for r in scored[:EVAL_QUERIES])/EVAL_QUERIES,
+                  ndcg_float=sum(r["ndcg_float"] for r in scored)/len(scored),
+                  ndcg_int8=sum(r["ndcg_int8"] for r in scored)/len(scored),
+                  correlation_pairs=len(pairs),
+                  spearman_fp32=spearman([r["fp32"] for r in pairs],[r["int8"] for r in pairs]),
+                  spearman_float=spearman([r["float"] for r in pairs],[r["int8"] for r in pairs]))
+    save(out/"modern-quality.json",result)
+    print(json.dumps(result,ensure_ascii=False),flush=True)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("action",choices=("calibrate","evaluate"))
@@ -294,17 +464,35 @@ def main():
     p.add_argument("--queries",type=int,choices=range(1,EVAL_QUERIES+1),metavar="N")
     p.add_argument("--candidates",type=int,choices=range(10,CANDIDATES+1),metavar="K")
     p.add_argument("--full-length-correlation",action="store_true",help="상한까지 찬 쌍에서만 순위 상관을 잰다")
+    p.add_argument("--modern",action="store_true",help="첫 관문의 ModernBERT 배포 ONNX를 사용한다")
+    p.add_argument("--gate-cases",type=Path,help="첫 관문 검산의 물음·후보 JSON")
+    p.add_argument("--float-cache",type=Path,help="FiQA 상위 순위와 nDCG에 첫 관문의 FP16 점수를 재사용한다")
+    p.add_argument("--gemm",choices=("fp64","ort-int8"),default="fp64",
+                   help="ModernBERT 검증 내적. ORT 사용 때 전체 모형을 FP64와 먼저 대조한다")
+    p.add_argument("--threads",type=int,choices=range(1,5),default=1,help="ModernBERT의 ORT 작업 스레드")
     a = p.parse_args()
     tok = tokenizer(a.tokenizer,a.max_length)
     if a.action == "calibrate":
         if a.config is None:
             p.error("calibrate에는 --config가 필요하다")
+        if a.modern:
+            if a.max_length != MAP_LENGTHS[-1]:
+                p.error("ModernBERT 보정은 지도에서 가장 긴 길이로 한다")
+            a.output.mkdir(parents=True,exist_ok=True)
+            modern_calibrate(a.data,a.onnx,a.config,tok,a.output)
+            return
         if a.max_length != MAX_LENGTH:
             p.error("기존 보정 길이를 유지한다. --max-length는 평가에서만 바꾼다")
         calibrate(a.data,a.onnx,a.config,tok,a.output)
     else:
         if a.bundle is None:
             p.error("evaluate에는 --bundle이 필요하다")
+        if a.modern:
+            if a.gate_cases is None or a.max_length != MAP_LENGTHS[-1]:
+                p.error("ModernBERT 평가는 --gate-cases와 지도에서 가장 긴 길이가 필요하다")
+            a.output.mkdir(parents=True,exist_ok=True)
+            modern_evaluate(a.data,a.onnx,a.bundle,a.gate_cases,tok,a.output,a.gemm,a.threads,a.float_cache)
+            return
         cases_path = a.cases if a.cases is not None else a.output/"cases.json"
         cases = json.loads(cases_path.read_text(encoding="utf-8"))
         docs = load_docs(a.data)

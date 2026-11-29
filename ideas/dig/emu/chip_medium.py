@@ -13,21 +13,22 @@ from chip_sizing import (
     AREA_LIMIT_MM2, GRADE_DIVISORS, HERE, MAP_LENGTHS, MAP_POWER_W, POINT_FIELDS,
     ROUGH, UNKNOWN, WORK_FIELDS, choose, limit, load_inputs, point, positive, write_rows,
 )
+from integer import attention_window
+from modern import layer_radius
 from params import (
-    ACC_BITS, ACT_BITS, HIDDEN, MODERN_GLOBAL_EVERY, MODERN_HEADS, MODERN_HIDDEN, MODERN_INTERMEDIATE,
-    MODERN_LAYERS, MODERN_LOCAL_RADIUS, MODERN_MODEL, MODERN_VOCAB, RESIDUAL_BITS,
+    ACC_BITS, ACT_BITS, HIDDEN, MODERN_HEADS, MODERN_HIDDEN, MODERN_INTERMEDIATE,
+    MODERN_LAYERS, MODERN_MODEL, MODERN_VOCAB, RESIDUAL_BITS,
 )
 
 ARCH_SOURCE = "Transformers v4.48.0 ModernBERT 및 첫 관문의 배포 설정 https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base"
 FIELDS = ("design", "model") + POINT_FIELDS + ("external_bytes_pair", "external_share", "external_j_share", "bandwidth_pairs_s")
+MODERN_WORK_FIELDS = WORK_FIELDS + ("rotary_products", "gate_products")
 SRAM_BANK_BYTES = 128*1024  # 가정: 재설계에서 시험할 중간값 저장 공간의 간격.
 
 
 def key_widths(length, layer):
-    if layer % MODERN_GLOBAL_EVERY == 0:
-        return (length,)*length
-    radius = MODERN_LOCAL_RADIUS
-    return tuple(min(length-1, row+radius)-max(0, row-radius)+1 for row in range(length))
+    bounds = (attention_window(length,row,layer_radius(layer)) for row in range(length))
+    return tuple(hi-lo for lo,hi in bounds)
 
 
 @lru_cache
@@ -56,19 +57,21 @@ def modern_workload(length):
         rope = length*(d//h)*r
         main = length*d*a
         scores = logits*(s+a)+length*s
-        attention_live = 5*main+scores+rope
-        ge_glu_live = length*(2*d+3*f)*a
+        residual = length*d*r
+        attention_live = residual+4*main+scores+rope
+        ge_glu_live = residual+length*(d+3*f)*a
         rows.append(row(str(layer+1), norm_count*length,
                         projection_weights+(5*d+2*f)*s+norm_count*norm_coeff+activation_table+rope,
-                        max(attention_live, ge_glu_live, 2*main+length*d*r),
-                        2*(6*main + h*scores + length*3*f*a + norm_count*length*d*r + rope),
+                        max(attention_live, ge_glu_live, 2*main+residual),
+                        2*(6*main + h*scores + length*3*f*a + (norm_count+2)*residual + rope),
                         dense_macs=(3*length*d*d, length*d*d, 2*length*d*f, length*f*d),
                         attention_macs=2*logits*d, attention_heads=h, lookup_values=length*f, softmax_rows=h*length,
                         softmax_values=h*logits, softmax_widths=tuple((w,n*h) for w,n in Counter(widths).items()),
+                        rotary_products=4*length*d, gate_products=length*f,
                         # 사상 재양자화, RoPE, 잔차, 문맥 나눗셈과 GeGLU 곱.
                         post_values=length*(10*d+3*f)+h*logits))
     # 마지막 LayerNorm과 평균, 분류 머리의 Linear–GELU–LayerNorm–Linear.
-    rows.append(row("score", length+1, (d*d+d)*a+(d+1)*s+2*norm_coeff+activation_table,
+    rows.append(row("score", length+1, (d*d+d)*a+(d+2)*s+2*norm_coeff+activation_table,
                     length*d*(a+r), 2*length*d*(a+r)+4*d*a, query_rows=1,
                     dense_macs=(d*d,d), lookup_values=d, post_values=(length+1)*d+1))
     return rows
@@ -80,8 +83,9 @@ def matrix_weight_bytes():
 
 
 def minimum_sram(length):
-    # 가정: 입력과 Q·K·V는 SRAM에 둔다. 문맥은 계산이 끝난 Q의 자리를 차례로 쓴다.
-    return length*(4*MODERN_HIDDEN*(ACT_BITS//8)+(MODERN_HIDDEN//MODERN_HEADS)*(RESIDUAL_BITS//8))
+    # 가정: s16 남김과 K·V는 SRAM에 둔다. Q·문맥은 행 단위로 흘리거나 초과분을 외부에 둔다.
+    a,r = ACT_BITS//8,RESIDUAL_BITS//8
+    return length*((2*a+r)*MODERN_HIDDEN+(MODERN_HIDDEN//MODERN_HEADS)*r)
 
 
 def sram_choices(batch, full, original_sizes):
@@ -145,8 +149,8 @@ def main():
     comparison = list(summarize("MiniLM 고정",fixed,values)) + list(summarize("중간 재설계",resized,values))
     args.out.mkdir(parents=True,exist_ok=True)
     write_rows(args.out/"medium_sizing.csv",FIELDS,comparison)
-    write_rows(args.out/"medium_workload.csv",WORK_FIELDS,(
-        dict({key:r[key] for key in WORK_FIELDS if key in r},dense_macs=sum(r["dense_macs"]),
+    write_rows(args.out/"medium_workload.csv",MODERN_WORK_FIELDS,(
+        dict({key:r[key] for key in MODERN_WORK_FIELDS if key in r},dense_macs=sum(r["dense_macs"]),
              kind=ROUGH,source=ARCH_SOURCE) for length in MAP_LENGTHS for r in modern_workload(length)
     ))
     print(f"{MODERN_MODEL} 사양 어림. 전체 s8 가중치 행렬 {matrix_weight_bytes()/10**6:.2f} MB.")
