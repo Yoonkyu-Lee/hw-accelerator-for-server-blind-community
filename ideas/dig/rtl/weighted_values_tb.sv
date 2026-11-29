@@ -41,15 +41,15 @@ module weighted_values_tb;
             if (base + 2 * L + 64 > CAPW) $fatal(1, "FAIL case words exceed capacity");
             n = 10'(L);
             for (int pass = 0; pass < 2; pass++)
-                for (int k = 0; k < L; k++) begin
+                for (int k = 0; k < L + 2 * pass; k++) begin   // 둘째 흘림의 값 행은 점수보다 2클록 늦다
                     start = pass == 0 && k == 0;
-                    logit = cs[base + k][31:0];
-                    valid = cs[base + k][32];
-                    v = pass == 1 ? vr[vbase + k] : {8{64'hdead_beef_0bad_cafe}};
+                    logit = k < L ? cs[base + k][31:0] : 32'h7eadbeef;
+                    valid = k < L ? cs[base + k][32] : 1'b1;
+                    v = pass == 1 && k >= 2 ? vr[vbase + k - 2] : {8{64'hdead_beef_0bad_cafe}};
                     @(negedge clk);
                 end
             start = 1'b0; valid = 1'b0;
-            cycles = 2 * L; got = 0;
+            cycles = 2 * L + 2; got = 0;
             while (got < 64) begin
                 if (yv_q) begin
                     if (y_q !== cs[base + L + got][7:0])

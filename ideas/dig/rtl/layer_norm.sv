@@ -73,7 +73,7 @@ module layer_norm (
     logic signed [25:0] sround;
     assign pmag   = p2_q[64] ? 65'(-p2_q) : p2_q;
     assign smag   = 64'((pmag + (65'd1 << (SHIFT1 - 1))) >> SHIFT1);
-    assign sround = p2_q[64] ? -26'(smag) : 26'(smag);
+    assign sround = p2_q[64] ? 26'(64'd0 - smag) : 26'(smag);
     assign tmag   = t4_q[58] ? 59'(-t4_q) : t4_q;
     assign tround = 26'((tmag + (59'd1 << (SHIFT2 - 1))) >> SHIFT2);
     always_ff @(posedge clk) begin
