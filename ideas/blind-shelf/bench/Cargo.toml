@@ -8,6 +8,8 @@ edition = "2021"
 spiral-rs = { git = "https://github.com/blyssprivacy/sdk", rev = "fdb7206517c249603b0c91b65f1f29f95272107c", features = ["server"] }
 # spiral-rs가 조각 번호를 고를 때 쓰는 난수.
 rand = "0.8.5"
+# spiral-rs와 같은 Rayon 풀에서 단계별 벽시계와 한 코어 기준선을 잰다.
+rayon = "1.12"
 
 [profile.release]
 debug = false
