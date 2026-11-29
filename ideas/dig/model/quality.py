@@ -18,7 +18,7 @@ from tokenizers import Tokenizer
 
 from encoder import score_rows
 from fast import NumpyOps, numpy_dot
-from params import ACT_MAX, LAYERS
+from params import ACT_MAX, LAYERS, MAP_LENGTHS
 from quantize import scale_q24
 from weights import load
 
@@ -103,10 +103,10 @@ def batches(cases, docs, tok):
         }
 
 
-def tokenizer(path):
+def tokenizer(path, max_length=MAX_LENGTH):
     tok = Tokenizer.from_file(str(path))
     tok.no_padding()
-    tok.enable_truncation(MAX_LENGTH)
+    tok.enable_truncation(max_length)
     return tok
 
 
@@ -232,31 +232,50 @@ def spearman(x,y):
     return sum(x*y for x,y in zip(a,b))/math.sqrt(sum(x*x for x in a)*sum(y*y for y in b))
 
 
-def evaluate(data, model_path, bundle, tok, out):
-    cases = json.loads((out/"cases.json").read_text(encoding="utf-8"))
-    docs = load_docs(data)
+def evaluation_cases(cases, docs, tok, max_length, queries, candidates, full_length):
+    selected = []
+    rng = random.Random(cases["seed"])
+    for c in cases["evaluation"][:queries]:
+        ids = c["docs"][:candidates]
+        corr = c["correlation"]
+        if full_length:
+            tokens = tok.encode_batch([(c["query"], docs[doc]) for doc in ids])
+            pool = [doc for doc, encoded in zip(ids, tokens) if len(encoded.ids) == max_length]
+        else:
+            pool = ids
+        if full_length or candidates is not None:
+            if len(pool) < len(corr):
+                raise ValueError(f'물음 {c["id"]}의 상관 표본 후보가 부족하다 ({len(pool)}건)')
+            corr = sorted(rng.sample(pool, len(corr)))
+        selected.append(dict(c, docs=ids, correlation=corr))
+    return selected
+
+
+def evaluate(docs, model_path, bundle, tok, evaluation, out, max_length):
     fp = session(str(model_path.resolve()))
     net = load(bundle,unpack=numpy_unpack)
     ops = NumpyOps(onnx_dot())
     float_scores, int_scores = {},{}
     overlaps = []
-    for c in cases["evaluation"]:
+    for c in evaluation:
         pairs = []
         for keys,feed in batches([c],docs,tok):
             fl, = fp.run(["logits"],feed)
             qi = score_rows(feed["input_ids"],feed["token_type_ids"],feed["attention_mask"].astype(bool),net,ops=ops)
-            for (claim,doc), f, q in zip(keys,fl.reshape(-1),qi.reshape(-1)):
+            lengths = feed["attention_mask"].sum(axis=1)
+            for (claim,doc), f, q, length in zip(keys,fl.reshape(-1),qi.reshape(-1),lengths):
                 float_scores[claim,doc] = float(f)
                 int_scores[claim,doc] = int(q)
-                pairs.append({"doc":doc,"fp32":float(f),"int8":int(q)})
+                pairs.append({"doc":doc,"tokens":int(length),"fp32":float(f),"int8":int(q)})
         a = set(sorted(c["docs"],key=lambda d:(-float_scores[c["id"],d],d))[:10])
         b = set(sorted(c["docs"],key=lambda d:(-int_scores[c["id"],d],d))[:10])
         overlaps.append({"claim":c["id"],"overlap":len(a&b),"scores":pairs})
-        print(f'물음 {c["id"]}: 상위 열 건 중 {len(a&b)}건 ({len(overlaps)}/{EVAL_QUERIES})',flush=True)
-    sample = [(c["id"],doc) for c in cases["evaluation"] for doc in c["correlation"]]
+        print(f'물음 {c["id"]}: 상위 열 건 중 {len(a&b)}건 ({len(overlaps)}/{len(evaluation)})',flush=True)
+    sample = [(c["id"],doc) for c in evaluation for doc in c["correlation"]]
     rho = spearman([float_scores[k] for k in sample],[int_scores[k] for k in sample])
     mean = sum(c["overlap"] for c in overlaps)/len(overlaps)
-    save(out/"quality.json",{"spearman":rho,"correlation_pairs":len(sample),"top10_mean_overlap":mean,
+    save(out/"quality.json",{"max_length":max_length,"spearman":rho,"correlation_pairs":len(sample),
+                             "top10_mean_overlap":mean,
                              "ranking_queries":overlaps,"score_scale_q48":net["score_scale_q48"]})
     print(f"측정: Spearman {rho:.6f} ({len(sample)}쌍), Top-10 평균 {mean:.2f}건",flush=True)
 
@@ -270,16 +289,31 @@ def main():
     p.add_argument("output",type=Path)
     p.add_argument("--config",type=Path)
     p.add_argument("--bundle",type=Path)
+    p.add_argument("--cases",type=Path,help="평가에 재사용할 기존 보정·평가 후보 목록")
+    p.add_argument("--max-length",type=int,choices=MAP_LENGTHS,default=MAX_LENGTH)
+    p.add_argument("--queries",type=int,choices=range(1,EVAL_QUERIES+1),metavar="N")
+    p.add_argument("--candidates",type=int,choices=range(10,CANDIDATES+1),metavar="K")
+    p.add_argument("--full-length-correlation",action="store_true",help="상한까지 찬 쌍에서만 순위 상관을 잰다")
     a = p.parse_args()
-    tok = tokenizer(a.tokenizer)
+    tok = tokenizer(a.tokenizer,a.max_length)
     if a.action == "calibrate":
         if a.config is None:
             p.error("calibrate에는 --config가 필요하다")
+        if a.max_length != MAX_LENGTH:
+            p.error("기존 보정 길이를 유지한다. --max-length는 평가에서만 바꾼다")
         calibrate(a.data,a.onnx,a.config,tok,a.output)
     else:
         if a.bundle is None:
             p.error("evaluate에는 --bundle이 필요하다")
-        evaluate(a.data,a.onnx,a.bundle,tok,a.output)
+        cases_path = a.cases if a.cases is not None else a.output/"cases.json"
+        cases = json.loads(cases_path.read_text(encoding="utf-8"))
+        docs = load_docs(a.data)
+        evaluation = evaluation_cases(cases,docs,tok,a.max_length,a.queries,a.candidates,a.full_length_correlation)
+        a.output.mkdir(parents=True,exist_ok=True)
+        save(a.output/"evaluation-cases.json",{"source":str(cases_path),"seed":cases["seed"],
+                                             "max_length":a.max_length,"full_length_correlation":a.full_length_correlation,
+                                             "evaluation":evaluation})
+        evaluate(docs,a.onnx,a.bundle,tok,evaluation,a.output,a.max_length)
 
 
 if __name__ == "__main__":
