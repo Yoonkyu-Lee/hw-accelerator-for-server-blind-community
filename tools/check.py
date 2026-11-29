@@ -4,7 +4,6 @@
          인자가 없으면 모든 아이디어의 모든 부분을 돌린다.
 """
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -19,10 +18,29 @@ INTENT = "의도.md"
 # 모음 폴더와 모음 파일은 개념이 아니므로 만들지 않는다.
 CATCHALL = {"common", "utils", "util", "helpers", "shared", "misc", "lib"}
 CODE = {".py", ".sv", ".svh", ".v", ".rs", ".toml", ".c", ".h"}
+# 경로 구분 글자. 다른 분기의 이름이 이 글자와 붙어 나오면 경로로 본다.
+SEPS = ("/", chr(92))
+
+
+ARCHIVE = IDEAS / "archive"
 
 
 def ideas():
-    return sorted(p for p in IDEAS.iterdir() if p.is_dir()) if IDEAS.exists() else []
+    """지금 보는 분기. 시험은 이것들만 돌린다."""
+    return sorted(p for p in IDEAS.iterdir() if p.is_dir() and p != ARCHIVE) if IDEAS.exists() else []
+
+
+def archived():
+    """낡은 분기. 얼려 둔 것이라 시험은 돌리지 않고 배치와 격리만 본다."""
+    return sorted(p for p in ARCHIVE.iterdir() if p.is_dir()) if ARCHIVE.exists() else []
+
+
+def split_idea(parts):
+    """경로를 (분기 이름, 분기 안의 나머지)로 가른다. 분기 안의 파일이 아니면 None."""
+    if parts[0] != "ideas":
+        return None
+    rest = parts[2:] if len(parts) > 1 and parts[1] == "archive" else parts[1:]
+    return (rest[0], rest[1:]) if len(rest) > 1 else None
 
 
 def tracked_files():
@@ -34,28 +52,29 @@ def tracked_files():
 
 def layout():
     bad = []
-    names = [i.name for i in ideas()]
+    every = ideas() + archived()
+    names = [i.name for i in every]
     for p in tracked_files():
         rel = p.relative_to(ROOT)
         parts = rel.parts
-        in_idea = parts[0] == "ideas" and len(parts) > 2
-        if len(parts) > 1 and parts[0] != "tools" and not in_idea:
+        idea = split_idea(parts)
+        if len(parts) > 1 and parts[0] != "tools" and not idea:
             bad.append(f"{rel}: 아이디어 폴더 밖의 파일 (ideas/<이름>/ 아래에)")
-        if p.suffix == ".md" and rel.as_posix() not in ROOT_DOCS and not (in_idea and parts[2:] == (INTENT,)):
+        if p.suffix == ".md" and rel.as_posix() not in ROOT_DOCS and not (idea and idea[1] == (INTENT,)):
             bad.append(f"{rel}: 새 문서 파일 (뜻은 코드나 {INTENT}에, 임시 글은 work/에)")
         if CATCHALL & {part.lower() for part in rel.with_suffix("").parts}:
             bad.append(f"{rel}: 모음 이름 (개념 이름으로)")
-        if in_idea and parts[2] == "rtl" and len(parts) > 4:
+        if idea and idea[1][0] == "rtl" and len(idea[1]) > 2:
             bad.append(f"{rel}: rtl/ 아래 폴더 (까닭을 AGENTS.md에 적고 이 검사를 고칠 것)")
         # 격리: 한 아이디어의 코드가 다른 아이디어의 경로를 가리키면 안 된다. 필요하면 복사한다.
-        if in_idea and p.suffix in CODE:
+        if idea and p.suffix in CODE:
             text = p.read_text(encoding="utf-8", errors="replace")
             for other in names:
-                if other != parts[1] and re.search(rf"[/\\]{re.escape(other)}\b|\b{re.escape(other)}[/\\]", text):
+                if other != idea[0] and any(sep + other in text or other + sep in text for sep in SEPS):
                     bad.append(f"{rel}: 다른 아이디어 {other}의 경로를 가리킴 (복사해서 쓸 것)")
-    for idea in ideas():
-        if not (idea / INTENT).exists():
-            bad.append(f"ideas/{idea.name}: {INTENT} 없음")
+    for i in every:
+        if not (i / INTENT).exists():
+            bad.append(f"{i.relative_to(ROOT).as_posix()}: {INTENT} 없음")
     return bad
 
 
