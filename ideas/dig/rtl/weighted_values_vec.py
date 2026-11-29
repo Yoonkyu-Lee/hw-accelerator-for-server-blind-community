@@ -1,58 +1,59 @@
-"""weighted_values 시험대의 정답 벡터. 정답은 model/integer.py의 softmax와 weighted_values(가중치 합을 함께 넘긴다). 16진수.
+"""weighted_values 시험대의 정답 벡터. 정답은 model/precision.py의 attention16(헤드 하나, 질의 한 행, 모든 키가 유효). 64비트 2의 보수 16진수.
 
-weighted_values_head.hex(64비트): D ATTENTION_RECIP_FRAC 경우 수 키 줄 수 표 길이 낱말 수.
-weighted_values_exp.hex(8비트): tables.py의 EXP_U8.
-weighted_values_case.hex(64비트): 경우마다 키 수 L, 배율, 그다음 키마다 (유효 << 32 | 점수의 32비트), 그다음 정답 D개.
-weighted_values_v.hex(512비트): 키마다 값 행 하나(원소 0이 맨 아래).
+시험대에는 점수 = 질의 x 키(attention16 안의 같은 식)를 주고, 출력 D개는 attention16의 그 행이다.
+weighted_values_head.hex: D WIDE_LOGIT_FRAC WIDE_MIX_RECIP_FRAC WIDE_EXP_STEP 표 수 경우 수 경우 낱말 수 값 줄 수.
+weighted_values_exp.hex: 표마다 4097칸. weighted_values_case.hex: 경우마다 표 번호, 키 수 L, 배율, 점수 L개, 정답 D개.
+weighted_values_v.hex: 키마다 한 줄, 1024비트 = s16 값 D개(원소 0이 맨 아래).
 """
+import math
 import random
 
-from integer import softmax, weighted_values
-from params import ACC_MAX, ACC_MIN, ATTENTION_RECIP_FRAC, MODERN_HEADS, MODERN_HIDDEN, MULT_ONE, POSITIONS
-from tables import EXP_U8
+from params import RESIDUAL_MAX, RESIDUAL_MIN, WIDE_DELTA_FRAC, WIDE_EXP_STEP, WIDE_LOGIT_FRAC, WIDE_MIX_RECIP_FRAC
+from precision import attention16
 
-D = MODERN_HIDDEN // MODERN_HEADS
+D = 64
 SEED = 20261129
+GAIN_MAX = (1 << 25) - 1
 rng = random.Random(SEED)
-cases = []
+SIZE = 65536 // WIDE_EXP_STEP + 1
+exp_table = [min(65535, math.floor(math.exp(-i * WIDE_EXP_STEP / (1 << WIDE_DELTA_FRAC)) * 65535 + 0.5)) for i in range(SIZE)]
+odd_table = [65535] + sorted((rng.randrange(65536) for _ in range(SIZE - 1)), reverse=True)   # 첫 칸 65535를 지킨 무작위 감소 표
+tables = [exp_table, odd_table]
+cases = []   # (표 번호, 질의 한 행, 키 L행, 값 L행, 배율)
 
 
-def add(logits, valid, rows, mult):
-    cases.append((logits, valid, rows, mult))
+def rows(L, shift_max=15):
+    return [[rng.randint(RESIDUAL_MIN, RESIDUAL_MAX) >> rng.randrange(0, shift_max) for _ in range(D)] for _ in range(L)]
 
 
-def rand_rows(n, lo=-128, hi=127):
-    return [[rng.randint(lo, hi) for _ in range(D)] for _ in range(n)]
+# 키 하나, 모든 점수가 같은 줄, 값의 양 끝
+cases.append((0, [1] * D, [[0] * D], [[RESIDUAL_MIN] * D], 1))
+cases.append((0, rows(1)[0], [[7] * D] * 9, [[RESIDUAL_MAX] * D] * 9, GAIN_MAX))
+cases.append((0, [RESIDUAL_MIN] * D, [[RESIDUAL_MIN] * D] * 4, [[RESIDUAL_MIN] * D] * 4, GAIN_MAX))
+# 점수 거리가 정확히 절반에 걸리는 차(배율 2^24 → 차 / 256)와 65535에서 잘리는 큰 차
+q = [1] + [0] * (D - 1)
+diffs = [0, 128, 384, 127, 129, 640, 65535, 1 << 15, 255, 256]
+cases.append((0, q, [[RESIDUAL_MAX - d if d < 65536 else 0] + [0] * (D - 1) for d in diffs], rows(len(diffs)), 1 << 24))
+cases.append((0, [RESIDUAL_MIN] * D, [[RESIDUAL_MIN] * D] + [[RESIDUAL_MAX] * D] * 3, rows(4), GAIN_MAX))
+# 중간 모형의 키 수: 국소 창 129, 전역 256과 512(가장 큰 합)
+for L, gain in ((2, 1 << 20), (8, 12345), (64, rng.randrange(GAIN_MAX)), (129, 1 << 12), (256, rng.randrange(1 << 18)), (512, 1 << 8)):
+    cases.append((0, rows(1)[0], rows(L), rows(L), gain))
+cases.append((0, [1] * D, [[0] * D] * 512, [[RESIDUAL_MAX] * D] * 512, 1))   # 가중치가 모두 65535: 합의 최대
+cases.append((1, rows(1)[0], rows(100), rows(100), 1 << 16))
 
-
-add([5], [True], [[127] * (D // 2) + [-128] * (D // 2)], MULT_ONE)
-add([0] * POSITIONS, [True] * POSITIONS, [[127] * D] * POSITIONS, ACC_MAX)                    # 합이 가장 큰 줄, 포화
-add([0] * POSITIONS, [True] * POSITIONS, [[-128] * D] * POSITIONS, ACC_MAX)
-# 표의 경계: 최댓값 0에서 차가 0, 1, 15, 16, 17, ..., 1791, 1792(이후 0), 아주 큰 차
-gaps = [0, 1, 15, 16, 17, 31, 32, 1775, 1776, 1777, 1790, 1791, 1792, 1793, 5000, 1 << 31]
-add([0] + [-g for g in gaps], [True] * (len(gaps) + 1), rand_rows(len(gaps) + 1), MULT_ONE)
-add([ACC_MAX, ACC_MIN, ACC_MAX - 1, 0], [True, True, True, True], rand_rows(4), MULT_ONE * 3)
-# 가려진 키: 가장 큰 점수가 가려져 있어도 최댓값에 들어가지 않는다
-add([1000, 10, 20, 2000, 5], [False, True, True, False, True], rand_rows(5), MULT_ONE)
-add([7, 7], [False, True], rand_rows(2), 0)                                                     # 배율 0
-for L in (2, 3, 17, 64, 200, 512, 37):
-    add([rng.randint(-3000, 3000) for _ in range(L)], [rng.random() < 0.8 or i == 0 for i in range(L)],
-        rand_rows(L), rng.randrange(0, 4 * MULT_ONE))
-for L in (8, 33):   # 실제 범위에 가까운 점수(Q8로 ±8)와 작은 값
-    add([rng.randint(-2048, 2048) for _ in range(L)], [True] * L, rand_rows(L, -20, 20), rng.randrange(MULT_ONE // 4, MULT_ONE))
-
-words, vrows = [], []
-for logits, valid, rows, mult in cases:
-    w, total = softmax(logits, valid)
-    out = weighted_values(w, rows, mult, total)
-    words += [len(logits), mult] + [(int(ok) << 32) | (s & 0xFFFFFFFF) for s, ok in zip(logits, valid)] + out
-    for r in rows:
+case_words, vlines = [], []
+for t, qrow, keys, vals, gain in cases:
+    L = len(keys)
+    out = attention16([qrow], keys, vals, 1, [gain], [True] * L, tables[t], None)[0]
+    scores = [sum(a * b for a, b in zip(qrow, k)) for k in keys]
+    case_words += [t, L, gain] + scores + out
+    for row in vals:
         line = 0
-        for d, x in enumerate(r):
-            line |= (x & 0xFF) << (8 * d)
-        vrows.append(line)
-for name, ws, bits in (("weighted_values_head.hex", [D, ATTENTION_RECIP_FRAC, len(cases), len(vrows), len(EXP_U8), len(words)], 64),
-                       ("weighted_values_exp.hex", list(EXP_U8), 8), ("weighted_values_case.hex", words, 64),
-                       ("weighted_values_v.hex", vrows, 8 * D)):
+        for i, x in enumerate(row):
+            line |= (x & 0xFFFF) << (16 * i)
+        vlines.append(line)
+head = [D, WIDE_LOGIT_FRAC, WIDE_MIX_RECIP_FRAC, WIDE_EXP_STEP, len(tables), len(cases), len(case_words), len(vlines)]
+for name, ws, bits in (("weighted_values_head.hex", head, 64), ("weighted_values_exp.hex", [w for t in tables for w in t], 64),
+                       ("weighted_values_case.hex", case_words, 64), ("weighted_values_v.hex", vlines, 1024)):
     with open(name, "w") as f:
-        f.writelines(f"{x & ((1 << bits) - 1):x}\n" for x in ws)
+        f.writelines(f"{w & ((1 << bits) - 1):x}\n" for w in ws)
