@@ -9,9 +9,9 @@ https://arxiv.org/abs/1606.08415
 from math import isqrt
 
 from params import (
-    ACC_MAX, ACC_MIN, ACT_MAX, ACT_MIN, ACTIVATION_FRAC, HIDDEN, LOGIT_FRAC, LUT_FRAC,
-    MULT_FRAC, NORM_AFFINE_FRAC, NORM_ROOT_FRAC, NORM_VALUE_FRAC, POSITIONS, PROB_MAX,
-    RESIDUAL_MAX, RESIDUAL_MIN, SCALE_FRAC,
+    ACC_MAX, ACC_MIN, ACT_MAX, ACT_MIN, ACTIVATION_FRAC, ATTENTION_RECIP_FRAC, MODERN_HIDDEN,
+    LOGIT_FRAC, LUT_FRAC, MEAN_RECIP_FRAC, MULT_FRAC, NORM_AFFINE_FRAC, NORM_RECIP_FRAC,
+    NORM_ROOT_FRAC, NORM_VALUE_FRAC, POSITIONS, PROB_MAX, RESIDUAL_MAX, RESIDUAL_MIN, ROPE_FRAC, SCALE_FRAC,
 )
 from tables import EXP_U8, GELU_TAIL_Q12, TANH_Q12
 
@@ -65,8 +65,10 @@ def requantize(acc, multiplier):
 
 
 def linear_acc(x, weight, bias):
-    """s8 입력·출력별 s8 가중치와 s32 편향 → s32. 내적에 편향을 더한 뒤 한 번 포화."""
+    """s8 입력·출력별 s8 가중치와 선택 s32 편향 → s32. 내적 뒤 한 번 포화."""
     width = matrix(x)
+    if bias is None:
+        bias = [0]*len(weight)
     if width != matrix(weight) or len(weight) != len(bias) or width > ACC_MAX // (ACT_MIN * ACT_MIN):
         raise ValueError("내적의 폭, 출력 수 또는 누산 범위가 맞지 않는다")
     values(bias, ACC_MIN, ACC_MAX)
@@ -77,17 +79,16 @@ def linear_acc(x, weight, bias):
 def linear(x, coeff):
     """s8 입력에 s8 가중치, s32 편향, 출력별 u31 Q23을 적용해 s8을 얻는다."""
     weight, bias, multipliers = coeff
-    if len(multipliers) != len(bias):
+    if len(multipliers) != len(weight):
         raise ValueError("출력별 배율 수가 다르다")
-    values(multipliers, 0, ACC_MAX)
     acc = linear_acc(x, weight, bias)
-    return [[sat(round_shift(x * m, MULT_FRAC), ACT_MIN, ACT_MAX)
-             for x, m in zip(row, multipliers)] for row in acc]
+    return [[requantize(x,m) for x,m in zip(row,multipliers)] for row in acc]
 
 
-def residual(a, b, multipliers):
-    """두 s8 행렬을 u31 Q23 계수로 정렬해 더하고, 한 번 반올림한 s16을 정규화에 보낸다."""
-    if matrix(a) != matrix(b) or len(a) != len(b) or len(multipliers) != 2:
+def residual(a, b, multipliers, *, wide=False):
+    """s8 또는 s16 남김과 s8 가지를 각각 u31 Q23으로 정렬해 더하고 s16으로 포화한다."""
+    low, high = (RESIDUAL_MIN, RESIDUAL_MAX) if wide else (ACT_MIN, ACT_MAX)
+    if matrix(a,low,high) != matrix(b) or len(a) != len(b) or len(multipliers) != 2:
         raise ValueError("잔차 크기나 배율 수가 다르다")
     values(multipliers, 0, ACC_MAX)
     m, n = multipliers
@@ -151,23 +152,29 @@ def activation(x, table):
 gelu = tanh = activation
 
 
-def layer_norm(x, coeff):
-    """s16 행, s32 Q18 감마·베타와 u31 분산 분자 보정 → s8."""
-    gamma, beta, epsilon = coeff
+def layer_norm(x, coeff, *, wide=False):
+    """s16 행 → s8/s16. 행마다 u43(2**42) ÷ u32 Q7 제곱근을 절반 올림해 u36 Q42로 쓴다."""
+    gamma, beta, epsilon = coeff  # s32/s40 Q18 감마·베타와 u31 분산 분자 보정.
     width = matrix(x, RESIDUAL_MIN, RESIDUAL_MAX)
-    if width > HIDDEN or len(gamma) != width or len(beta) != width:
+    if beta is None:
+        beta = [0]*width
+    if width > MODERN_HIDDEN or len(gamma) != width or len(beta) != width:
         raise ValueError("층 정규화의 폭이 맞지 않는다")
-    values(gamma, ACC_MIN, ACC_MAX)
-    values(beta, ACC_MIN, ACC_MAX)
+    coeff_limit = 1<<39 if wide else ACC_MAX+1
+    values(gamma,-coeff_limit,coeff_limit-1)
+    values(beta,-coeff_limit,coeff_limit-1)
     values((epsilon,), 1, ACC_MAX)
     out = []
+    low, high = (RESIDUAL_MIN, RESIDUAL_MAX) if wide else (ACT_MIN, ACT_MAX)
     for row in x:
         total = sum(row)
         variance = width*sum(v*v for v in row) - total*total + epsilon
         root = isqrt(variance << (2*NORM_ROOT_FRAC))
-        scaled = [round_div((width*v-total) << (NORM_ROOT_FRAC+NORM_VALUE_FRAC), root) for v in row]
+        inverse = round_div(1<<NORM_RECIP_FRAC,root)
+        scaled = [round_shift((width*v-total)*inverse,NORM_RECIP_FRAC-NORM_ROOT_FRAC-NORM_VALUE_FRAC)
+                  for v in row]
         out.append([sat(round_shift(v*g + (b << NORM_VALUE_FRAC), NORM_AFFINE_FRAC+NORM_VALUE_FRAC),
-                        ACT_MIN, ACT_MAX) for v,g,b in zip(scaled,gamma,beta)])
+                        low, high) for v,g,b in zip(scaled,gamma,beta)])
     return out
 
 
@@ -183,39 +190,105 @@ def softmax(logits, valid):
     return weights, sum(weights)
 
 
-def weighted_values(weights, value, multiplier):
-    """U8 가중치와 s8 값의 s32 내적을 행 합으로 나누고 u31 Q23 계수를 적용해 s8."""
+def weighted_values(weights, value, multiplier, denom=None):
+    """U8·s8 내적 → s8. 행마다 u55(Q23 배율<<24) ÷ u17 exp 합을 절반 올림한 역배율을 쓴다."""
     matrix(value)
     values(weights, 0, PROB_MAX)
     values((multiplier,), 0, ACC_MAX)
-    denom = sum(weights)
+    if denom is None:
+        denom = sum(weights)
     if not denom or len(value) != len(weights) or len(weights) > POSITIONS:
         raise ValueError("값 섞기의 길이나 가중치 합이 맞지 않는다")
-    return [sat(round_div(sum(w*v for w,v in zip(weights,col))*multiplier, denom << MULT_FRAC), ACT_MIN, ACT_MAX)
+    inverse = round_div(multiplier<<ATTENTION_RECIP_FRAC,denom)
+    return [sat(round_shift(sum(w*v for w,v in zip(weights,col))*inverse,MULT_FRAC+ATTENTION_RECIP_FRAC),ACT_MIN,ACT_MAX)
             for col in zip(*value)]
 
 
-def attention(q, k, v, heads, logit_multiplier, context_multiplier, valid):
-    """s8 질의 행마다 모든 s8 키·값을 읽어 s8 문맥 한 행을 낸다. 점수는 s32 Q8이다."""
+def attention_window(length, row, radius):
+    """토큰 순서대로 볼 수 있는 키의 반열린 구간. 양쪽 경계의 거리도 포함한다."""
+    return (0,length) if radius is None else (max(0,row-radius),min(length,row+radius+1))
+
+
+def attention(q, k, v, heads, logit_multiplier, context_multiplier, valid, *, radius=None):
+    """s8 질의·키·값 → s32 Q8·U8 exp → s8 문맥. 두 Q23 배율은 헤드마다 줄 수 있다."""
     width = matrix(q)
-    if (heads <= 0 or width > HIDDEN or width % heads or matrix(k) != width or matrix(v) != width or
+    if (heads <= 0 or width > MODERN_HIDDEN or width % heads or matrix(k) != width or matrix(v) != width or
             not len(q) <= len(k) == len(v) == len(valid) <= POSITIONS):
         raise ValueError("주의 헤드나 입력 차원이 맞지 않는다")
-    values((logit_multiplier, context_multiplier), 0, ACC_MAX)
+    score_mul = [logit_multiplier]*heads if type(logit_multiplier) is int else logit_multiplier
+    mix_mul = [context_multiplier]*heads if type(context_multiplier) is int else context_multiplier
+    if len(score_mul) != heads or len(mix_mul) != heads:
+        raise ValueError("주의 배율 수가 헤드 수와 다르다")
+    values(score_mul,0,ACC_MAX)
+    values(mix_mul,0,ACC_MAX)
     size = width // heads
     result = [[] for _ in q]
-    for start in range(0, width, size):
+    for head,start in enumerate(range(0,width,size)):
         keys = [row[start:start+size] for row in k]
         content = [row[start:start+size] for row in v]
-        for row, out in zip(q, result):
+        for i, (row, out) in enumerate(zip(q, result)):
             a = row[start:start+size]
-            logits = [sat(round_shift(sum(x*y for x,y in zip(a,b))*logit_multiplier, MULT_FRAC), ACC_MIN, ACC_MAX)
-                      for b in keys]
-            weights, _ = softmax(logits, valid)
-            out.extend(weighted_values(weights, content, context_multiplier))
+            lo, hi = attention_window(len(k),i,radius)
+            keep = valid[lo:hi]
+            if radius is not None and not any(keep):
+                out.extend([0]*size)
+                continue
+            logits = [sat(round_shift(sum(x*y for x,y in zip(a,b))*score_mul[head], MULT_FRAC), ACC_MIN, ACC_MAX)
+                      for b in keys[lo:hi]]
+            weights, weight_sum = softmax(logits, keep)
+            out.extend(weighted_values(weights,content[lo:hi],mix_mul[head],weight_sum))
     return result
 
 
 def first(x):
     """s8 토큰 행렬의 첫 행(분류 토큰)만 돌려준다."""
     return x[:1]
+
+
+def token_rows(ids, table):
+    """토큰 정수 번호마다 한 행을 읽는다. ModernBERT 임베딩은 s8 낱말 행만 저장한다."""
+    values(ids,0,len(table)-1)
+    out = [table[i] for i in ids]
+    matrix(out)
+    return out
+
+
+def split(x, parts):
+    """s8 행의 마지막 축을 같은 폭으로 가른다. 융합 QKV와 GeGLU에서 배열 순서를 보존한다."""
+    width = len(x[0])//parts
+    return tuple([row[i:i+width] for row in x] for i in range(0,len(x[0]),width))
+
+
+def rotary(x, heads, sine, cosine, *, wide=False):
+    """s8/s16 Q·K의 헤드별 앞·뒤를 s16 Q14 sin/cos로 돌려 같은 폭에 한 번 반올림한다."""
+    width = len(x[0])//heads
+    half = width//2
+    low,high = (RESIDUAL_MIN,RESIDUAL_MAX) if wide else (ACT_MIN,ACT_MAX)
+    out = []
+    for row, ss, cc in zip(x,sine[:len(x)],cosine[:len(x)],strict=True):
+        rotated = []
+        for i in range(0,len(row),width):
+            a,b = row[i:i+half],row[i+half:i+width]
+            for left,right,sign in ((a,b,-1),(b,a,1)):
+                rotated.extend(sat(round_shift(v*c+sign*w*s,ROPE_FRAC),low,high)
+                               for v,w,s,c in zip(left,right,ss,cc,strict=True))
+        out.append(rotated)
+    return out
+
+
+def geglu(x, table, multiplier):
+    """앞 s8 절반은 GELU s8 표로, 뒤 s8 절반은 그대로. 곱 s16에 u31 Q23을 적용해 s8."""
+    a,b = split(x,2)
+    return [[requantize(v*w,multiplier) for v,w in zip(aa,bb)] for aa,bb in zip(gelu(a,table),b)]
+
+
+def masked_mean(x, valid, multiplier, *, wide=False):
+    """s16 유효 행의 평균 → s8/s16. u46(Q23 배율<<15) ÷ u10 토큰 수를 절반 올림해 공유한다."""
+    matrix(x,RESIDUAL_MIN,RESIDUAL_MAX)
+    if len(x) != len(valid) or len(x)>POSITIONS or not any(valid) or any(type(b) is not bool for b in valid):
+        raise ValueError("평균에 넣을 토큰 마스크가 맞지 않는다")
+    values((multiplier,),0,ACC_MAX)
+    kept = [row for row, ok in zip(x,valid) if ok]
+    inverse = round_div(multiplier<<MEAN_RECIP_FRAC,len(kept))
+    low,high = (RESIDUAL_MIN,RESIDUAL_MAX) if wide else (ACT_MIN,ACT_MAX)
+    return [[sat(round_shift(sum(col)*inverse,MULT_FRAC+MEAN_RECIP_FRAC),low,high) for col in zip(*kept)]]

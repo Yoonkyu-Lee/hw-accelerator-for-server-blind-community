@@ -1,51 +1,46 @@
 device,operation,model,length,documents,seconds,seconds_kind,seconds_source,watts,watts_kind,watts_source
-cpu_one,embed,,,,,미정,측정 대기,,미정,전력 입력 대기
-cpu_one,lookup,,,1000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-cpu_one,lookup,,,100000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-cpu_one,lookup,,,1000000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-cpu_one,rerank,small,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-cpu_one,rerank,small,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-cpu_one,rerank,mid,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-cpu_one,rerank,mid,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-cpu_one,rerank,large,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-cpu_one,rerank,large,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-cpu_all,embed,,,,,미정,측정 대기,,미정,전력 입력 대기
-cpu_all,lookup,,,1000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-cpu_all,lookup,,,100000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-cpu_all,lookup,,,1000000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-cpu_all,rerank,small,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-cpu_all,rerank,small,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-cpu_all,rerank,mid,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-cpu_all,rerank,mid,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-cpu_all,rerank,large,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-cpu_all,rerank,large,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-npu,embed,,,,,미정,측정 대기,,미정,전력 입력 대기
-npu,lookup,,,1000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-npu,lookup,,,100000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-npu,lookup,,,1000000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-npu,rerank,small,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-npu,rerank,small,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-npu,rerank,mid,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-npu,rerank,mid,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-npu,rerank,large,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-npu,rerank,large,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-chip_low,embed,,,,,미정,측정 대기,,미정,전력 입력 대기
-chip_low,lookup,,,1000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-chip_low,lookup,,,100000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-chip_low,lookup,,,1000000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-chip_low,rerank,small,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-chip_low,rerank,small,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-chip_low,rerank,mid,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-chip_low,rerank,mid,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-chip_low,rerank,large,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-chip_low,rerank,large,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-chip_high,embed,,,,,미정,측정 대기,,미정,전력 입력 대기
-chip_high,lookup,,,1000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-chip_high,lookup,,,100000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-chip_high,lookup,,,1000000,,미정,값싼 조회 측정 대기,,미정,전력 입력 대기
-chip_high,rerank,small,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-chip_high,rerank,small,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-chip_high,rerank,mid,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-chip_high,rerank,mid,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-chip_high,rerank,large,128,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
-chip_high,rerank,large,256,,,미정,쌍당 시간 입력 대기,,미정,전력 입력 대기
+cpu_one,rerank,small,128,,0.013532862503780052,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/1 (묶음 1) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
+cpu_one,rerank,small,256,,0.03132636249938514,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/3 (묶음 1) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
+cpu_all,rerank,small,128,,0.0032585031258349773,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/4 (묶음 32) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
+cpu_all,rerank,small,256,,0.009623400008422323,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/7 (묶음 1) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
+gpu,rerank,small,128,,0.0960557000071276,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/9 (묶음 1) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
+gpu,rerank,small,256,,0.18901382500189357,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/11 (묶음 1) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
+npu,rerank,small,128,,0.02612840624715318,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/12 (묶음 32) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
+cpu_one,rerank,gte,128,,0.3170662250049645,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/17 (묶음 1) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
+cpu_one,rerank,gte,256,,0.670527262496762,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/19 (묶음 1) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
+cpu_all,rerank,gte,128,,0.0616270468744915,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/20 (묶음 32) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
+gpu,rerank,gte,128,,0.014037565626495052,측정,work/측정/dig/2026-11-29-첫관문/bench.json#/24 (묶음 32) 같은 길이에서 묶음별 중앙값 중 빠른 것,,미정,측정 대기
+npu,rerank,small,256,,,미정,work/측정/dig/2026-11-29-첫관문/bench.json#/15 (묶음 1) 장치 실행·준비 실패,,미정,측정 대기
+cpu_all,rerank,gte,256,,0.1407797093229166666666666667,측정,work/측정/dig/2026-11-29-기기전력/summary.json#/devices/CPU RAPL_Package0_PKG 전체 창 참고값(측정 조건은 원본 참조),48.69559215105268971128906757,측정,work/측정/dig/2026-11-29-기기전력/summary.json#/devices/CPU RAPL_Package0_PKG 전체 창 참고값(측정 조건은 원본 참조)
+cpu_all,idle,,,,1,가정,초당 비용의 단위,34.79367657904298,측정,work/측정/dig/2026-11-29-기기전력/summary.json#/idle_w RAPL 패키지의 유휴 구간 중앙값 참고값(측정 조건은 원본 참조)
+gpu,rerank,gte,256,,0.02856587203125,측정,work/측정/dig/2026-11-29-기기전력/summary.json#/devices/GPU RAPL_Package0_PKG 전체 창 참고값(측정 조건은 원본 참조),45.99260572695736615471014880,측정,work/측정/dig/2026-11-29-기기전력/summary.json#/devices/GPU RAPL_Package0_PKG 전체 창 참고값(측정 조건은 원본 참조)
+gpu,idle,,,,1,가정,초당 비용의 단위,34.79367657904298,측정,work/측정/dig/2026-11-29-기기전력/summary.json#/idle_w RAPL 패키지의 유휴 구간 중앙값 참고값(측정 조건은 원본 참조)
+gpu,embed,,,,0.035072638448913565,측정,work/측정/dig/2026-11-29-미리계산/ladder.json#/datasets/scifact/lateon/ms_per_doc (OpenVINO 내장 그래픽 실제 글 길이),,미정,측정 대기
+npu,embed,,,,,미정,같은 노트북의 LateOn은 미측정. Snapdragon 논문 수치는 별도 경계,,미정,측정 대기
+npu,rerank,gte,256,,,미정,work/측정/dig/2026-11-29-기기전력/npu.json GTE 첫 실행 시간 내 응답 없음. 지속 처리율과 전력 미정,,미정,측정 대기
+chip_low,idle,,,,1,가정,초당 비용의 단위,0.6514331883881224730867049727,추정,"호스트 가정과 DC·CACTI 누설, 미정의 논리 누설은 Yosys 면적 대리값"
+chip_low,rerank,gte,64,,0.23605206248,추정,"24줄, 보조 1벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산)",1.995539920968050686128039307,추정,"24줄, 보조 1벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산)"
+chip_low,rerank,ettin32,64,,,미정,Ettin의 칩 단계·메모리 접근·정수 품질 미정,,미정,측정 대기
+chip_low,rerank,ettin68,64,,,미정,Ettin의 칩 단계·메모리 접근·정수 품질 미정,,미정,측정 대기
+chip_low,rerank,gte,128,,0.47890227944,추정,"24줄, 보조 1벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산)",2.201065794162205332537536802,추정,"24줄, 보조 1벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산)"
+chip_low,rerank,ettin32,128,,,미정,Ettin의 칩 단계·메모리 접근·정수 품질 미정,,미정,측정 대기
+chip_low,rerank,ettin68,128,,,미정,Ettin의 칩 단계·메모리 접근·정수 품질 미정,,미정,측정 대기
+chip_low,rerank,gte,256,,1.02717124328,추정,"24줄, 보조 1벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산)",2.408695397552438288796260573,추정,"24줄, 보조 1벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산)"
+chip_low,rerank,ettin32,256,,,미정,Ettin의 칩 단계·메모리 접근·정수 품질 미정,,미정,측정 대기
+chip_low,rerank,ettin68,256,,,미정,Ettin의 칩 단계·메모리 접근·정수 품질 미정,,미정,측정 대기
+chip_low,vectors,lateon/int8-q32,256,,0.12967178978,추정,"24줄, 보조 1벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산). LateOn 물음과 준비된 벡터 MaxSim. 색인과 플래시 비용 미정",1.823765860036260457295977702,추정,"24줄, 보조 1벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산). LateOn 물음과 준비된 벡터 MaxSim. 색인과 플래시 비용 미정"
+chip_low,vectors,lateon/int8-q256,256,,1.04374664992,추정,"24줄, 보조 1벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산). LateOn 물음과 준비된 벡터 MaxSim. 색인과 플래시 비용 미정",2.403246024066382502378215163,추정,"24줄, 보조 1벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산). LateOn 물음과 준비된 벡터 MaxSim. 색인과 플래시 비용 미정"
+chip_low,embed,,,,1.03409100964,추정,"24줄, 보조 1벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산). LateOn에 GTE 폭을 옮김. L2·쓰기·저장 대기 미정",2.417519802975508294958528158,추정,"24줄, 보조 1벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산). LateOn에 GTE 폭을 옮김. L2·쓰기·저장 대기 미정"
+chip_high,idle,,,,1,가정,초당 비용의 단위,0.6879992562009831320250291247,추정,"호스트 가정과 DC·CACTI 누설, 미정의 논리 누설은 Yosys 면적 대리값"
+chip_high,rerank,gte,64,,0.14381192418,추정,"32줄, 보조 3벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산)",2.631556486312829119930632393,추정,"32줄, 보조 3벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산)"
+chip_high,rerank,ettin32,64,,,미정,Ettin의 칩 단계·메모리 접근·정수 품질 미정,,미정,측정 대기
+chip_high,rerank,ettin68,64,,,미정,Ettin의 칩 단계·메모리 접근·정수 품질 미정,,미정,측정 대기
+chip_high,rerank,gte,128,,0.28395762682,추정,"32줄, 보조 3벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산)",2.985870760788940261275446769,추정,"32줄, 보조 3벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산)"
+chip_high,rerank,ettin32,128,,,미정,Ettin의 칩 단계·메모리 접근·정수 품질 미정,,미정,측정 대기
+chip_high,rerank,ettin68,128,,,미정,Ettin의 칩 단계·메모리 접근·정수 품질 미정,,미정,측정 대기
+chip_high,rerank,gte,256,,0.61227685602,추정,"32줄, 보조 3벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산)",3.304796072118133435092339957,추정,"32줄, 보조 3벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산)"
+chip_high,rerank,ettin32,256,,,미정,Ettin의 칩 단계·메모리 접근·정수 품질 미정,,미정,측정 대기
+chip_high,rerank,ettin68,256,,,미정,Ettin의 칩 단계·메모리 접근·정수 품질 미정,,미정,측정 대기
+chip_high,vectors,lateon/int8-q32,256,,0.08482652162,추정,"32줄, 보조 3벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산). LateOn 물음과 준비된 벡터 MaxSim. 색인과 플래시 비용 미정",2.309977069551617607736130367,추정,"32줄, 보조 3벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산). LateOn 물음과 준비된 벡터 MaxSim. 색인과 플래시 비용 미정"
+chip_high,vectors,lateon/int8-q256,256,,0.62517429226,추정,"32줄, 보조 3벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산). LateOn 물음과 준비된 벡터 MaxSim. 색인과 플래시 비용 미정",3.281720039565503806211568790,추정,"32줄, 보조 3벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산). LateOn 물음과 준비된 벡터 MaxSim. 색인과 플래시 비용 미정"
+chip_high,embed,,,,0.61793256426,추정,"32줄, 보조 3벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산). LateOn에 GTE 폭을 옮김. L2·쓰기·저장 대기 미정",3.308629986131123218147552300,추정,"32줄, 보조 3벌, 활성 act16, 4.42 ns, DRAM 40 pJ/bit (dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산). LateOn에 GTE 폭을 옮김. L2·쓰기·저장 대기 미정"
