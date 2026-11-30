@@ -1,0 +1,17 @@
+[package]
+name = "sift-bench"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "maxsim"
+path = "src/maxsim.rs"
+
+# 의존성 없음: 커널은 std::arch의 AVX-VNNI, 스레드는 std::thread, 에너지 계기와 mmap은 Windows API를 직접 부른다.
+[dependencies]
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = true
+debug = false
