@@ -140,7 +140,7 @@ module layer #(
     logic        ds_ready, ds_yv, ds_done;
     logic [3:0]  ds_shift;
     logic signed [7:0] ds_y;
-    dyn_shift narrow (.clk(clk), .rst(rst), .start((atag_q == A_D1 || atag_q == A_D2) && afirst_q), .n(width_q[9:0]), .x(ar_data[15:0]),
+    dyn_shift narrow (.clk(clk), .rst(rst), .start((atag_q == A_D1 || atag_q == A_D2) && afirst_q), .n(width_q[10:0]), .x(ar_data[15:0]),
                       .ready_q(ds_ready), .shift_q(ds_shift), .y_q(ds_y), .yv_q(ds_yv), .done_q(ds_done));
 
     logic        ln_ready, ln_yv, ln_done;

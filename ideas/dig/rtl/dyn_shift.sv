@@ -6,7 +6,7 @@ module dyn_shift (
     input  logic               clk,
     input  logic               rst,
     input  logic               start,
-    input  logic [9:0]         n,           // 행의 폭, 1..768, 첫 start와 함께
+    input  logic [10:0]        n,           // 행의 폭, 1..1152(앞먹임 GeGLU 출력이 가장 넓다), 첫 start와 함께
     input  logic signed [15:0] x,
     output logic               ready_q,
     output logic [3:0]         shift_q,
@@ -18,7 +18,7 @@ module dyn_shift (
 
     typedef enum logic [2:0] {IDLE, SCAN, CALC, WAIT, OUT} phase_t;
     phase_t      phase_q;
-    logic [9:0]  n_q, left_q;
+    logic [10:0] n_q, left_q;
     logic [15:0] mag, peak_q;               // |x| <= 32768
     assign mag = x[15] ? 16'(-x) : 16'(x);
 
@@ -47,19 +47,19 @@ module dyn_shift (
         if (rst) begin phase_q <= IDLE; left_q <= 0; n_q <= 0; ready_q <= 0; yv_q <= 0; done_q <= 0; end
         else begin
             yv_q   <= (phase_q == WAIT && start) || phase_q == OUT;
-            done_q <= (phase_q == WAIT && start && n_q == 10'd1) || (phase_q == OUT && left_q == 0);
+            done_q <= (phase_q == WAIT && start && n_q == 11'd1) || (phase_q == OUT && left_q == 0);
             case (phase_q)
                 IDLE: if (start) begin
                           n_q <= n;
-                          if (n == 10'd1) phase_q <= CALC; else begin phase_q <= SCAN; left_q <= n - 10'd2; end
+                          if (n == 11'd1) phase_q <= CALC; else begin phase_q <= SCAN; left_q <= n - 11'd2; end
                       end
-                SCAN: if (left_q == 0) phase_q <= CALC; else left_q <= left_q - 10'd1;
+                SCAN: if (left_q == 0) phase_q <= CALC; else left_q <= left_q - 11'd1;
                 CALC: begin phase_q <= WAIT; ready_q <= 1'b1; end
                 WAIT: if (start) begin
                           ready_q <= 1'b0;
-                          if (n_q == 10'd1) phase_q <= IDLE; else begin phase_q <= OUT; left_q <= n_q - 10'd2; end
+                          if (n_q == 11'd1) phase_q <= IDLE; else begin phase_q <= OUT; left_q <= n_q - 11'd2; end
                       end
-                OUT:  if (left_q == 0) phase_q <= IDLE; else left_q <= left_q - 10'd1;
+                OUT:  if (left_q == 0) phase_q <= IDLE; else left_q <= left_q - 11'd1;
                 default: phase_q <= IDLE;
             endcase
         end

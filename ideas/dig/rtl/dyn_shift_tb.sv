@@ -1,10 +1,10 @@
 // dyn_shift의 시험대. 행마다 한 번 흘리고, ready를 기다려 밀기를 대조한 뒤 같은 행을 다시 흘려 s8 n개를 dyn_shift_vec.py의 정답과 대조한다. 찍는 글은 영문이다.
 module dyn_shift_tb;
     localparam int CAPW = 1 << 14;
-    logic [63:0]  head [0:2];
+    logic [63:0]  head [0:3];
     logic [63:0]  cs   [0:CAPW-1];
     logic         clk = 1'b0, rst = 1'b1, start = 1'b0;
-    logic [9:0]   n;
+    logic [10:0]  n;
     logic signed [15:0] x;
     logic signed [7:0] y_q;
     logic [3:0]   shift_q;
@@ -17,13 +17,13 @@ module dyn_shift_tb;
 
     initial begin
         $readmemh("dyn_shift_head.hex", head);
-        if (head[0] > 15 || head[2] > CAPW) $fatal(1, "FAIL vector sizes");
+        if (head[0] > 15 || head[2] > CAPW || head[3] > (1 << $bits(n)) - 1) $fatal(1, "FAIL vector sizes or port too narrow for MODERN_INTERMEDIATE");
         $readmemh("dyn_shift.hex", cs, 0, int'(head[2]) - 1);
         p = 0;
         @(negedge clk); rst = 1'b0;
         for (int r = 0; r < int'(head[1]); r++) begin
             int W;
-            W = int'(cs[p]); n = 10'(W);
+            W = int'(cs[p]); n = 11'(W);
             for (int k = 0; k < W; k++) begin start = k == 0; x = cs[p + 1 + k][15:0]; @(negedge clk); end
             start = 1'b0; x = 16'h5a5a; waited = 0;
             while (!ready_q) begin @(negedge clk); waited++; if (waited > 10) $fatal(1, "FAIL row %0d: ready never came", r); end
