@@ -2,12 +2,12 @@ parameter,unit,value,kind,source
 reference_ns,ns,4,추정,"Design Compiler의 기본 활동률, gscl45nm clock"
 slow_ns,ns,4.42,추정,60db618 원본 timing.rpt의 4 ns 목표에서 약 0.42 ns 부족. cba3045 내적은 4 ns에 맞았고 이는 전체 층의 주기 민감도로 유지
 host_w,W,0.5,가정,"결정 124의 호스트 전력, 실행과 대기에 모두 적용"
-dram_low,pJ/bit,10,가정,발표/조사3-구조-22층견적.md 1절 현대 LPDDR의 낮은 값
-dram_high,pJ/bit,40,추정,"발표/조사3-구조-22층견적.md 1절, Pedram 45 nm 논문 수치의 환산"
+dram_low,pJ/bit,10,가정,report/survey-3-architecture-22-layer-estimate.md 1절 현대 LPDDR의 낮은 값
+dram_high,pJ/bit,40,추정,"report/survey-3-architecture-22-layer-estimate.md 1절, Pedram 45 nm 논문 수치의 환산"
 dram_bandwidth,GB/s,12.8,가정,chip_inputs.csv의 LPDDR 이론 대역을 접근 상한으로 가정
 controller_bit_area,µm²/bit,6.384,가정,로컬 Nangate45 typical DFF_X1 4.522 + MUX2_X1 1.862. P 증분의 가중치 행 저장 모델
-old_arithmetic_mj,mJ/pair,68.616,추정,발표/조사5-사양셈-검토.md의 옛 산술 단가를 폭별 MAC에 곱함
-old_query_j,J/30,5.036,추정,발표/조사5-사양셈-검토.md의 높은 메모리 160줄 가정
+old_arithmetic_mj,mJ/pair,68.616,추정,report/survey-5-specification-review.md의 옛 산술 단가를 폭별 MAC에 곱함
+old_query_j,J/30,5.036,추정,report/survey-5-specification-review.md의 높은 메모리 160줄 가정
 old_query_s,s/30,2.54617836,추정,work/측정/dig/2026-11-29-지도채우기/dynamic_requests.csv
 dot8_dynamic_mw,mW,5.2734,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig5-linear-aw8q-4ns/power.rpt (cba3045. 기본 활동률, 4 ns)"
 dot8_leak_mw,mW,0.263599,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig5-linear-aw8q-4ns/power.rpt (cba3045. 기본 활동률, 4 ns)"

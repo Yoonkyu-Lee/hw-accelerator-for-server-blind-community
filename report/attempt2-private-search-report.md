@@ -1,6 +1,6 @@
 # On-Device Semantic Search Accelerator for a Server-Blind Community
 
-커뮤니티의 이름은 Hearsay다. 이 글은 과제문(`TASK.md`)의 평가 기준 아홉과 마지막 물음에 차례로 답한다. 숫자에는 표시를 붙였다. **측정**은 돌린 명령과 기기가 있는 것, **추정**은 합성 결과나 모형이나 남의 측정에서 옮긴 것, **어림**은 계산만 한 것이다. 기기는 따로 적지 않으면 Core Ultra 9 185H 노트북이다. 판단이 갈린 자리는 `결정.md`의 번호로 가리킨다.
+커뮤니티의 이름은 Hearsay다. 이 글은 과제문(`TASK.md`)의 평가 기준 아홉과 마지막 물음에 차례로 답한다. 숫자에는 표시를 붙였다. **측정**은 돌린 명령과 기기가 있는 것, **추정**은 합성 결과나 모형이나 남의 측정에서 옮긴 것, **어림**은 계산만 한 것이다. 기기는 따로 적지 않으면 Core Ultra 9 185H 노트북이다. 판단이 갈린 자리는 `DECISIONS.md`의 번호로 가리킨다.
 
 ## 먼저 결론
 
@@ -26,7 +26,7 @@
 
 되풀이된 막힘은 셋이었다. 회선이 연산보다 먼저 막힌다. 한 사람 몫의 일은 프로세서가 감당한다. 연산을 키우면 이미 있는 장치가 따라붙는다. 지금의 길은 이 셋을 피하려고 "일이 사람이 아니라 서재 크기에 붙는 연산"을 골랐다.
 
-참고한 논문과 저장소, 거기서 얻은 생각은 `발표/참고자료.md`에 하나씩 적었다. 뼈대는 Spiral(작은 통신의 PIR)이고, 견준 것은 SimplePIR, YPIR, Tiptoe, Wally, IVE, INSPIRE, RISE, OpenNTT, CoFHEE, Freenet darknet, OneSwarm이다.
+참고한 논문과 저장소, 거기서 얻은 생각은 `report/attempt3-references.md`에 하나씩 적었다. 뼈대는 Spiral(작은 통신의 PIR)이고, 견준 것은 SimplePIR, YPIR, Tiptoe, Wally, IVE, INSPIRE, RISE, OpenNTT, CoFHEE, Freenet darknet, OneSwarm이다.
 
 ## 2. 이용 체감: 무엇이 다른가
 
@@ -84,7 +84,7 @@
 
 ## 5. 프로토콜만으로 하는 탈중앙 커뮤니티의 구멍과 가속기
 
-조사한 것(`발표/참고자료.md`): Nostr는 접속한 릴레이가 내 주소와 내가 요청한 것을 본다. Mastodon과 Lemmy는 인스턴스 운영자가 본다. 토렌트는 같은 파일을 받는 모두가 주소를 본다(노트북 한 대로 103일에 1억 4,800만 주소, 논문 수치). SSB(Manyverse)는 2~3단계의 글을 통째로 복제해 읽은 것을 숨긴다. Freenet darknet과 OneSwarm은 아는 사람끼리만 잇는다.
+조사한 것(`report/attempt3-references.md`): Nostr는 접속한 릴레이가 내 주소와 내가 요청한 것을 본다. Mastodon과 Lemmy는 인스턴스 운영자가 본다. 토렌트는 같은 파일을 받는 모두가 주소를 본다(노트북 한 대로 103일에 1억 4,800만 주소, 논문 수치). SSB(Manyverse)는 2~3단계의 글을 통째로 복제해 읽은 것을 숨긴다. Freenet darknet과 OneSwarm은 아는 사람끼리만 잇는다.
 
 냉정한 결론은 이렇다. **가속기 없이는 메울 수 없는 구멍을 찾지 못했다**(결정 23, 조사의 결론).
 

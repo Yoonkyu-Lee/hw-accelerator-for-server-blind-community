@@ -15,6 +15,6 @@ COSTS = (
     ("CPU 전체", ALL_S / BASELINE_DOCS, BASELINE_SOURCE, PACKAGE_W),
     ("CPU 한 코어", SINGLE_S / BASELINE_DOCS, BASELINE_SOURCE, PACKAGE_W),
     ("내장 GPU", N / SEARCH_DOCS_PER_POLY / GPU_BYTES_PER_S + ALL_HOST_S / BASELINE_DOCS,
-     "추정: 의도.md의 Intel Arc 서재 처리량에 검색 기준선의 질의 받기, 읽기, 응답 싸기를 더함", PACKAGE_W),
+     "추정: INTENT.md의 Intel Arc 서재 처리량에 검색 기준선의 질의 받기, 읽기, 응답 싸기를 더함", PACKAGE_W),
     ("칩", None, "미정: 전체 RTL 사이클과 합성 주파수 대기", (None, "미정", "전력 미측정")),
 )

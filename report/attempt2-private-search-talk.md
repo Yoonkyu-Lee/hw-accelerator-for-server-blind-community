@@ -1,6 +1,6 @@
 # 발표: On-Device Semantic Search Accelerator for a Server-Blind Community
 
-장마다 한 가지만 말한다. 숫자의 표시는 리포트와 같다(측정, 추정, 어림). 근거는 `발표/리포트.md`와 `결정.md`에 있다.
+장마다 한 가지만 말한다. 숫자의 표시는 리포트와 같다(측정, 추정, 어림). 근거는 `report/리포트.md`와 `DECISIONS.md`에 있다.
 
 ---
 
