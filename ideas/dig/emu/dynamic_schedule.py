@@ -140,6 +140,31 @@ def workload(length, lines, aux=1, *, lateon=False):
     return tuple(stages)
 
 
+def activation_read_requests(stage_row):
+    """SRAM에 읽기를 내는 횟수. L16 원본의 ar_en은 380,352회다."""
+    transfers = stage_row["reads"]
+    name = stage_row["stage"]
+    if name=="attention":
+        keys = stage_row["score_writes"]
+        q_bytes = transfers["qkv"]-4*HEAD_WIDTH*keys
+        return {"qkv":q_bytes//(2*CHIP_LANES)+5*keys}
+    if stage_row["dot"]:
+        size = CHIP_LANES*(1 if stage_row["dot"]=="dot8" else 2)
+    elif name=="rotary" or name.startswith("residual") or name=="geglu":
+        size = 2*HEAD_WIDTH
+    else:
+        size = 2
+    return {key:ceildiv(value,size) for key,value in transfers.items()}
+
+
+def row_load_ticks(stage_row):
+    """한 클록에 가중치 16바이트를 싣는다. 주의의 Q도 같은 행 레지스터에 쓴다."""
+    if stage_row["stage"]=="attention":
+        q_bytes = stage_row["reads"]["qkv"]-4*HEAD_WIDTH*stage_row["score_writes"]
+        return q_bytes//(2*CHIP_LANES)
+    return stage_row["weights"]//CHIP_LANES
+
+
 def resident_fractions(length, capacity):
     """칩 주소 배치는 쌍 전체에서 고정. 끝에 걸친 영역의 접근은 균등하다고 둔다."""
     sizes = dict(n8=length*max(H,I), qkv=6*length*H, x=2*length*H, ctx=2*length*H,

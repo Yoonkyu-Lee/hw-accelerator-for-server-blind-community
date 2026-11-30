@@ -13,8 +13,8 @@ from pathlib import Path
 
 from chip_sizing import AREA_LIMIT_MM2, GRADE_DIVISORS, HERE, positive, write_rows
 from dynamic_schedule import (
-    H, I, LATEON_PROJECTIONS, LATEON_QUERY_TOKENS, VECTOR_POOL, bottleneck, ceildiv, lane_options,
-    resident_fractions, workload,
+    H, I, LATEON_PROJECTIONS, LATEON_QUERY_TOKENS, VECTOR_POOL, activation_read_requests, bottleneck, ceildiv,
+    lane_options, resident_fractions, row_load_ticks, workload,
 )
 from params import CHIP_LANES, MAP_LENGTHS, MAP_POWER_W, RESIDUAL_BITS
 from resolution import budgeted_time, read_rows
@@ -62,9 +62,10 @@ def module_mw(values, module, kind, proxy, *, area=None):
     return area*values[f"norm_{kind}_mw"]/values["norm_area_um2"]
 
 
-def hardware(values, lines, aux, sram, proxy, scale):
+def hardware(values, lines, aux, sram, proxy, scale, *, gated=False):
     # 동적 층은 좁고 넓은 줄을 함께 설치한다. 16×8은 넓은 줄의 동적 대리가격을 쓴다.
-    controller_area = values["controller_area_um2"]+(lines-1)*I*RESIDUAL_BITS*values["controller_bit_area"]
+    row_area = I*RESIDUAL_BITS*values["controller_bit_area"]
+    controller_area = values["controller_area_um2"]+(lines-1)*row_area
     logic_area = lines*(values["dot8_area_um2"]+values["dot16x16_area_um2"])+controller_area
     logic_area += aux*sum(values[f"{name}_area_um2"] for name in POST)
     area = logic_area/10**6+values[f"{sram}_area_mm2"]+values["act64_area_mm2"]+aux*values["points_area_mm2"]
@@ -73,8 +74,11 @@ def hardware(values, lines, aux, sram, proxy, scale):
     logic_leak += module_mw(values,"controller","leak",proxy,area=controller_area)
     sram_leak = values[f"{sram}_leak_mw"]+values["act64_leak_mw"]+aux*values["points_leak_mw"]
     power = {name:module_mw(values,name,"dynamic",proxy)*scale for name in (*POST,"dot8","dot16x8","dot16x16")}
+    controller_mw = module_mw(values,"controller","dynamic",proxy,area=controller_area)*scale
+    # 전력 추정치 가운데 행 레지스터의 몫만 활성 주기를 줄인다. 누설과 그 밖의 제어는 같다.
+    gated_mw = controller_mw*lines*row_area/controller_area if gated else D(0)
     return dict(area_mm2=area,leak_w=(logic_leak*scale+sram_leak)*MILLI,power_mw=power,
-                controller_mw=module_mw(values,"controller","dynamic",proxy,area=controller_area)*scale)
+                controller_mw=controller_mw-gated_mw,gated_mw=gated_mw)
 
 
 def residency_bytes(transfers, fractions):
@@ -101,12 +105,31 @@ def phase_bytes(length, lines, aux, sram_capacity, lateon):
     return tuple(rows)
 
 
-def phase_metrics(values, length, lines, aux, sram, hw, ns, bit_pj, *, lateon=False):
+def sram_wait_cycles(values, macro, stage, fractions):
+    """한 포트의 추가 읽기 클록. 32바이트를 넘는 요청은 여러 전송으로 센다."""
+    extra = values.get(f"{macro}_read_clocks",1)-1
+    waits = 0
+    if extra:
+        requests = activation_read_requests(stage)
+        port = int(values[f"{macro}_port_bytes"])
+        trans = {name:max(requests[name],ceildiv(payload,port)) for name,payload in stage["reads"].items()}
+        waits += extra*residency_bytes(trans,fractions)
+    waits += (values.get("act64_read_clocks",1)-1)*ceildiv(stage["coeff"],int(values["act64_port_bytes"]))
+    waits += (values.get("points_read_clocks",1)-1)*stage["score_reads"]
+    return waits
+
+
+def phase_metrics(values, length, lines, aux, sram, hw, ns, bit_pj, *, lateon=False, detail=False):
     reference = values["reference_ns"]*D("1e-12")  # mW × ns → J. 주기를 늘리면 순간 동적 전력만 낮아진다.
     power = hw["power_mw"]
-    for count,s,reads,writes,traffic in phase_bytes(length,lines,aux,int(values[f"{sram}_capacity"]),lateon):
+    capacity = int(values[f"{sram}_capacity"])
+    resident = resident_fractions(length,capacity)
+    for count,s,reads,writes,traffic in phase_bytes(length,lines,aux,capacity,lateon):
         outside = traffic["weights_b"]+traffic["coeff_load_b"]+traffic["act_spill_b"]
-        cycle_s = s["cycles"]*ns*NANO
+        waits = sram_wait_cycles(values,sram,s,resident)
+        cycles = s["cycles"]+waits
+        loaded = row_load_ticks(s)
+        cycle_s = cycles*ns*NANO
         dram_s = D(outside)/(values["dram_bandwidth"]*10**9)
         seconds = max(cycle_s,dram_s)
         # 타일 부하·대기에는 내적이 쉰다고 가정한다. AV와 두 표의 내부 읽기는 보조 합성 전력에 포함한다.
@@ -116,22 +139,29 @@ def phase_metrics(values, length, lines, aux, sram, hw, ns, bit_pj, *, lateon=Fa
         inside_j = access_j(values,sram,reads,writes)
         inside_j += access_j(values,"act64",s["coeff"],s["coeff_load"])
         inside_j += access_j(values,"points",traffic["score_read_b"],traffic["score_write_b"],payload=6)
-        yield dict(stage=s["stage"],layers=count,cycles=s["cycles"],seconds=seconds,
+        detail_fields = dict(sram_extra_cycles=waits,row_load_cycles=loaded) if detail else {}
+        yield dict(stage=s["stage"],layers=count,cycles=cycles,seconds=seconds,
                    dot_module=s["dot"],dot_lane_cycles=s["dot_ticks"],post_module=s["post"],post_cycles=s["post_ticks"],
                    dram_limited_s=max(D(0),dram_s-cycle_s),**traffic,projection_j=projection_j,
-                   post_j=post_ticks_j+table_j,controller_j=hw["controller_mw"]*s["cycles"]*reference,
+                   post_j=post_ticks_j+table_j,controller_j=(hw["controller_mw"]*cycles+hw["gated_mw"]*loaded)*reference,
+                   **detail_fields,
                    sram_j=inside_j,dram_j=outside*8*bit_pj*PICO,leak_j=hw["leak_w"]*seconds,
                    host_j=values["host_w"]*seconds,kind="추정",source=SOURCE)
 
 
-def evaluate(length, values, lines, aux, sram, budget, ns, bit_pj, proxy=True, scale=D(1), *, lateon=False):
-    hw = hardware(values,lines,aux,sram,proxy,scale)
+def evaluate(length, values, lines, aux, sram, budget, ns, bit_pj, proxy=True, scale=D(1), *, lateon=False, gated=False, continuous=False):
+    hw = hardware(values,lines,aux,sram,proxy,scale,gated=gated)
     rows = list(phase_metrics(values,length,lines,aux,sram,hw,ns,bit_pj,lateon=lateon))
     total = {k:sum(r["layers"]*r[k] for r in rows) for k in (*ENERGY_FIELDS,*TRAFFIC_FIELDS,"dram_limited_s")}
     energy = sum(total[k] for k in ENERGY_FIELDS)
     active = sum(r["layers"]*r["seconds"] for r in rows)
     standby = values["host_w"]+hw["leak_w"]
-    elapsed,used = budgeted_time(active,energy,standby,budget)
+    if continuous:
+        elapsed,used = active,energy
+        status = "연속 예산 부족" if energy>budget*active else "연속"
+    else:
+        elapsed,used = budgeted_time(active,energy,standby,budget)
+        status = "예산 부족" if used is None else "대기 포함" if elapsed>active else "연속"
     if used is not None:
         total["leak_j"] += (elapsed-active)*hw["leak_w"]
         total["host_j"] += (elapsed-active)*values["host_w"]
@@ -141,7 +171,7 @@ def evaluate(length, values, lines, aux, sram, budget, ns, bit_pj, proxy=True, s
                 area_mm2=hw["area_mm2"],active_s=active,seconds=elapsed,pairs_s=1/elapsed if elapsed else None,
                 busy_w=energy/active,watts=used/elapsed if elapsed else None,standby_w=standby,joules=used,
                 projection_cycles=cycles["projection"],post_cycles=cycles["post"],setup_cycles=cycles["setup"],**total,
-                status="예산 부족" if used is None else "대기 포함" if elapsed>active else "연속",
+                status=status,
                 kind="추정",source=SOURCE)
 
 
@@ -155,7 +185,7 @@ def balanced_aux(length, lines):
     return lines
 
 
-def choose(length, values, budget, ns, bit_pj, proxy=True, scale=D(1), *, memories=MEMORIES, area=AREA_LIMIT_MM2, continuous=False):
+def choose(length, values, budget, ns, bit_pj, proxy=True, scale=D(1), *, memories=MEMORIES, area=AREA_LIMIT_MM2, continuous=False, gated=False):
     best = None
     for sram in memories:
         for lines in lane_options():
@@ -163,7 +193,7 @@ def choose(length, values, budget, ns, bit_pj, proxy=True, scale=D(1), *, memori
                 hw = hardware(values,lines,aux,sram,proxy,scale)
                 if hw["area_mm2"]>area or hw["leak_w"]+values["host_w"]>=budget:
                     break
-                point = evaluate(length,values,lines,aux,sram,budget,ns,bit_pj,proxy,scale)
+                point = evaluate(length,values,lines,aux,sram,budget,ns,bit_pj,proxy,scale,gated=gated,continuous=continuous)
                 if continuous and point["status"]!="연속":
                     continue
                 if best is None or (point["pairs_s"],-point["area_mm2"]) > (best["pairs_s"],-best["area_mm2"]):
