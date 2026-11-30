@@ -1,28 +1,100 @@
 parameter,unit,value,kind,source
-mac_8,pJ/MAC,1.9,추정,Design Compiler gscl45nm 250 MHz 실제 활동률의 16곱 덧셈 나무. 발표/2차-리포트.md 5절
-wide_ratio,배,1.8,추정,같은 합성의 AW=16 활동률 결과. 발표/2차-리포트.md 5절
-mac_16x16,pJ/MAC,,미정,16×16 주의 내적 합성 대기
-wide_attention_fallback,배,2,가정,16×16 합성 전까지 16×8 단가에 곱함. RoPE·GeGLU의 곱에도 같은 단가를 적용
-multiplier_area,µm²,1180,추정,8비트 곱셈기의 합성 면적. 발표/2차-리포트.md 5절
-clock,MHz,250,추정,gscl45nm의 합성 목표 4 ns. 전체 층의 배치·배선은 미확인
-arithmetic_share,비율 항,61,추정,발표/조사3-구조-22층견적.md 3절의 AccelForge·CACTI
-activation_share,비율 항,31,추정,발표/조사3-구조-22층견적.md 3절의 활성값 왕복과 칩 안 이동
-weight_share_low,비율 항,5,추정,결정 113 및 발표/조사3-구조-22층견적.md의 가중치 읽기 범위 아래
-weight_share_high,비율 항,18,추정,결정 113 및 발표/조사3-구조-22층견적.md의 가중치 읽기 범위 위
-dram_energy,pJ/bit,10,가정,22층 견적의 DRAM 가정. MaxSim의 준비된 토큰 벡터 읽기에도 적용
-host_w,W,0.5,가정,지휘의 지도 지시문. 연산과 대기 모두 켜 둠
-idle_w,W,0.02,가정,기존 chip_inputs.csv의 임시 정적 전력. 연산과 대기 모두 켜 둠
-lines_per_aux,내적 줄/보조 회로 벌,16,가정,줄 무리마다 보조 회로를 복제. 보조 회로 하나의 결과도 함께 계산
-norm_passes,클록/원소,2,측정,e40c9fa Icarus work/측정/dig/2026-11-29-rtl16/pass.txt 정규화 두 흘림
-norm_overhead,클록/행,87,측정,e40c9fa Icarus 정규화 통계·제곱근과 역수 82 및 끝의 5
-softmax_passes,클록/키,2,측정,e40c9fa Icarus weighted_values의 두 흘림. AV를 포함
-softmax_overhead,클록/행,121,측정,e40c9fa Icarus weighted_values 행마다 파이프라인과 역수 및 64개 출력
-interp_throughput,값/클록,1,측정,e40c9fa Icarus interp 시험
-interp_latency,클록,2,측정,e40c9fa Icarus interp 시험
-geglu_latency,클록,5,측정,e40c9fa Icarus geglu 시험. 표 보간 포함
-rotary_latency,클록,2,측정,e40c9fa Icarus rotary 시험. 한 쌍/클록
-residual_latency,클록,2,측정,e40c9fa Icarus residual 시험. 한 원소/클록
-mean_overhead,클록/쌍,52,측정,e40c9fa Icarus mean_pool 시험. 역수 50 및 끝의 2
-scan_cycles,클록/원소,,미정,e40c9fa에는 동적 최댓값 모듈 없음
-scan_passes,클록/원소,2,가정,최댓값 한 번과 반올림·저장 한 번. 보조 회로 한 벌에 클록당 값 하나
-dram_bandwidth,GB/s,12.8,어림,chip_inputs.csv의 LPDDR5 이론 대역. MaxSim의 메모리 접근에만 적용
+reference_ns,ns,4,추정,"Design Compiler의 기본 활동률, gscl45nm clock"
+slow_ns,ns,4.42,추정,60db618 원본 timing.rpt의 4 ns 목표에서 약 0.42 ns 부족. cba3045 내적은 4 ns에 맞았고 이는 전체 층의 주기 민감도로 유지
+host_w,W,0.5,가정,"결정 124의 호스트 전력, 실행과 대기에 모두 적용"
+dram_low,pJ/bit,10,가정,발표/조사3-구조-22층견적.md 1절 현대 LPDDR의 낮은 값
+dram_high,pJ/bit,40,추정,"발표/조사3-구조-22층견적.md 1절, Pedram 45 nm 논문 수치의 환산"
+dram_bandwidth,GB/s,12.8,가정,chip_inputs.csv의 LPDDR 이론 대역을 접근 상한으로 가정
+controller_bit_area,µm²/bit,6.384,가정,로컬 Nangate45 typical DFF_X1 4.522 + MUX2_X1 1.862. P 증분의 가중치 행 저장 모델
+old_arithmetic_mj,mJ/pair,68.616,추정,발표/조사5-사양셈-검토.md의 옛 산술 단가를 폭별 MAC에 곱함
+old_query_j,J/30,5.036,추정,발표/조사5-사양셈-검토.md의 높은 메모리 160줄 가정
+old_query_s,s/30,2.54617836,추정,work/측정/dig/2026-11-29-지도채우기/dynamic_requests.csv
+dot8_dynamic_mw,mW,5.2734,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig5-linear-aw8q-4ns/power.rpt (cba3045. 기본 활동률, 4 ns)"
+dot8_leak_mw,mW,0.263599,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig5-linear-aw8q-4ns/power.rpt (cba3045. 기본 활동률, 4 ns)"
+dot8_area_um2,µm²,51128.358041,추정,work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig5-linear-aw8q-4ns/area.rpt (cba3045)
+dot16x16_dynamic_mw,mW,15.3191,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig5-linear-aw16q-4ns/power.rpt (cba3045. 기본 활동률, 4 ns)"
+dot16x16_leak_mw,mW,0.4626392,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig5-linear-aw16q-4ns/power.rpt (cba3045. 기본 활동률, 4 ns)"
+dot16x16_area_um2,µm²,90502.159414,추정,work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig5-linear-aw16q-4ns/area.rpt (cba3045)
+dot16x8_dynamic_mw,mW,10.4018,추정,"work/측정/dig/2026-11-29-합성-apporto/out/dig16-linear-hier-4ns/ (2f008a0. 총 10.64 mW에서 누설 분리. 이전 구조의 대리값) power.rpt 동적 전력, 기본 활동률"
+dot16x8_leak_mw,mW,0.236083,추정,work/측정/dig/2026-11-29-합성-apporto/out/dig16-linear-hier-4ns/ (2f008a0. 총 10.64 mW에서 누설 분리. 이전 구조의 대리값) power.rpt 셀 누설
+dot16x8_area_um2,µm²,46075.874494,추정,work/측정/dig/2026-11-29-합성-apporto/out/dig16-linear-hier-4ns/ (2f008a0. 총 10.64 mW에서 누설 분리. 이전 구조의 대리값) area.rpt
+norm_dynamic_mw,mW,7.5887,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-layer_norm-4ns/power.rpt (ca27375. 기본 활동률, 4 ns)"
+norm_leak_mw,mW,0.3588923,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-layer_norm-4ns/power.rpt (ca27375. 기본 활동률, 4 ns)"
+norm_area_um2,µm²,71394.609079,추정,work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-layer_norm-4ns/area.rpt (ca27375)
+attention_dynamic_mw,mW,,미정,같은 폭·구성의 Design Compiler 동적 전력 대기
+attention_leak_mw,mW,,미정,같은 폭·구성의 Design Compiler 셀 누설 대기
+attention_area_um2,µm²,898393.720002,추정,work/측정/dig/2026-11-29-합성-layer/stat_weighted_values.txt (W8A16. 지수 표 포함)
+rotary_dynamic_mw,mW,2.0508,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-rotary-4ns/power.rpt (ca27375. 기본 활동률, 4 ns)"
+rotary_leak_mw,mW,0.042448,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-rotary-4ns/power.rpt (ca27375. 기본 활동률, 4 ns)"
+rotary_area_um2,µm²,8135.784871,추정,work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-rotary-4ns/area.rpt (ca27375)
+residual_dynamic_mw,mW,3.8800,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-residual-4ns/power.rpt (ca27375. 기본 활동률, 4 ns)"
+residual_leak_mw,mW,0.0795372,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-residual-4ns/power.rpt (ca27375. 기본 활동률, 4 ns)"
+residual_area_um2,µm²,15661.010369,추정,work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-residual-4ns/area.rpt (ca27375)
+geglu_dynamic_mw,mW,,미정,같은 폭·구성의 Design Compiler 동적 전력 대기
+geglu_leak_mw,mW,,미정,같은 폭·구성의 Design Compiler 셀 누설 대기
+geglu_area_um2,µm²,182131.530000,추정,work/측정/dig/2026-11-29-합성-layer/stat_geglu.txt (GELU 표 포함)
+mean_dynamic_mw,mW,1.4108,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-mean_pool-4ns/power.rpt (ca27375. 기본 활동률, 4 ns)"
+mean_leak_mw,mW,0.1151579,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-mean_pool-4ns/power.rpt (ca27375. 기본 활동률, 4 ns)"
+mean_area_um2,µm²,22359.798568,추정,work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-mean_pool-4ns/area.rpt (ca27375)
+shift_dynamic_mw,mW,0.3343798,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-dyn_shift-4ns/power.rpt (ca27375. 기본 활동률, 4 ns) 이전 10비트 행 포트의 회로"
+shift_leak_mw,mW,0.0141836,추정,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-dyn_shift-4ns/power.rpt (ca27375. 기본 활동률, 4 ns) 이전 10비트 행 포트의 회로"
+shift_area_um2,µm²,2813.453441,추정,work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-dyn_shift-4ns/area.rpt (ca27375)
+interp_dynamic_mw,mW,,미정,같은 폭·구성의 Design Compiler 동적 전력 대기
+interp_leak_mw,mW,,미정,같은 폭·구성의 Design Compiler 셀 누설 대기
+interp_area_um2,µm²,172118.226000,추정,"work/측정/dig/2026-11-29-바닥셈/interp-yosys.txt, c4c70eb N=1025 BITS=6"
+controller_dynamic_mw,mW,,미정,같은 폭·구성의 Design Compiler 동적 전력 대기
+controller_leak_mw,mW,,미정,같은 폭·구성의 Design Compiler 셀 누설 대기
+controller_area_um2,µm²,203853.888000,추정,"work/측정/dig/2026-11-29-합성-layer/stat_layer.txt (b3e4293 P=1, 아래 모듈 블랙박스)"
+act16_capacity,B,16384,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_16384_256.cfg.out"
+act16_port_bytes,B,32,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_16384_256.cfg.out"
+act16_read_pj,pJ/access,13.5701,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_16384_256.cfg.out"
+act16_write_pj,pJ/access,41.1501,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_16384_256.cfg.out"
+act16_leak_mw,mW,22.49,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_16384_256.cfg.out"
+act16_area_mm2,mm²,0.0605984,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_16384_256.cfg.out"
+act64_capacity,B,65536,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_65536_256.cfg.out"
+act64_port_bytes,B,32,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_65536_256.cfg.out"
+act64_read_pj,pJ/access,36.2792,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_65536_256.cfg.out"
+act64_write_pj,pJ/access,81.0989,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_65536_256.cfg.out"
+act64_leak_mw,mW,83.8719,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_65536_256.cfg.out"
+act64_area_mm2,mm²,0.215375,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_65536_256.cfg.out"
+act256_capacity,B,262144,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_262144_256.cfg.out"
+act256_port_bytes,B,32,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_262144_256.cfg.out"
+act256_read_pj,pJ/access,99.7503,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_262144_256.cfg.out"
+act256_write_pj,pJ/access,123.173,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_262144_256.cfg.out"
+act256_leak_mw,mW,306.53,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_262144_256.cfg.out"
+act256_area_mm2,mm²,0.989868,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_262144_256.cfg.out"
+act512_capacity,B,524288,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c2_524288_256.cfg.out"
+act512_port_bytes,B,32,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c2_524288_256.cfg.out"
+act512_read_pj,pJ/access,145.156,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c2_524288_256.cfg.out"
+act512_write_pj,pJ/access,135.099,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c2_524288_256.cfg.out"
+act512_leak_mw,mW,586.635,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c2_524288_256.cfg.out"
+act512_area_mm2,mm²,2.04645,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c2_524288_256.cfg.out"
+act1024_capacity,B,1048576,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_1048576_256.cfg.out"
+act1024_port_bytes,B,32,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_1048576_256.cfg.out"
+act1024_read_pj,pJ/access,207.748,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_1048576_256.cfg.out"
+act1024_write_pj,pJ/access,197.69,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_1048576_256.cfg.out"
+act1024_leak_mw,mW,1173.27,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_1048576_256.cfg.out"
+act1024_area_mm2,mm²,4.18418,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_1048576_256.cfg.out"
+act4096_capacity,B,4194304,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_4194304_256.cfg.out"
+act4096_port_bytes,B,32,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_4194304_256.cfg.out"
+act4096_read_pj,pJ/access,440.055,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_4194304_256.cfg.out"
+act4096_write_pj,pJ/access,420.685,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_4194304_256.cfg.out"
+act4096_leak_mw,mW,4672.89,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_4194304_256.cfg.out"
+act4096_area_mm2,mm²,14.9537,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_4194304_256.cfg.out"
+points_capacity,B,4096,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_4096_64.cfg.out"
+points_port_bytes,B,8,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_4096_64.cfg.out"
+points_read_pj,pJ/access,3.3181,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_4096_64.cfg.out"
+points_write_pj,pJ/access,6.04183,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_4096_64.cfg.out"
+points_leak_mw,mW,6.10492,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_4096_64.cfg.out"
+points_area_mm2,mm²,0.015032,추정,"HewlettPackard CACTI 45 nm 단일 뱅크 itrs-hp 360 K, ~/bl/cacti/runs/c_0.045_4096_64.cfg.out"
+clock_tree,J,,미정,배치 뒤 CTS 추가분
+routed_wires,J,,미정,실배선 동적·정적 전력
+controller_glitch,J,,미정,논리 프록시의 활동률과 실제 제어 글리치 차이
+embedding,J,,미정,토큰 임베딩과 초기 정규화의 칩 외 준비
+tokenization,J,,미정,문자열 토큰화
+lookup,J,,미정,색인 구축·후보 조회·저장장치
+dram_idle,W,,미정,외부 DRAM 유휴·다중 뱅크의 추가 에너지
+lateon_l2,J,,미정,LateOn L2와 유사도 최대 비교·플래시 쓰기
+paper_area,mm²,,미정,RTL 배치와 메모리 뱅킹 및 공급망의 실제 면적
+full_layer_power,W,,미정,동적 1152폭과 바깥 반복을 넣은 층·전체 칩의 합성 및 실효 대역
+activity_factors,비율,,미정,현재 폭과 되돌리기 구조에서 실제 데이터로 기록한 SAIF 전력

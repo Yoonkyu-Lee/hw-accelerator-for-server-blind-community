@@ -2,15 +2,14 @@
 
 실행: python ideas/dig/emu/import_costs.py --measurements work/측정/dig --out ideas/dig/emu/costs.csv
 RAPL 원본이 있으면 CPU 전체와 GPU의 GTE 256토큰 시간·전력을 같은 창에서 가져온다.
-다른 실행의 실측 전력은 미정이다. GTE의 두 낮은 모형 점은 MAC 비례 추정이다.
+칩의 GTE 256토큰 사양에서 더 짧은 길이도 계산한다. Ettin의 칩 실행 비용은 미정이다.
 """
 import argparse
-from decimal import Decimal as D
 from pathlib import Path
 from statistics import median
 
 from dynamic_sizing import (
-    HERE, LATEON_QUERY_TOKENS, estimate, grades, hybrid_extra, idle, read_inputs, workload,
+    HERE, LATEON_QUERY_TOKENS, estimate, grades, hybrid_extra, read_inputs,
 )
 from import_quality import read, source
 from resolution import ALL_LENGTHS, COST_FIELDS, MAP_LENGTHS, UNKNOWN, write_rows
@@ -97,27 +96,29 @@ def measured_costs(root):
         yield row("npu","rerank","gte",256,origin=origin)
 
 
-def chip_costs(root,values):
-    model = read(root/"2026-11-29-모형고르기"/"pick.json")["summary"]
+def chip_costs(values):
     for device,grade in grades(values).items():
-        spec=f'{grade["lines"]}줄과 보조 {grade["aux_sets"]}벌, dynamic_inputs.csv의 메모리 높음'
-        yield row(device,"idle",seconds=1,watts=idle(values),origin="초당 비용의 단위",
-                  power_origin="호스트 0.5 W와 칩 대기 0.02 W (dynamic_inputs.csv)",kind="가정")
+        if "lines" not in grade:
+            yield row(device,"idle",origin="단계와 메모리로 다시 낸 2 W 사양이 없음")
+            continue
+        spec=(f'{grade["lines"]}줄, 보조 {grade["aux_sets"]}벌, 활성 {grade["sram"]}, '
+              f'{grade["period_ns"]} ns, DRAM {grade["dram_pj_bit"]} pJ/bit '
+              '(dynamic_inputs.csv. Yosys 면적 전력 가정 포함, 실행 구간에서 지도 예산으로 환산)')
+        yield row(device,"idle",seconds=1,watts=grade["standby_w"],origin="초당 비용의 단위",
+                  power_origin="호스트 가정과 DC·CACTI 누설, 미정의 논리 누설은 Yosys 면적 대리값",
+                  kind="가정",power_kind="추정")
         for length in ALL_LENGTHS:
-            pair = estimate(workload(length,values),values,grade)
-            yield row(device,"rerank","gte",length,pair["seconds"],pair["watts"],origin=spec,kind="추정")
+            pair = estimate(length,values,grade)
+            yield row(device,"rerank","gte",length,pair["active_s"],pair["busy_w"],origin=spec,kind="추정")
             for name in ETTIN:
-                ratio=D(model[name]["macs_256"])/model["gte"]["macs_256"]
-                origin=f"{spec} 및 pick.json의 MAC 비례 환산. 같은 폭·후처리 비율 가정. 정수 품질과 실효 속도 미정"
-                yield row(device,"rerank",name,length,pair["seconds"]*ratio,pair["watts"],
-                          origin=origin,kind="어림")
+                yield row(device,"rerank",name,length,origin="Ettin의 칩 단계·메모리 접근·정수 품질 미정")
         for query in LATEON_QUERY_TOKENS:
             extra,joules=hybrid_extra(query,values,grade)
-            yield row(device,"vectors",f"lateon/int8-q{query}",256,extra,joules/extra,kind="추정",
-                      origin=f"{spec}. LateOn 물음과 준비된 벡터 100건 MaxSim. 색인과 플래시 비용 미정")
-        doc=estimate(workload(max(MAP_LENGTHS),values,lateon=True),values,grade)
-        yield row(device,"embed",seconds=doc["seconds"],watts=doc["watts"],kind="추정",
-                  origin=f"{spec}. LateOn 256토큰에 GTE 폭을 옮김. L2·쓰기·저장 대기 미정")
+            yield row(device,"vectors",f"lateon/int8-q{query}",max(MAP_LENGTHS),extra,joules/extra,kind="추정",
+                      origin=f"{spec}. LateOn 물음과 준비된 벡터 MaxSim. 색인과 플래시 비용 미정")
+        doc=estimate(max(MAP_LENGTHS),values,grade,lateon=True)
+        yield row(device,"embed",seconds=doc["active_s"],watts=doc["busy_w"],kind="추정",
+                  origin=f"{spec}. LateOn에 GTE 폭을 옮김. L2·쓰기·저장 대기 미정")
 
 
 def main():
@@ -126,7 +127,7 @@ def main():
     cli.add_argument("--inputs",type=Path,default=HERE/"dynamic_inputs.csv")
     cli.add_argument("--out",type=Path,required=True)
     args=cli.parse_args()
-    device=[*measured_costs(args.measurements),*chip_costs(args.measurements,read_inputs(args.inputs))]
+    device=[*measured_costs(args.measurements),*chip_costs(read_inputs(args.inputs))]
     args.out.parent.mkdir(parents=True,exist_ok=True)
     write_rows(args.out,COST_FIELDS,device)
     print(f"비용 {len(device)}행을 옮김 ({args.out})")
