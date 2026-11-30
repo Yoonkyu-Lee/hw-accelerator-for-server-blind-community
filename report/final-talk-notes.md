@@ -1,51 +1,51 @@
-# 최종 발표: 쉬운 판 (여덟 장, 5분)
+# Final presentation: accessible version (eight slides, five minutes)
 
-슬라이드는 `report/final-talk.pptx`다(제안서의 원본 위에 얹었고, 장마다 말할 글이 영어로 발표자 노트에 있다). 이 글은 그 짜임과, 슬라이드에 적은 말이 기록과 맞는지 대조한 표다. 듣는 사람이 5분 안에 따라올 수 있게 숫자를 줄이고, 남긴 숫자에는 뜻을 붙였다.
+Slides are in `report/final-talk.pptx`, built on the original proposal, with English speaker notes for each slide. This document describes the structure and cross-checks slide statements against the record. Numbers were reduced so listeners can follow in five minutes, and retained numbers have explanations.
 
-## 짜임
+## Structure
 
-| 장 | 제목 | 한 가지 말 | 남긴 숫자 | 시간 |
+| Slide | Title | One message | Numbers retained | Time |
 |---|---|---|---|---|
-| 1 | 제목 | 세 번 물었고 세 번 다 "아직 아니다"였다 | 없음 | 15초 |
-| 2 | Problem, Motivation, Objectives (제안서 그대로) | 운영자가 없으면 내 기기가 일해야 한다. 그 일을 싸게 하는 칩이 필요한가 | 없음 | 25초 |
-| 3 | We Tried Three Chips | 세 칩: 스팸 증명 검사, 숨긴 검색, 깊게 읽기 | 2배와 5배(둘째 시도) | 50초 |
-| 4 | Does Reading Deeper Find Better Results? | 깊게 읽으면 검색 결과가 좋아진다 | +29%, +35%, 0.34 → 0.44 | 40초 |
-| 5 | We Built the Chip and Checked It | 회로를 만들었고 소프트웨어의 정답과 똑같은 값을 낸다 | 13모듈, 층 하나, 10분 | 35초 |
-| 6 | But the Chip Is Not Better | 노트북의 내장 그래픽이 훨씬 빠르다. 까닭은 메모리다 | 16초 대 0.9초 대 4.2초, 19배, 0.7초 → 16초 | 45초 |
-| 7 | When Is a Custom Chip Worth It? | 조건 셋과, 시도마다 어느 조건에서 걸렸는가 | 없음 | 45초 |
-| 8 | If We Did It Again | 만들기 전에 재라. 입력이 센서에서 새로 태어나는 일을 골라라 | 0.83초 → 0.07초 | 45초 |
+| 1 | Title | We asked three times, and all three answers were “not yet” | None | 15 seconds |
+| 2 | Problem, Motivation, Objectives (unchanged from proposal) | Without an operator my device must work. Is a chip needed to make that work cheap? | None | 25 seconds |
+| 3 | We Tried Three Chips | Three chips: spam-proof verification, private search, deep reading | 2× and 5×, second attempt | 50 seconds |
+| 4 | Does Reading Deeper Find Better Results? | Deep reading improves search results | +29%, +35%, 0.34 → 0.44 | 40 seconds |
+| 5 | We Built the Chip and Checked It | We built circuitry that produces exactly the software's golden values | 13 modules, one layer, 10 minutes | 35 seconds |
+| 6 | But the Chip Is Not Better | Laptop integrated graphics is much faster; memory is the reason | 16 seconds versus 0.9 versus 4.2, 19×, 0.7 seconds → 16 seconds | 45 seconds |
+| 7 | When Is a Custom Chip Worth It? | Three conditions and where each attempt ran into a condition | None | 45 seconds |
+| 8 | If We Did It Again | Measure before building. Choose work whose input is freshly created at a sensor | 0.83 seconds → 0.07 seconds | 45 seconds |
 
-## 지표의 뜻 (슬라이드에 적은 말)
+## Meaning of metrics (wording on slides)
 
-- **위 10건의 품질(nDCG@10)**: 0에서 1 사이. 1이면 가장 좋은 답이 모두 맨 위에 있다. 4장에서만 쓴다.
-- **물음 하나에 답하는 시간(초)**: 6장의 막대 그림. 낮을수록 좋다.
-- **정답과 비트까지 같다**: 회로가 소프트웨어의 정답과 정확히 같은 숫자를 낸다. 5장.
-- 에너지의 숫자(J, pJ)와 합성의 면적은 슬라이드에서 뺐다. "에너지로도 이기지 못했다"와 "자료를 옮기는 값이 계산의 5~12배"라는 말만 남겼다. 물으면 리포트의 숫자로 답한다.
+- **Quality of the top 10 (nDCG@10):** between 0 and 1; at 1, all the best answers are at the top. Used only on slide 4.
+- **Time to answer one query (seconds):** bar chart on slide 6. Lower is better.
+- **Bit-exact to the golden model:** circuitry produces exactly the same numbers as the software golden result. Slide 5.
+- Energy figures (J, pJ) and synthesis area were removed from slides. Only “it did not win on energy either” and “moving data costs 5–12× computation” remain. Answer questions with report figures.
 
-## 세 시도의 대조 (슬라이드의 말이 기록과 맞는가)
+## Cross-checking the three attempts (do slide statements match the record?)
 
-앞의 판은 시도의 차례를 틀리게 적었다(숨긴 검색을 첫 시도로, 이론 토론을 둘째로). 사용자가 바로잡았고 기록으로 확인했다.
+The earlier version gave the attempts in the wrong order, calling private search first and theoretical discussion second. The user corrected this and the record was checked.
 
-| 시도 | 어디 | 슬라이드의 말 | 확인한 기록 | 맞는가 |
+| Attempt | Location | Slide statement | Record checked | Match? |
 |---|---|---|---|---|
-| 1. 스팸 증명 검사와 인코더의 칩 (늘 켜 둔 집의 박스) | 다른 저장소 `asu-eee-598-ahsml-fa26-notes/project` | 평소에는 노트북으로 넉넉하다 | 그 저장소 `README.md`: "On an ordinary day the box is easy … a laptop NPU already meets the backlog goal" | 맞음 |
-| | | 칩은 스팸이 몰릴 때에만 뜻이 있었다 | 같은 곳: "The box is defined by a spam flood: about 12,000 anonymous proofs per second" | 맞음 |
-| | | 단순한 연결 규칙으로 Raspberry Pi가 거의 다 버텼다 | `docs/chip.md` 17행과 `LEDGER.md` D1, `journal/cp/CP35.md`: 연결 정책 아래 칩 없는 Pi 5가 대부분의 구간을 버티고, 칩만 통과하는 띠는 좁다(모형의 추정) | 맞음. 모형의 추정이라는 것은 물으면 말한다 |
-| | | (말하지 않은 것) RTL은 곱셈기 하나뿐이고 나머지는 모형이다 | `README.md` "Only the multiplier has RTL" | 물으면 답한다 |
-| 2. 숨긴 검색의 칩 (익명성) | 이 저장소 `ideas/archive/blind-shelf`, `report/attempt2-private-search-report.md` | 회로가 소프트웨어와 정확히 같았다 | 1차 리포트 "정답과 비트까지 같은 RTL" | 맞음 |
-| | | 많아야 2배쯤 빠르고 선은 5배였다 | 1차 리포트 9행: 칩이 맡는 연산이 조회의 35.6~55.1%라 0초에 끝내도 약 2.2배가 한계, 합격선 5배 | 맞음 |
-| 3. 깊게 읽는 칩 (정보 발굴) | 이 저장소 `ideas/dig`, `report/attempt3-deep-reading-report.md` | +29%, +35% | `ideas/dig/INTENT.md`의 첫 관문 표: fiqa 0.343 → 0.441, arguana 0.454 → 0.613 | 맞음 |
-| | | 작은 모형은 도움이 안 됐다 | 같은 표: 작은 모형은 자료 셋에서 값싼 방식보다 낮다 | 맞음 |
-| | | 13모듈, 실제 모형의 층 하나가 정확히 같다 | `DECISIONS.md` 123, 129. 실제 가중치의 층은 "전부 16비트"의 정답으로 맞춘 것 | 맞음 |
-| | | 16초 대 0.9초(19배), 4.2초 | `DECISIONS.md` 125, 128: 칩 16~17초(추정), 내장 그래픽 0.86초, 프로세서 4.2초(측정에서 어림) | 맞음. 칩은 추정, 노트북은 측정이라고 슬라이드 아래에 적었다 |
-| | | 첫 예상 0.7초 → 16초 | `report/attempt3-deep-reading-report.md` 6절의 셈의 차례 | 맞음 |
-| | | 자료를 옮기는 값이 계산의 5~12배 | `DECISIONS.md` 128: 산술 44 mJ, 바깥 메모리 234~522 mJ | 맞음 (5.3~11.9배) |
-| 덧붙임. 고르는 칩 | 이 저장소 `ideas/sift` | 0.83초 → 0.07초, 반나절에 닫음 | `ideas/sift/INTENT.md`, `DECISIONS.md` 134~135 | 맞음 |
+| 1. Spam-proof verification and encoder chip (always-on home box) | Other repository `asu-eee-598-ahsml-fa26-notes/project` | A laptop is sufficient normally | That repository's `README.md`: “On an ordinary day the box is easy … a laptop NPU already meets the backlog goal” | Yes |
+| | | The chip mattered only during a spam flood | Same source: “The box is defined by a spam flood: about 12,000 anonymous proofs per second” | Yes |
+| | | A Raspberry Pi handled nearly all of it using a simple connection rule | `docs/chip.md` line 17, `LEDGER.md` D1, `journal/cp/CP35.md`: under connection policy a Pi 5 without a chip handles most regions and the band only a chip passes is narrow (model estimate) | Yes. Explain it is a model estimate if asked |
+| | | Not stated: only one multiplier is RTL; the rest is a model | `README.md`: “Only the multiplier has RTL” | Answer if asked |
+| 2. Private-search chip (anonymity) | This repository: `ideas/archive/blind-shelf`, `report/attempt2-private-search-report.md` | The circuit matched software exactly | First report: “bit-exact RTL to the golden model” | Yes |
+| | | At most about 2× faster; line was 5× | First report line 9: operations handled by the chip are 35.6–55.1% of a lookup, so even zero time caps speedup at about 2.2×; pass line 5× | Yes |
+| 3. Deep-reading chip (information discovery) | This repository: `ideas/dig`, `report/attempt3-deep-reading-report.md` | +29%, +35% | First-gate table in `ideas/dig/INTENT.md`: fiqa 0.343 → 0.441, arguana 0.454 → 0.613 | Yes |
+| | | The small model did not help | Same table: small model is below cheap retrieval on three datasets | Yes |
+| | | 13 modules, one layer of the actual model matches exactly | `DECISIONS.md` 123, 129. The layer with actual weights matched the all-16-bit golden model | Yes |
+| | | 16 seconds versus 0.9 seconds (19×), 4.2 seconds | `DECISIONS.md` 125, 128: chip 16–17 seconds (estimated), integrated graphics 0.86 seconds, processor 4.2 seconds (rough from measurement) | Yes. Slide footnote says chip estimated and laptop measured |
+| | | First estimate 0.7 seconds → 16 seconds | Sequence of calculations in `report/attempt3-deep-reading-report.md` section 6 | Yes |
+| | | Moving data costs 5–12× computation | `DECISIONS.md` 128: arithmetic 44 mJ, external memory 234–522 mJ | Yes (5.3–11.9×) |
+| Supplement: selection chip | This repository: `ideas/sift` | 0.83 seconds → 0.07 seconds, closed in half a day | `ideas/sift/INTENT.md`, `DECISIONS.md` 134–135 | Yes |
 
-## 물으면 답할 것
+## Answers if asked
 
-- "첫 시도의 칩은 어디까지 만들었나": 곱셈기 하나를 RTL로 합성했고 나머지는 모형이다.
-- "실제 크기로 끝까지 돌렸나": 아니다. 층 하나까지다. 22층을 도는 바깥 제어는 만들지 못했다.
-- "에너지는": 칩은 30건에 18~28 J(추정), 내장 그래픽은 9.9~39 J(측정, 참고값). 경계가 달라 낫다고 말하지 않는다.
-- "왜 30건인가": 100건과 통계로 구별되지 않아 고른 점이고, 결과를 본 뒤에 골랐다.
-- "같은 체급의 NPU와는": 견주지 못했다. 이 노트북의 NPU는 이 모형을 돌리지 못했다.
+- “How much of the first attempt's chip was built?” One multiplier was synthesized in RTL; the rest is a model.
+- “Did it run end to end at actual size?” No. Only one layer. Outer control for all 22 layers was not built.
+- “What about energy?” Chip 18–28 J for 30 candidates (estimated); integrated graphics 9.9–39 J (measured, reference values). Boundaries differ, so do not claim superiority.
+- “Why 30 candidates?” This point was chosen after seeing results because it was statistically indistinguishable from 100.
+- “Compared with a same-class NPU?” We could not compare. This laptop's NPU could not run the model.

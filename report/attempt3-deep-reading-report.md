@@ -1,81 +1,81 @@
-# 2차 리포트: 연산력으로 파는 발굴 (dig)
+# Second report: discovery powered by computation (dig)
 
-2026-11-30 01:30 UTC, 12시간 과제의 끝 판이다. 하지 못한 것은 "하지 못했다"고 적었다. 숫자의 표시: **측정**(이 노트북 Core Ultra 9 185H에서 돌린 것), **추정**(합성과 도구의 값), **어림**(계산만 한 것), **논문 수치**. 원본은 `work/측정/dig/`에, 조사의 원문은 이 폴더의 `조사*-*.md`에, 판단의 기록은 `DECISIONS.md` 68~129에 있다. 합친 main(ca61df1)에서 `python tools/check.py`가 통과한다(측정).
+2026-11-30 01:30 UTC, final version of the 12-hour assignment. Unfinished work is identified as unfinished. Number labels: **measured** (run on this Core Ultra 9 185H laptop), **estimated** (synthesis and tool values), **rough** (calculation only), **published**. Raw data is in `work/측정/dig/`, original research documents are `survey-*.md` in this folder, and judgments are in `DECISIONS.md` 68–129. `python tools/check.py` passes on merged main (ca61df1), measured.
 
-## 한 줄
+## In one sentence
 
-손에 드는 기기 안에서, 운영자가 골라 준 대로가 아니라 내 기준으로 원본을 직접 깊게 읽어 더 건진다. 깊게 읽는 일은 22층짜리 인코더(1억 5천만 매개변수)가 해야 값을 한다는 것을 재서 보였다. 그 인코더를 도는 정수 칩은 층 하나까지 정답과 비트까지 같게 만들었으나, 칩이 같은 일을 기존 장치보다 잘한다는 것은 보이지 못했다.
+A handheld device directly and deeply reads original sources against my own criteria instead of an operator's selections, finding more. Measurements show that deep reading adds value when performed by a 22-layer, 150-million-parameter encoder. An integer chip running the encoder was made bit-exact through one layer, but we did not show that it performs the same work better than existing devices.
 
-## 무엇을 주장하고 무엇을 주장하지 않는가
+## What we do and do not claim
 
-- 주장한다: 충분히 큰 모형으로 깊게 읽으면 값싼 검색보다 더 건진다(자료 넷에서 측정). 그 일을 하는 칩의 모듈 열둘과 층 하나가 정수 정답과 비트까지 같다(측정).
-- 주장하지 못한다: 칩이 필요하다는 것. 미리 적은 기대 사양(2 W에서 초당 100쌍)에 못 미쳤고(초당 1.8쌍쯤, 추정), 이 노트북의 내장 그래픽보다 느리며 에너지로도 낫다고 할 수 없다.
-- 깨진 것을 그대로 적는다: 작은 모형으로 바꾸는 길은 합격선에 0.002 모자랐다. 가운데 층에서 후보를 버리는 길은 두 번 닫았다. "받아 둘 때 깊게 색인할수록 더 건진다"는 일반 주장으로 서지 않았다. 칩의 에너지의 셈은 세 번 고쳤고 처음의 어림은 20~50배 낙관이었다(30건에 0.65~0.86초라던 것이 16~37초).
+- Claimed: deep reading with a sufficiently large model finds more than cheap search (measured on four datasets). Twelve chip modules and one layer match the integer golden model bit for bit (measured).
+- Not established: a chip is needed. It missed the prewritten target of 100 pairs/s at 2 W, achieving about 1.8 pairs/s (estimated), is slower than this laptop's integrated graphics, and cannot be claimed better on energy.
+- Record failures unchanged: a smaller model missed the pass line by 0.002. Intermediate candidate dropping was closed twice. “Deeper indexing at ingestion finds more” did not hold as a general claim. Chip energy was recalculated three times; the initial estimate was 20–50× optimistic, from 0.65–0.86 seconds for 30 candidates to 16–37 seconds.
 
-## 1. 깊게 볼수록 더 건지는가 (첫 관문, 통과)
+## 1. Does deeper reading find more? (first gate, passed)
 
-합격선과 판정에 쓰는 구성은 결과를 보기 전에 적었다. 품질은 nDCG@10, 물음 100개씩, 값싼 방식(낱말 검색과 작은 임베딩의 혼합)의 상위 100건을 다시 읽는다. 입력은 256토큰. 모두 측정.
+Pass lines and the verdict configuration were written before results. Quality is nDCG@10, 100 queries per dataset, reranking the top 100 from cheap retrieval combining lexical search and small embeddings. Input is 256 tokens. All measured.
 
-| 자료 | 관계 | 값싼 방식 | 작은 모형(2천만) 100건 | 중간 모형(1억 5천만) 100건 | 중간 대 값싼 |
+| Dataset | Relationship | Cheap | Small model (20M), 100 | Medium model (150M), 100 | Medium vs. cheap |
 |---|---|---|---|---|---|
-| fiqa | 물음과 답 | 0.343 | 0.326 | 0.441 | +28.7% |
-| webmasters | 같은 물음 찾기 | 0.415 | 0.373 | 0.452 | +8.9% |
-| scifact | 주장의 근거 | 0.738 | 0.695 | 0.761 | +3.0% |
-| arguana | 주장과 반론 | 0.454 | 0.472 | 0.613 | +34.9% |
+| fiqa | Question and answer | 0.343 | 0.326 | 0.441 | +28.7% |
+| webmasters | Find same question | 0.415 | 0.373 | 0.452 | +8.9% |
+| scifact | Evidence for a claim | 0.738 | 0.695 | 0.761 | +3.0% |
+| arguana | Claim and counterargument | 0.454 | 0.472 | 0.613 | +34.9% |
 
-- 작은 모형은 값싼 방식보다 못한 자료가 셋이다. 깊게 읽는 것 자체가 아니라 충분히 큰 모형으로 읽는 것이 값을 한다.
-- 다른 손(Sol)이 원본에서 따로 셈해 표가 맞음을 확인했다.
+- The small model is worse than cheap retrieval on three datasets. Value comes from a sufficiently large model, not deep reading itself.
+- Another person, Sol, independently recalculated the table from the original data and confirmed it.
 
-## 2. 어디까지 줄일 수 있는가 (읽는 양 × 쌍 하나의 연산)
+## 2. How far can work be reduced? (amount read × computation per pair)
 
-같은 계기에서 여덟 모형, 입력 길이 셋, 읽는 건수 넷을 쟀다(품질은 측정, 곱의 수는 어림).
+Measured eight models, three input lengths, and four candidate counts with the same instrument (quality measured, multiplication counts rough).
 
-| 운용점 | 네 자료 평균 nDCG@10 | 물음 하나의 곱 | 비고 |
+| Operating point | Mean nDCG@10 across four datasets | Multiplications per query | Note |
 |---|---|---|---|
-| 중간 모형 256토큰 100건 | 0.566 | 약 2조 4,800억 | 처음 정한 기준 |
-| 중간 모형 256토큰 30건 | 0.557 | 약 7,400억 | 네 자료 모두 기준과의 차이의 95% 구간이 0을 걸친다. **칩의 기준 운용점**(결과를 본 뒤 고른 점) |
-| 중간 모형 256토큰 10건 | 0.537 | 약 2,400억 | fiqa, arguana에서 벗어남 |
-| ettin 68M 256토큰 100건 | 0.544 | 약 1조 1,700억 | 합격선(0.546)에 0.002 모자람 |
-| ettin 32M 256토큰 10건 | 0.532 | 약 290억 | 낮은 등급의 점 |
-| 길이를 128로 자름 | 0.508~0.519 | | 모든 모형이 0.03~0.06을 잃는다 |
+| Medium model, 256 tokens, 100 candidates | 0.566 | About 2.48 trillion | Original baseline |
+| Medium model, 256 tokens, 30 candidates | 0.557 | About 740 billion | 95% interval for difference from baseline crosses zero on all four. **Chip operating point**, selected after results |
+| Medium model, 256 tokens, 10 candidates | 0.537 | About 240 billion | Differs on fiqa and arguana |
+| ettin 68M, 256 tokens, 100 candidates | 0.544 | About 1.17 trillion | 0.002 short of 0.546 pass line |
+| ettin 32M, 256 tokens, 10 candidates | 0.532 | About 29 billion | Lower-tier point |
+| Truncate length to 128 | 0.508–0.519 | | All models lose 0.03–0.06 |
 
-- 옛 꼴의 작은 재순위 모형 다섯(MiniLM, jina v1, mxbai v1)은 값싼 방식에도 진다. 출판자의 순위표(ettin 68M이 중간 모형보다 높다)는 우리 자료에서 재현되지 않았다.
-- 닫은 길: 가운데 층에서 후보 버리기(6층 모형과 22층 모형에서 각각 불합격. 점수를 믿을 만한 층이 뒤쪽 3분의 1에서야 온다). 작은 모형을 앞에 한 단 더 달기(0.506, 0.550으로 오히려 낮음).
+- Five older small rerankers (MiniLM, jina v1, mxbai v1) lose even to cheap retrieval. The publisher's ranking, ettin 68M above the medium model, was not reproduced on our data.
+- Closed paths: intermediate-layer candidate dropping failed in both six- and 22-layer models; scores become reliable only in the final third. Adding a small model as an earlier stage was worse at 0.506 and 0.550.
 
-## 3. 받아 둘 때 미리 읽어 두기 (경계, 그리고 자료에 따라 다르다)
+## 3. Pre-reading at ingestion (borderline, and dataset-dependent)
 
-글을 받아 둘 때 토큰마다의 벡터를 만들어 저장하고(LateOn, 같은 22층 뼈대), 물음 때는 값싼 비교(MaxSim)만 한다. 모두 측정, 곱은 어림.
+At ingestion, generate and store a vector per token (LateOn, the same 22-layer backbone), then perform only cheap comparison (MaxSim) at query time. All measured; multiplication counts rough.
 
-| 구성(고정 후보 100건) | fiqa | webmasters | scifact | arguana | 평균 | 물음 하나의 곱 |
+| Configuration (100 fixed candidates) | fiqa | webmasters | scifact | arguana | Mean | Multiplications per query |
 |---|---|---|---|---|---|---|
-| 깊게 읽기 100건 | 0.441 | 0.452 | 0.761 | 0.613 | 0.566 | 1 |
-| 토큰 벡터만 | 0.461 | 0.482 | 0.771 | 0.440 | 0.539 | 약 1/1,000 |
-| 토큰 벡터(int8) + 깊게 읽기 10건 | 0.455 | 0.459 | 0.772 | 0.555 | 0.560 | 1/10 |
+| Deep read 100 | 0.441 | 0.452 | 0.761 | 0.613 | 0.566 | 1 |
+| Token vectors only | 0.461 | 0.482 | 0.771 | 0.440 | 0.539 | About 1/1,000 |
+| Token vectors (int8) + deep read 10 | 0.455 | 0.459 | 0.772 | 0.555 | 0.560 | 1/10 |
 
-- 미리 정한 합격선(평균이 0.01 넘게 낮지 않고 곱이 5분의 1 이하)에는 한 구성만, 경계에서 닿았다(같은 구성을 fp16으로 두면 0.002 모자란다).
-- 자료 셋에서는 받아 둘 때의 토큰 벡터만으로 깊게 읽기 100건보다 높다. 반론 찾기(arguana)에서는 값싼 방식보다도 낮고, 거기서는 물음 때의 깊게 읽기가 이긴다.
-- 원본 전체에서 찾는 "색인의 깊이의 사다리"(낱말 검색, 정적 임베딩, 작은 인코더, 중간 인코더, 토큰 벡터 둘)는 합격선에 못 미쳤다. scifact에서는 토큰 벡터가 작은 인코더보다 0.22 높지만 arguana에서는 같고, 단의 순서가 고르게 오르지 않는다. 물음 길이를 고쳐 한 번 다시 쟀고 판정은 같았다.
-- 그래서 이렇게만 적는다: 같은 인코더 칩이 두 자리(받아 둘 때의 글 읽기, 물음 때의 소수의 깊게 읽기)의 깊이를 올리고, 어느 쪽이 값을 하는지는 찾는 관계에 따라 다르다. 글 하나를 받아 두는 데 곱 186억~256억 번(어림), 저장 20~28 KB(int8, 측정).
-- MaxSim 자체는 칩의 근거가 아니다. 깊게 읽기 한 쌍의 1/10~1/100이고 병목이 저장 장치 읽기다(조사).
+- Only one configuration barely reached the prewritten pass line: mean no more than 0.01 lower and multiplications at most one fifth. The same configuration in fp16 fell short by 0.002.
+- On three datasets, ingestion-time token vectors alone exceed 100 deep reads. On counterargument finding (arguana), they are below even cheap retrieval, and query-time deep reading wins.
+- The ingestion-depth ladder over the full corpus—lexical search, static embeddings, small encoder, medium encoder, two token-vector models—missed its pass line. On scifact token vectors exceed the small encoder by 0.22, but tie on arguana, and tiers do not rise monotonically. Query length was corrected and the experiment repeated once; verdict unchanged.
+- State only this: the same encoder chip raises depth in two places, document reading at ingestion and a few deep reads at query time; which adds value depends on the relationship. Ingesting one document costs 18.6–25.6 billion multiplications (rough) and 20–28 KB storage (int8, measured).
+- MaxSim itself is not a chip justification. It is one tenth to one hundredth of one deep-reading pair, and storage reads bottleneck it (research).
 
-## 4. 정수 정답
+## 4. Integer golden model
 
-- 작은 모형(MiniLM)은 8비트 가중치와 8비트 활성값으로 된다.
-- 중간 모형은 8비트 활성값에서 무너진다(부동소수점과의 순위 상관 0.253). 16비트 활성값(W8A16)으로 세 합격선을 넘는다: 순위 상관 0.996(200쌍), 상위 10건 겹침 9.60, nDCG@10 0.408 대 0.403(측정. 보정은 scifact, 평가는 fiqa).
-- 대가: 곱의 95%가 16×8이 되고 그 내적은 8×8의 약 1.8배 에너지다(추정).
-- 16비트가 꼭 필요한 자리를 좁혀도 8×8은 2.4%뿐이다. 토큰마다의 2의 거듭제곱 배율(칩에서는 최댓값 훑기와 밀기)로 사상의 입력을 8비트로 되돌리면 세 합격선을 넘는다: 순위 상관 0.981, 겹침 8.75, nDCG@10 0.397 대 0.403. 보정에 쓰지 않은 arguana에서 겹침 9.10. 곱의 84%가 8×8이 된다(품질은 측정, 곱의 수는 어림). 이것을 칩의 정답으로 삼았다(덧붙인 장치 하나).
+- The small MiniLM model works with 8-bit weights and 8-bit activations.
+- The medium model collapses with 8-bit activations, rank correlation 0.253 with floating point. With 16-bit activations (W8A16), it passes three lines: rank correlation 0.996 (200 pairs), top-10 overlap 9.60, and nDCG@10 0.408 versus 0.403 (measured; calibrate on scifact, evaluate on fiqa).
+- Cost: 95% of multiplications are 16×8, and that dot product consumes about 1.8× 8×8 energy (estimated).
+- Narrowing locations requiring 16 bits leaves only 2.4% 8×8. Returning projection inputs to 8 bits using per-token power-of-two scaling, maximum scan and shifting in the chip, passes all three lines: rank correlation 0.981, overlap 8.75, nDCG@10 0.397 versus 0.403. On arguana, not used for calibration, overlap is 9.10. Now 84% of multiplications are 8×8 (quality measured, counts rough). Adopted as chip golden model, one added mechanism.
 
-## 5. 칩
+## 5. Chip
 
-- 꼴: 곱셈기 16개와 덧셈 나무와 누산기 하나인 내적 줄을 나란히 두고, 줄마다 다른 출력 채널의 가중치를 레지스터에 고정한 채 같은 활성값을 모든 줄에 방송한다. 선행 설계(NVDLA, A3, SpAtten, EdgeBERT)와 같은 꼴이고 EdgeBERT는 곱 16개에서 에너지 최적이라 적는다(논문 수치).
-- 모듈 열둘이 정답과 비트까지 같다(측정, Icarus 경고 0): requantize, linear(활성값 8비트와 16비트), layer_norm, weighted_values(주의 한 줄), interp(표 보간), round_div, isqrt, rotary, geglu, mean_pool, residual, dyn_shift(토큰마다의 밀기).
-- 층 하나를 통째로 도는 맨 위: 목표 모형의 실제 가중치 1층(토큰 16개, 폭 768, 헤드 12)에서 활성값 메모리 전체가 정답과 비트까지 같다(측정). 내적 줄 하나로 5,565,456클록, 줄 16개로 819,216클록(6.8분의 1), 활성값 읽기는 161.6 MB에서 11.2 MB로(14.5분의 1). 줄 16개에서 클록의 78%가 사상이다.
-- 합성(추정: Design Compiler V-2023.12, gscl45nm, 4 ns, 기본 활동률, 배선은 모형값). 모두 4 ns를 맞춘다.
+- Shape: parallel dot-product lanes, each with 16 multipliers, an adder tree, and one accumulator; each fixes a different output channel's weights in registers and broadcasts the same activations to all lanes. This matches prior designs NVDLA, A3, SpAtten, and EdgeBERT; EdgeBERT reports 16 multipliers as energy-optimal (published).
+- Twelve modules match the golden model bit for bit (measured, zero Icarus warnings): requantize, linear (8- and 16-bit activations), layer_norm, weighted_values (one attention row), interp (table interpolation), round_div, isqrt, rotary, geglu, mean_pool, residual, dyn_shift (per-token shifting).
+- Top-level control for a whole layer: all activation memory matches bit for bit at the target model's actual first-layer weights (16 tokens, width 768, 12 heads), measured. One dot-product lane takes 5,565,456 clocks; 16 lanes take 819,216, one 6.8th. Activation reads fall from 161.6 MB to 11.2 MB, one 14.5th. Projection takes 78% of clocks at 16 lanes.
+- Synthesis (estimated: Design Compiler V-2023.12, gscl45nm, 4 ns, default activity, modeled interconnect). All meet 4 ns.
 
-| 모듈 | 면적 µm² | 동적 전력 |
+| Module | Area µm² | Dynamic power |
 |---|---|---|
-| 내적 줄 8×8 | 51,128 | 5.27 mW (곱 하나 1.32 pJ, 어림) |
-| 내적 줄 16×16 | 90,502 | 15.32 mW (3.83 pJ) |
+| 8×8 dot-product lane | 51,128 | 5.27 mW (1.32 pJ per multiplication, rough) |
+| 16×16 dot-product lane | 90,502 | 15.32 mW (3.83 pJ) |
 | requantize | 30,277 | 7.82 mW |
 | layer_norm | 71,395 | 7.59 mW |
 | mean_pool | 22,360 | 1.41 mW |
@@ -85,50 +85,50 @@
 | round_div | 3,506 | 0.71 mW |
 | dyn_shift | 2,813 | 0.33 mW |
 
-- 되돌리기의 넓은 곱(48비트 × 40비트)이 처음에 0.42 ns를 넘겼다. 둘로 가르니 더 나빠졌고(−0.95), 부분곱 넷으로 가르니 맞았다(지연 +1클록). 앞뒤를 남겼다.
-- 토큰마다의 밀기는 내적 줄 하나의 5%쯤의 면적이다.
-- 주의 한 줄, GeGLU, 표 보간의 Design Compiler 값과 실제 값의 활동률은 내지 못했다. 표를 플립플롭에서 빼내는 변경은 모듈의 시험은 통과했으나 맨 위의 시뮬레이션이 25분 안에 끝나지 않아 합치지 않았다(패치로 보관). 그래서 합친 RTL의 주의 한 줄과 GeGLU는 표를 플립플롭으로 둔다(Yosys로 0.90 mm²와 0.18 mm², 추정. 대부분 표의 몫).
-- 변이 시험(측정, 고친 도구): 맨 위를 뺀 모듈 열둘에 64개를 넣어 64개가 모두 시험에 걸렸다(컴파일 실패 0, 살아남음 0). 고치기 전의 도구는 컴파일 실패를 걸림으로 세고 있었고, 고친 도구가 내적 줄의 쓸모없는 레지스터 한 단을 찾아내 지웠다. 맨 위의 변이 11개는 이번에 돌리지 못했다. 토큰마다의 밀기를 넣은 맨 위는 작은 설정에서만 맞췄고, 실제 가중치의 층은 전부 16비트의 정답으로 맞춘 것이다.
-- 검수(작성자와 다른 손)가 잡은 것: 밀기 모듈의 카운터가 10비트라 실제 폭 1,152를 담지 못했다(시험이 128로만 봤다). 변이 도구가 컴파일 오류를 "걸림"으로 세고 있었다. 둘 다 고친 뒤에 합쳤다.
+- The wide requantization multiplication (48-bit × 40-bit) initially missed timing by 0.42 ns. Splitting in two worsened it (−0.95); four partial products met timing at +1 clock latency. Before and after were retained.
+- Per-token shifting occupies about 5% of one dot-product lane's area.
+- Design Compiler figures for one attention row, GeGLU, and table interpolation, and actual-value activity, were not obtained. A change removing tables from flip-flops passed module tests but was not merged because top-level simulation did not finish in 25 minutes; retained as a patch. Thus merged RTL retains tables in flip-flops for one attention row and GeGLU (0.90 and 0.18 mm² estimated by Yosys, mostly tables).
+- Mutation tests (measured with corrected tool): 64 mutations in the twelve modules excluding top level, all 64 caught, zero compile failures and zero survivors. The previous tool counted compile failures as caught; the corrected tool found an unnecessary register stage in a dot-product lane, which was removed. Eleven top-level mutations could not be run. The top level with per-token shifting matched only small configurations; the actual-weight layer matched the all-16-bit golden model.
+- Independent review found the shift-module counter was ten bits and could not hold actual width 1,152 (tests checked only 128), and the mutation tool counted compile errors as “caught.” Both were fixed before merge.
 
-## 6. 기대 사양과 견줌: 칩의 주장은 서지 않았다
+## 6. Expected specification and comparison: chip claim failed
 
-셈을 세 번 했고 번번이 나빠졌다. 그 차례를 그대로 적는다.
+The calculation was performed three times, becoming worse each time. Preserve the sequence.
 
-| 셈 | 쌍 하나 | 물음 하나(30건) | 무엇을 넣었나 |
+| Calculation | Per pair | Per query (30 candidates) | Included |
 |---|---|---|---|
-| 첫째(어림) | 43~57 mJ | 0.65~0.86초 | 도구(AccelForge)가 고른 좋은 메모리 배치, 기본 활동률, 호스트 0 W |
-| 둘째(추정) | 148~168 mJ | 2.55초, 4.6~5.0 J | 폭별 곱, 실제 활동률, 메모리는 첫째의 비율, 호스트 0.5 W, 뒤처리 열 벌(가정) |
-| 셋째(추정, 바닥셈) | 2.44 J | 36.6초, 73 J | RTL이 실제로 잰 단계별 사이클과 메모리 읽고 쓴 바이트, 모듈마다의 합성 전력, CACTI(고성능 셀), DRAM 40 pJ/비트 |
-| 셋째를 설계로 한 번 고친 안(추정) | 0.62~0.92 J | 16~17초, 18~28 J | 칩 안 메모리를 누설이 낮은 셀로(512 KiB~1 MiB), 가중치 줄의 레지스터에 클록 막기(가정) |
+| First (rough) | 43–57 mJ | 0.65–0.86 seconds | Good memory mapping chosen by AccelForge, default activity, 0 W host |
+| Second (estimated) | 148–168 mJ | 2.55 seconds, 4.6–5.0 J | Multiplications by width, real activity, memory ratio from first, 0.5 W host, ten postprocessing units assumed |
+| Third (estimated, bottom-up) | 2.44 J | 36.6 seconds, 73 J | Measured RTL stage cycles and bytes read/written, synthesized power per module, CACTI high-performance cells, DRAM 40 pJ/bit |
+| One design revision of third (estimated) | 0.62–0.92 J | 16–17 seconds, 18–28 J | Low-leakage on-chip memory 512 KiB–1 MiB; weight-lane register clock gating assumed |
 
-| 견줄 장치(이 노트북, 측정, 참고값) | 30건 | 에너지 |
+| Comparison device (this laptop, measured, reference) | 30 candidates | Energy |
 |---|---|---|
-| 내장 그래픽 | 0.86초 | 9.9 J(쉬는 전력을 뺀 증분) / 39.4 J(패키지 전체) |
-| 프로세서 모든 코어 | 4.2초 | 57.8 J / 205.7 J |
+| Integrated graphics | 0.86 seconds | 9.9 J idle-subtracted incremental / 39.4 J package total |
+| All processor cores | 4.2 seconds | 57.8 J / 205.7 J |
 
-- **미리 적은 기대 사양(2 W에서 256토큰 초당 100쌍)에 못 미친다.** 고친 안으로도 초당 1.8~1.9쌍이다(추정).
-- **칩은 시간으로 내장 그래픽의 19배가 걸리고, 에너지로도 낫다고 말할 수 없다**(18~28 J 대 9.9~39 J. 경계가 달라 견줌 자체가 느슨하다). 프로세서보다는 에너지가 적다.
-- 까닭은 연산이 아니라 메모리다. 쌍 하나의 산술은 44 mJ, 뒤처리 13 mJ인데, 고친 안에서도 바깥 DRAM 읽고 쓰기가 234~522 mJ, 호스트가 266~277 mJ다. 지금의 RTL은 같은 활성값을 출력 채널 묶음마다 다시 읽어 쌍 하나에 4.13 GB를 읽는다. 선행 조사(`survey-3-architecture.md`)가 "곱셈은 전력의 2~9%, 메모리가 정한다"고 일러 준 그대로였고, 우리는 그것을 적어 놓고도 셈에서는 비율로 넘어갔다.
-- 첫째와 둘째 셈의 낙관은 독립 검토(`survey-5-specification-review.md`)가 짚었고 바닥셈이 확인했다.
-- 고친 안의 두 가정 가운데 클록 막기는 합성으로 확인하지 못했다. 맨 위의 제어만 Design Compiler에 넣으니(추정, 줄 하나, 아래 모듈은 블랙박스) 면적 0.489 mm², 플립플롭 24,448개(가중치 줄의 레지스터 18,432비트가 대부분), 동적 356.7 mW(기본 활동률이라 실제보다 클 것이다), 4 ns에 +1.12 ns. `compile -gate_clock`을 켜도 막힌 레지스터가 0개였다(이 라이브러리와 설정에서는 되지 않았다. 까닭은 확인하지 못했다). 그러므로 고친 안의 18~28 J는 "클록 막기가 된다면"의 값이고, 안 되면 고치기 전의 줄(31~103 J)과 그 사이에 있다.
-- 설계의 안은 한 번만 고쳤고 더 돌리지 않았다. 다음에 할 일은 분명하다: 활성값을 토큰 묶음째 칩 안에 두고 채널을 도는 고리의 차례(타일), 줄의 수를 늘려 다시 읽기를 없애기, 가중치를 4비트로. 이번 과제의 범위 밖이다.
-- 노트북의 측정은 다른 세션의 시뮬레이션이 내내 함께 돌던 때의 값이다(쉬는 전력 34.8 W, 33.6~38.1 W로 흔들림). 조용한 때를 세 번 기다렸으나 없었다. 계기의 경계는 프로세서 패키지다. NPU는 이 모형의 첫 묶음을 180초 안에 끝내지 못했다. 같은 체급의 신경망 장치와는 견주지 못했다(공개 숫자 하나: Snapdragon X Elite의 NPU로 색인할 때 조각 하나에 노트북 전체로 약 2.1 J, 논문 수치에서 어림, 경계가 다르다).
-- 해상도의 지도(원본 크기 셋 × 기다림 셋 × 자료 넷과 평균)는 바닥셈의 값으로 다시 돌렸다. 같은 2 W를 걸면 노트북의 두 장치는 예산 밖이고 칩은 예산 안에서 느리게 돈다. 예산을 풀면 내장 그래픽이 모든 칸에서 같거나 낫다.
+- **The prewritten target of 100 256-token pairs/s at 2 W is missed.** Even the revised design achieves 1.8–1.9 pairs/s (estimated).
+- **The chip takes 19× longer than integrated graphics and cannot be claimed better on energy** (18–28 J versus 9.9–39 J; different boundaries make the comparison itself loose). It uses less energy than the processor.
+- The reason is memory, not computation. Arithmetic per pair is 44 mJ and postprocessing 13 mJ, but even the revised design spends 234–522 mJ on external DRAM reads and writes and 266–277 mJ on the host. Current RTL rereads the same activations for each output-channel batch, 4.13 GB per pair. Prior research (`survey-3-architecture.md`) had already said multiplication is 2–9% of power and memory determines the result; we recorded it but used a ratio in the calculation anyway.
+- Independent review (`survey-5-specification-review.md`) identified optimism in the first and second calculations; bottom-up calculation confirmed it.
+- Of the revision's two assumptions, clock gating was not established by synthesis. Design Compiler on top-level control alone (estimated, one lane, lower modules black-boxed): 0.489 mm², 24,448 flip-flops, mostly 18,432 weight-lane register bits; 356.7 mW dynamic, likely below real activity; +1.12 ns at 4 ns. Even with `compile -gate_clock`, zero registers were gated; it did not work with this library and configuration, and the reason was not determined. Thus revised 18–28 J applies only “if clock gating works”; otherwise it lies between this and the prerevision 31–103 J line.
+- Only one design revision was made, with no further sweep. Next steps are clear: keep a token batch's activations on-chip and revise channel-loop tiling, increase lanes to eliminate rereads, and use 4-bit weights. Outside this assignment.
+- Laptop measurements were taken while another session's simulation ran continuously: idle power 34.8 W, varying 33.6–38.1 W. Three waits found no quiet period. The meter boundary is the processor package. The NPU could not finish the first batch of this model within 180 seconds. No same-class neural-device comparison was completed. One published figure: Snapdragon X Elite NPU indexing costs about 2.1 J per chunk for the whole laptop, rough from a paper, at a different boundary.
+- The resolution map (three corpus sizes × three waits × four datasets and mean) was rerun with bottom-up values. Under the same 2 W limit, both laptop devices are outside budget and the chip runs slowly within it. Without the budget, integrated graphics is equal or better in every cell.
 
-## 7. 한계
+## 7. Limitations
 
-- 물음 100개씩의 표본이다. 30건이라는 운용점과 ettin의 낮은 등급은 결과를 본 뒤에 고른 점이다.
-- 에너지는 합성과 도구의 추정이다. 배치와 배선, 클록 나무, 메모리 매크로가 없다. 공정은 45 nm 교육용 라이브러리다.
-- 실제 크기로 쌍 하나를 22층 끝까지 돌린 적은 없다. RTL 시뮬레이션이 실제 크기의 층 하나(토큰 16개)에 10분 걸려서다(측정). 확인은 나눠서 했다: 모듈마다, 그리고 실제 가중치의 층 하나에서. 22층을 도는 바깥 제어와 점수 머리의 이음은 만들지 못했다. 실제 크기의 전체 확인은 FPGA에 올려서 할 일이고 이번에는 장비가 없었다.
-- ettin의 점수 머리는 참조 구현과 대조하지 못했다. 맨 위의 시험이 쓰는 정답은 모형의 층의 차례를 따로 조립한 것이다(모형에 층 하나의 함수가 따로 없다. 검수가 두 계산이 비트까지 같음을 확인했으나 앞으로 어긋날 수 있다). 시험대의 메모리는 토큰 16개까지만 담는다.
+- Samples are 100 queries each. The 30-candidate operating point and lower ettin tiers were chosen after results.
+- Energy is estimated from synthesis and tools. There is no placement and routing, clock tree, or memory macro. Process is a 45 nm educational library.
+- One actual-size pair was never run through all 22 layers. RTL simulation of one actual-size layer with 16 tokens takes ten minutes (measured). Verification was split across modules and one layer with actual weights. Outer 22-layer control and scoring-head connection were not built. Full actual-size verification belongs on an FPGA; no equipment was available this time.
+- The ettin scoring head could not be compared with the reference implementation. The golden result used by the top-level test separately assembles the model's layer order; the model has no separate one-layer function. Review confirmed both computations bit-exact but they may diverge later. Testbench memory holds only up to 16 tokens.
 
-## 8. 교훈과, 다시 한다면
+## 8. Lessons and what to try again
 
-- 시도는 셋이다. 첫째는 다른 저장소(`asu-eee-598-ahsml-fa26-notes/project`)의 스팸 증명 검사와 인코더의 칩이고, 평소에는 노트북으로 넉넉했으며 스팸이 몰릴 때의 근거는 연결 규칙이라는 프로토콜의 대안으로 대부분 사라졌다(그 저장소의 CP35, 모형의 추정). 둘째는 이 저장소의 숨긴 검색의 칩(익명성)이고 5배의 선에 못 미쳤다(`attempt2-private-search-report.md`). 셋째가 이 글의 깊게 읽는 칩(정보 발굴)이다.
-- 가속기는 "값 있는 일"과 "범용 장치가 서툰 일"이 겹치고 "더 싼 길로 피할 수 없는" 자리에만 선다. 첫째는 프로토콜의 규칙으로 피할 수 있었고, 둘째는 범용 장치가 서툰 연산이었으나 일의 값을 보이지 못했으며, 셋째는 일의 값을 측정으로 보였으나 그 일이 NPU가 가장 잘하는 행렬 곱이었다.
-- 연산이 아니라 자료의 이동이 정한다(6절). 에너지의 견적은 잰 접근 횟수에서 쌓아야 하고, 그 모형이 RTL보다 먼저다.
-- 연산이 품질을 사는 자리는 대체로 받아 둘 때였다(3절). 물음 때의 깊게 읽기는 관계가 어려운 물음에만 값을 했다.
-- 다시 한다면 "읽는 칩"이 아니라 "고르는 칩"을 본다: 글마다 저장한 압축된 토큰 벡터를 저장 장치 가까이에서 훑어 비교하고 위 몇 건을 고르며, 차례가 굳지 않은 후보에만 깊게 읽기를 쓴다. 근거는 이번의 측정이다: 저장된 표현이 자료 셋에서 깊게 읽기를 이겼고, 그 일의 병목은 곱셈이 아니라 읽기다(후보 1000건에 읽기 0.33~3.3 mJ 대 곱셈 0.29~0.39 mJ, 추정). 원본이 커져 색인이 메모리에 안 들어갈 때(글 십만 건에 2~3 GB) 범용 장치와 갈릴 수 있다.
-- 이것은 가설이다(`survey-5-workload-properties.md`, `survey-3-late-interaction-chip.md`). 하드웨어로 한 선행을 찾지 못했고, 색인이 메모리에 들어가는 크기면 프로세서의 벡터 명령이 이긴다. 첫 관문은 실제 기기에서 가장 잘 짠 프로세서 구현으로 읽는 바이트와 품질이 어디서 정해지는지를 재는 것이고, 합격선을 먼저 적는다.
-- 주제를 다시 고를 수 있다면: 세 번의 시도가 남긴 잣대는 셋이다. 일의 값이 먼저 보인다. 범용 장치가 구조적으로 서툴다(산술이 범용 장치에 없는 꼴이거나, 접근과 제어가 자료에 따라 갈리거나, 장치가 자료가 태어나는 자리에 있어야 한다). 미리 계산하거나 저장해 두어 지울 수 없다(입력이 매번 새로 태어난다). 검색은 셋째에서 어긋났다(미리 해 둘수록 유리했다). 이 잣대로 조사한 후보 넷(`survey-5-alternative-topics.md`) 가운데 권할 것은 손에 드는 염기서열 분석기 옆의 조각 정렬과 몸에 붙인 기기의 드문 사건 찾기다. 기기 안에서 증명 만들기는 스마트폰이 이미 0.5~18초에 하고(출판자 측정) 첫 시도의 NTT를 그대로 쓸 수 없어 밀렸고, 흐름 거르기는 프로세서가 이미 잘한다. 어느 것이든 칩보다 먼저 일 전체를 갈라 재고 가장 잘 짠 범용 구현과 같은 경계에서 견준다.
+- There were three attempts. The first was a spam-proof verification and encoder chip in another repository (`asu-eee-598-ahsml-fa26-notes/project`): a laptop sufficed normally and a protocol alternative, connection rules, removed most of the spam-flood justification (that repository's CP35, model estimate). The second was this repository's private-search chip for anonymity and missed the 5× line (`attempt2-private-search-report.md`). The third is this report's deep-reading chip for information discovery.
+- An accelerator stands where valuable work and work structurally difficult for general devices overlap and cannot be avoided by a cheaper path. The first could be avoided by protocol rules; the second used operations difficult for general devices but did not establish workload value; the third measured workload value but the work was matrix multiplication, what NPUs do best.
+- Data movement, not arithmetic, determines the result (section 6). Build energy estimates from measured access counts, and build that model before RTL.
+- Computation generally bought quality at ingestion (section 3). Query-time deep reading added value only for hard relationships.
+- Next examine a “selection chip” rather than a “reading chip”: scan and compare compressed token vectors stored per document near storage, select the top few, and use deep reading only on candidates whose order is uncertain. Evidence from this work: saved representations beat deep reading on three datasets, and reading rather than multiplication bottlenecks the work (1,000 candidates: reads 0.33–3.3 mJ versus multiplications 0.29–0.39 mJ, estimated). It may diverge from general devices when the corpus grows and the index no longer fits in memory, 2–3 GB for 100,000 documents.
+- This is a hypothesis (`survey-5-workload-properties.md`, `survey-3-late-interaction-chip.md`). No hardware precedent was found, and processor vector instructions win when the index fits in memory. The first gate measures where bytes read and quality are determined on a real device with the best processor implementation, with a prewritten pass line.
+- If choosing a new topic: the three attempts left three criteria. Work value is established first. General devices are structurally poor at it, because arithmetic is absent, access and control depend on data, or the device must sit where data originates. It cannot be eliminated by precomputation or storage because input is new each time. Search failed the third: more precomputation helped. Of four candidates researched against these criteria (`survey-5-alternative-topics.md`), recommend read alignment beside a handheld sequencer and rare-event detection on a wearable. On-device proof generation ranked lower because phones already take 0.5–18 seconds (publisher measurements) and the first attempt's NTT cannot be reused directly; general processors already handle stream filtering well. In either case, before chips, split and measure the entire work and compare against the best general implementation at the same boundary.

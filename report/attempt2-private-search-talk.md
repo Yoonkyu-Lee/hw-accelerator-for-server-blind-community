@@ -1,149 +1,149 @@
-# 발표: On-Device Semantic Search Accelerator for a Server-Blind Community
+# Presentation: On-Device Semantic Search Accelerator for a Server-Blind Community
 
-장마다 한 가지만 말한다. 숫자의 표시는 리포트와 같다(측정, 추정, 어림). 근거는 `report/리포트.md`와 `DECISIONS.md`에 있다.
-
----
-
-## 1. 한 문장
-
-**서버가 없는 커뮤니티에서, 이웃의 박스가 내 질문을 보지 못한 채 찾아 주고 무엇인지 모른 채 내준다. 그 연산을 하는 칩을 만들었고, 그 칩이 꼭 필요하다는 것은 보이지 못했다.**
+One point per slide. Number labels match the report: measured, estimated, rough. Evidence: `report/attempt2-private-search-report.md` and `DECISIONS.md`.
 
 ---
 
-## 2. 무엇을 지키려 했나
+## 1. One sentence
 
-- 낯선 사람은 내 현실의 신원을 알 수 없다.
-- 운영자가 없다. 박스가 곧 인프라다.
-- 무엇을 찾고 읽었는지는 내주는 이웃도 모른다.
-- 규칙이 아니라 구조가 그렇게 만든다.
+**In a serverless community, a neighbor's box searches without seeing my question and serves content without knowing what it is. We built a chip for that computation, but did not show that the chip is necessary.**
 
 ---
 
-## 3. 구조는 넷
+## 2. What did we try to protect?
 
-1. 아는 사람의 박스하고만 직접 잇는다 → 낯선 사람은 내 주소를 볼 길이 없다 (연산 없음)
-2. 가명은 서명 열쇠다 → 내 글은 나만 고친다
-3. 박스마다 서재가 있다
-4. 찾기와 받기는 이웃의 서재에 눈을 가린 채 한다 → **여기에 연산이 든다**
-
----
-
-## 4. 왜 여기에 연산이 드는가
-
-무엇을 읽었는지 숨기려면 내주는 쪽이 서재를 **전부** 훑어야 한다. 일부만 읽으면 그것이 샌다.
-
-- 일이 사람 수가 아니라 서재 크기에 붙는다.
-- 노트북 프로세서 22스레드로 서재 1 GiB에 3.3초, 저장 장치 속도의 약 13분의 1 (측정, 어림)
+- Strangers cannot discover my real-world identity.
+- There is no operator. Boxes are the infrastructure.
+- Even the serving neighbor does not know what was searched for or read.
+- Structure, not rules, makes this true.
 
 ---
 
-## 5. 지나온 길: 닫은 것이 연 것보다 많다
+## 3. Four parts of the structure
 
-| 길 | 닫은 까닭 |
+1. Connect directly only to acquaintances' boxes → strangers have no path to my address (no computation).
+2. A pseudonym is a signing key → only I edit my posts.
+3. Every box has a library.
+4. Search and fetch blindly in a neighbor's library → **this costs computation**.
+
+---
+
+## 4. Why does this cost computation?
+
+To hide what was read, the server must scan the **entire** library. Reading only part leaks the choice.
+
+- Work scales with library size, not number of people.
+- On 22 laptop processor threads, 3.3 seconds per 1 GiB library, about one thirteenth of storage speed (measured, rough).
+
+---
+
+## 5. The path: more things closed than opened
+
+| Path | Reason for closure |
 |---|---|
-| 늘 같은 양을 보내 활동 숨기기 | 연산이 아니라 통신이었다 |
-| 여럿이 글을 섞기 | 회선이 먼저 막혔다 |
-| 내 박스가 고르고 살피기 | 프로세서로 넉넉했다 |
-| 순차 연산으로 가명에 값 매기기 | 나눠 써도 발언권이 줄지 않았다 |
-| **눈 가린 서재** | 열려 있다. 칩의 주장은 깨졌다 |
+| Hide activity by always sending the same amount | Communication, not computation |
+| Several people shuffle posts | Bandwidth bottlenecked first |
+| My box selects and inspects | Processor was sufficient |
+| Price pseudonyms with sequential computation | Dividing computation did not reduce total voice |
+| **Blind library** | Still open; chip claim failed |
 
-견적은 10분, 합격선은 재기 전에, 불리한 결과는 그대로.
+Quick estimate in ten minutes, pass line before measuring, unfavorable results unchanged.
 
 ---
 
-## 6. 찾기 한 건이 실제로 돈다 (데모)
+## 6. One search actually runs (demo)
 
 ```
-python -X utf8 ideas/blind-shelf/emu/town.py --demo      # 7.9초 (측정)
+python -X utf8 ideas/archive/blind-shelf/emu/town.py --demo      # 7.9 seconds (measured)
 ```
 
-1. 문장을 벡터로 바꾼다 (내 박스의 프로세서)
-2. 가까운 묶음을 고르고 암호 질의를 보낸다 (0.5 MB)
-3. 이웃이 서재 전체를 훑어 암호 점수를 돌려준다 (1.0 MB)
-4. 풀어서 제목을 본다. 암호로 낸 점수 = 평문 점수 (측정)
-5. 그 조각을 눈 가리고 받는다
+1. Embed a sentence (my box's processor).
+2. Select a nearby bundle and send an encrypted query (0.5 MB).
+3. The neighbor scans its entire library and returns encrypted scores (1.0 MB).
+4. Decrypt and see titles. Encrypted scores equal plaintext scores (measured).
+5. Blindly fetch the chunk.
 
-실제 문서 2,560건(CPython 문서). 찾기는 서툴다. 평문 검색 상위 10건의 25.8%만 나온다 (측정).
-
----
-
-## 7. 칩: 다항식 기본 연산 셋의 흘림 줄
-
-원본 바이트 → 부호 바꾸기 → 앞 변환(단 11개) → 질의와 곱하기 → 축약 → 자리마다 누산 → 응답
-
-- 원본 바이트 하나에 1클록 (측정, 시뮬레이션)
-- 정답 모델과 비트까지 같고, 정답 모델은 공개 구현과 비트까지 같다
-- 모듈 일곱, 작성자와 검수자를 나눔. 검수가 "정한 구성에서 돌지 않는 칩"을 잡았다
+2,560 real CPython documents. Search is poor: only 25.8% of plaintext top-10 results appear (measured).
 
 ---
 
-## 8. 합성이 가르쳐 준 것
+## 7. Chip: streaming lane for three basic polynomial operations
 
-- 첫 합성: 나비 22.0 ns. 그 80%가 곱셈이 아니라 **나머지 회로**였다 (곱셈 2.4 ns, 나머지 17.1 ns)
-- 법의 꼴에 맞춘 축약으로 3.47 ns. 면적도 줄었다
-- 상용 도구(Design Compiler, FreePDK45)에서 4 ns, 250 MHz에 맞음 (추정, 배치와 배선 없음)
-- 나비 하나 6.59 mW, 줄 한 짝 약 0.22 W (추정, 어림)
+Original byte → sign conversion → forward transform (11 stages) → multiply by query → reduction → per-position accumulation → response
+
+- One clock per original byte (measured, simulation).
+- Bit-exact to the golden model, which is bit-exact to the public implementation.
+- Seven modules, with separate authors and reviewers. Review caught a chip that did not run in the specified configuration.
 
 ---
 
-## 9. 깨진 주장
+## 8. What synthesis taught us
 
-합격선: 같은 조회 한 건에서 프로세서 모든 코어의 **5배** (재기 전에 정함)
+- First synthesis: butterfly 22.0 ns. 80% was **remainder circuitry**, not multiplication (multiplication 2.4 ns, remainder 17.1 ns).
+- Modulus-specific reduction brought it to 3.47 ns and reduced area.
+- Commercial tool (Design Compiler, FreePDK45) meets 4 ns, 250 MHz (estimated, no placement or routing).
+- One butterfly 6.59 mW; one lane pair about 0.22 W (estimated, rough).
+
+---
+
+## 9. Broken claim
+
+Pass line: **5×** all processor cores on the same lookup, set before measurement.
 
 | | |
 |---|---|
-| 칩의 세 연산이 조회 한 건에서 차지하는 몫 | 35.6~55.1% (추정) |
-| 그것을 0초에 끝낼 때의 한계 | 약 2.2배 (어림) |
-| 시뮬레이션에서 18짝 칩이 줄인 지연 | 최대 46.9% (추정) |
-| 1짝, 2짝 칩 | 72칸 중 67칸에서 노트북보다 느림 (추정) |
+| Share of one lookup in the chip's three operations | 35.6–55.1% (estimated) |
+| Limit if those finish in zero time | About 2.2× (rough) |
+| Latency reduction from 18-pair chip in simulation | At most 46.9% (estimated) |
+| One- and two-pair chips | Slower than laptop in 67 of 72 cells (estimated) |
 
-**5배에 못 미쳤다. 합격선은 바꾸지 않았다.**
-
----
-
-## 10. 더 불리한 사실 둘
-
-- **다른 계열의 방식(SimplePIR)은 프로세서 코어 하나로 서재 1 GiB에 약 0.07초다** (예비 측정). 대신 서재마다 힌트 211 MiB를 먼저 받는다. 우리가 이기는 곳은 통신뿐이다.
-- **서재가 작으면 통째로 받는 쪽이 이긴다.** 72칸 중 38칸에서 복사본이나 힌트 방식이 가장 빠르다 (추정).
-
-칩은 회선을 연산으로 바꾼다. 회선이 넉넉하거나 서재가 작으면 바꿀 것이 없다.
+**Missed 5×. The pass line was not changed.**
 
 ---
 
-## 11. 그래도 남는 것
+## 10. Two more unfavorable facts
 
-- 훑는 일만 보면 줄 한 짝이 원본 1 MB에 약 0.87 mJ, 프로세서는 약 84 mJ (어림, 경계가 다르다)
-- 박스 전체로 보면 하루 에너지 0.56~2.48배 (추정). 칩이 도는 동안 박스의 프로세서를 0 W로 보느냐 45 W로 보느냐에 따라 갈린다. 작은 칩(1짝, 2짝)은 불리한 경계에서 오히려 더 쓴다
-- 늘 켜 두는 저전력 박스에서의 값어치는 재지 못한 가설이다
+- **Another family, SimplePIR, takes about 0.07 seconds for a 1 GiB library on one processor core** (preliminary measured). It first receives 211 MiB of hints per library. We win only on communication.
+- **For a small library, fetching everything wins.** In 38 of 72 cells copying or hints is fastest (estimated).
+
+The chip trades bandwidth for computation. With ample bandwidth or a small library, there is nothing to trade.
 
 ---
 
-## 12. 어디서 쓸모없고 어디서 빛나는가
+## 11. What still remains
+
+- Looking only at scanning, one lane pair takes about 0.87 mJ per 1 MB original data versus about 84 mJ for the processor (rough, different boundaries).
+- For the whole box, daily energy ratio is 0.56–2.48× (estimated), depending on whether the box's processor is counted at 0 W or 45 W while the chip runs. Small chips, one or two pairs, use more under the unfavorable boundary.
+- Value in an always-on low-power box is an unmeasured hypothesis.
+
+---
+
+## 12. Where is it useless and where might it shine?
 
 | | |
 |---|---|
-| 쓸모없다 | 서재가 작다. 회선이 느리다(회선이 지연을 정한다). 회선이 넉넉하고 서재가 조용하다 |
-| 조금 쓸모 있다 | 문서 백만 건, 상향 10 Mbps 이상, 18짝. 1.72초 → 0.92초 |
-| 빛날 수 있다(가설) | 서재가 크고 자주 바뀌고, 칩이 흐름 전체를 맡고, 상대가 저전력 박스일 때 |
+| Useless | Small library; slow connection determining latency; or ample bandwidth and a quiet library |
+| Somewhat useful | One million documents, at least 10 Mbps uplink, 18 pairs: 1.72 → 0.92 seconds |
+| Might shine (hypothesis) | Large frequently changing library, chip handles the whole flow, comparator is a low-power box |
 
 ---
 
-## 13. 다시 한다면
+## 13. If done again
 
-1. 칩의 범위를 조회 한 건의 흐름 전체로. 작은 블록이 아니라 작은 PIR 전용 SoC
-2. 잣대를 에너지로, 같은 경계에서
-3. 기준 기기를 늘 켜 두는 저전력 박스로
-4. 기준선을 먼저 재고 칩을 키운다. 이번에는 순서가 뒤집혔다
-5. "모든 박스에 칩"을 버린다. 큰 서재를 내주는 박스에만
+1. Cover the entire lookup flow: a small PIR-specific SoC, not a small block.
+2. Use energy as the yardstick at the same boundary.
+3. Use an always-on low-power box as baseline device.
+4. Measure the baseline first, then grow the chip. This time the order was reversed.
+5. Discard “a chip in every box”; put it only in boxes serving large libraries.
 
 ---
 
-## 14. 값진 것
+## 14. What is valuable
 
-- 끝까지 도는 프로토콜과, 정답과 비트까지 같은 칩
-- 결정 53건의 기록. 어디서 왜 꺾였는지가 남아 있다
-- "가속기 없이는 메울 수 없는 구멍을 찾지 못했다"는 결론을, 찾으려 애쓴 끝에 숫자로 말할 수 있다
+- An end-to-end protocol and a chip bit-exact to the golden model.
+- 53 recorded decisions, preserving where and why we changed course.
+- After trying to find a hole that cannot be filled without an accelerator, we can state numerically that we did not find one.
 
 ```
-python tools/check.py     # 모든 시험, 약 2분
+python tools/check.py     # all tests, about 2 minutes
 ```

@@ -1,142 +1,142 @@
-# 참고한 논문과 저장소
+# Papers and repositories consulted
 
-우리가 기대거나 견준 것을 한 덩이씩 적는다. 덩이마다 셋: 무엇을 다루는가, 거기서 얻은 생각과 판단(결정 번호는 `DECISIONS.md`), 출처. 숫자 표시는 **논문 수치**(논문에 적힌 값), **저장소에서 확인함**(받아서 읽음), **측정**(이 저장소의 측정), **어림**(계산만)이다. 우리에게 불리했던 것도 그대로 적었다.
+List each source we relied on or compared against, with three things: what it covers, the ideas and judgments drawn from it (decision numbers refer to `DECISIONS.md`), and sources. Number labels are **published** (paper), **checked in repository** (downloaded and read), **measured** (this repository), and **rough** (calculation only). Unfavorable evidence is retained.
 
-기준 한 줄: 우리 칩은 이웃의 박스가 서재를 훑어 "무엇을 받아 갔는지" 숨긴 채 조각을 내주는 일(눈 가리고 받기)과, 같은 연산으로 암호문 위의 점수를 내는 일(숨긴 채 의미로 찾기)을 한다. 연산은 변환(NTT, 길이 2048, 28비트 법 둘)과 곱하고 더하기다.
+Baseline: our chip enables a neighbor's box to scan its library and serve a chunk while hiding what was fetched (blind retrieval), and uses the same operations to produce scores on ciphertext (private semantic search). Operations are NTT of length 2,048 under two 28-bit moduli and multiply-and-add.
 
 ---
 
-## A. 눈 가리고 받기와 숨긴 찾기
+## A. Blind retrieval and private search
 
-### Spiral과 공개 구현 spiral-rs
-- **다루는 것**: 서버 한 대가 어느 항목을 줬는지 모르게 항목을 내주는 방식(단일 서버 PIR). 두 가지 격자 암호(Regev와 GSW)를 이어 붙여 응답이 작고 서버 처리량이 큰 쪽을 노렸다.
-- **얻은 것**: 우리 칩의 연산(변환, 곱하고 더하기)과 질의 크기의 기준이 모두 여기서 나왔다. 질의 16 KB, 응답 86 KB, 처음 올리는 열쇠 약 1.7 MB는 spiral-rs로 잰 값이다(측정). 참조 모델을 공개 구현과 비트까지 맞추다가 원시근 하나가 달랐음을 찾았다(결정 10). 코어 하나로 서재 1 GiB를 4.0초, 모든 코어로 1.2초에 훑는다(측정).
-- **불리했던 것**: 이 구현은 서재를 원본의 8배로 메모리에 올려서 먼저 막히는 것이 연산이 아니라 메모리였다(결정 6의 출발). 구현은 "연구용 코드이고 부채널과 메모리 안전은 점검하지 않았다"고 README가 적는다.
-- **출처**: https://eprint.iacr.org/2022/368 (논문), https://github.com/menonsamir/spiral-rs (구현, 저장소에서 확인함)
+### Spiral and the public spiral-rs implementation
+- **Covers:** single-server PIR, serving an item without the server knowing which. Combines two lattice cryptosystems, Regev and GSW, to target small responses and high server throughput.
+- **What we learned:** our chip operations, transform and multiply-and-add, and query-size baseline came from here. A 16 KB query, 86 KB response, and roughly 1.7 MB initial uploaded key were measured with spiral-rs. Matching the reference model bit for bit to the public implementation revealed a differing primitive root (decision 10). One core scans a 1 GiB library in 4.0 seconds; all cores in 1.2 seconds (measured).
+- **Unfavorable:** this implementation loads the library at 8× original size, making memory rather than computation the first bottleneck (starting point of decision 6). Its README says it is research code and side channels and memory safety have not been audited.
+- **Sources:** https://eprint.iacr.org/2022/368 (paper), https://github.com/menonsamir/spiral-rs (implementation, checked in repository).
 
-### SimplePIR와 DoublePIR
-- **다루는 것**: 같은 문제를 다른 격자 계산(LWE 행렬곱)으로 푼 방식. 서버가 항목당 곱셈 1번 미만이라 아주 빠르다. 대신 처음에 서재 크기에 비례하는 "힌트"를 받아야 한다.
-- **얻은 것**: 이것이 우리 주장을 고친 가장 큰 논문이다. 코어 하나로 초당 약 10 GB를 훑는다(논문 수치). 우리 계열(RLWE, 변환을 쓰는 쪽)은 이 노트북의 모든 코어로 초당 약 0.33 GiB다(측정). 그래서 "프로세서가 못 따라간다"가 방식에 따라 깨진다는 것을 받아들였다(결정 23). 우리 크기(조각 32 KiB, 서재 1 GiB)에서 힌트는 약 211 MiB, 질의 64 KB, 응답 211 KB로 계산됐다(`go test -run=BW` 실행 확인, `기준선.md`).
-- **불리했던 것**: 같은 일을 훨씬 빠르게 한다. 우리가 이기는 지점은 통신이다(결정 24). 힌트는 서재가 바뀌면 다시 받아야 해서 서재가 자주 바뀌는 구성에는 짐이다.
-- **출처**: https://eprint.iacr.org/2022/949 (논문, USENIX Security 2023), https://github.com/ahenzinger/simplepir (MIT, Go와 C)
+### SimplePIR and DoublePIR
+- **Covers:** the same problem using different lattice computation, LWE matrix multiplication. The server performs fewer than one multiplication per item, making it very fast, at the cost of an initially downloaded hint proportional to library size.
+- **What we learned:** the strongest correction to our claim. One core scans about 10 GB/s (published); our RLWE transform-based family achieves about 0.33 GiB/s on all laptop cores (measured). Thus “a processor cannot keep up” breaks depending on method (decision 23). For our size, 32 KiB chunk and 1 GiB library, calculated hint about 211 MiB, query 64 KB, response 211 KB (confirmed running `go test -run=BW`, `survey-1-baselines.md`).
+- **Unfavorable:** it does the same work much faster; our advantage is communication (decision 24). Hints must be downloaded again when the library changes, a burden for frequently changing libraries.
+- **Sources:** https://eprint.iacr.org/2022/949 (USENIX Security 2023), https://github.com/ahenzinger/simplepir (MIT, Go and C).
 
 ### YPIR
-- **다루는 것**: DoublePIR 위에서 힌트를 없앤 방식. 서버가 서재를 한 번 전처리하고 클라이언트는 미리 받을 것이 없다. 마지막 묶기 단계에서 우리와 같은 크기의 변환(길이 2048, 법 두 개)을 쓴다.
-- **얻은 것**: "통신이 작은 대신 연산이 큰" 방식과 "연산이 작은 대신 통신이 큰" 방식 사이에 우리가 서 있다는 그림을 줬다. 32 GB 서재에서 코어 하나로 초당 12.1 GB, 총 통신 2.5 MB다(논문 수치). 우리는 질의 한 번에 약 0.1 MB(측정)로 약 25분의 1이고, 이것이 칩의 주장이 되었다(결정 23~25). 이 저장소의 닫힌 분기 `blind-fetch`가 월 상향 예산에서 쓸 수 있는 연산을 어림할 때도 이 논문의 측정값을 썼다.
-- **불리했던 것**: 저자 스스로 SimplePIR를 변환 위로 올리면 처리량이 11.5에서 3.2 GB/s로 줄었다고 쟀다(논문 수치). 공개 구현은 AVX-512가 있어야 돌아서 이 노트북에서는 못 잰다(`기준선.md`). 표준 YPIR은 항목이 1~8비트이고 우리 조각은 YPIR+SP로만 된다.
-- **출처**: https://eprint.iacr.org/2024/270 (논문, USENIX Security 2024), https://github.com/menonsamir/ypir (MIT, Rust 5,800줄과 C++, 저장소에서 확인함)
+- **Covers:** eliminates hints on top of DoublePIR. Server preprocesses the library once; clients download nothing in advance. Final packing uses transforms our size, length 2,048 and two moduli.
+- **What we learned:** showed where we stand between “small communication, large computation” and “small computation, large communication.” For a 32 GB library: 12.1 GB/s on one core and 2.5 MB total communication (published). We transfer about 0.1 MB/query (measured), about 1/25, which became the chip claim (decisions 23–25). The closed `blind-fetch` branch also used this paper's measurements to estimate computation under a monthly uplink budget.
+- **Unfavorable:** authors measured throughput falling from 11.5 to 3.2 GB/s when lifting SimplePIR over transforms (published). Public code requires AVX-512 and cannot be measured on this laptop (`survey-1-baselines.md`). Standard YPIR supports 1–8-bit items; our chunks require YPIR+SP.
+- **Sources:** https://eprint.iacr.org/2024/270 (USENIX Security 2024), https://github.com/menonsamir/ypir (MIT, 5,800 lines Rust and C++, checked in repository).
 
 ### Tiptoe
-- **다루는 것**: 질의를 숨긴 채 의미로 웹 문서를 찾는 방식. 문서를 임베딩 벡터로 바꾸고 비슷한 묶음을 찾은 뒤 문서를 받는다. 본 연산은 LWE 행렬곱이고 BFV(변환을 쓰는 쪽)는 질의 전에 하는 힌트 압축에만 쓴다.
-- **얻은 것**: "찾고 나서 받는 한 흐름"이라는 틀을 줬다(결정 11). 3.64억 문서에서 질의당 서버 145 core-s, 통신 56.9 MiB, 지연 2.7초(논문 수치).
-- **불리했던 것**: 소프트웨어만으로 이미 된다는 증거다. 질의 한 번이 $0.003이다(논문 수치). 한 라운드 클러스터 방식이라 품질이 MRR@100 약 0.11~0.13으로 tf-idf 근처다. 본 연산이 NTT가 아니라서 우리 칩의 중심 연산과 맞지 않는다.
-- **출처**: https://networks.cs.northwestern.edu/CS497-s25/papers/sosp23-tiptoe.pdf , https://github.com/ahenzinger/tiptoe
+- **Covers:** private semantic web-document search. Embed documents, find similar clusters, then retrieve documents. Main computation is LWE matrix multiplication; BFV, which uses transforms, is only for pre-query hint compression.
+- **What we learned:** supplied the search-then-fetch flow (decision 11). At 364 million documents: 145 server core-seconds/query, 56.9 MiB communication, 2.7 seconds latency (published).
+- **Unfavorable:** evidence that software already works; $0.003/query (published). A one-round cluster method yields MRR@100 about 0.11–0.13, near tf-idf. Its main computation is not NTT, so it does not match our chip's core operation.
+- **Sources:** https://networks.cs.northwestern.edu/CS497-s25/papers/sosp23-tiptoe.pdf, https://github.com/ahenzinger/tiptoe.
 
 ### Wally (Apple)
-- **다루는 것**: 변환을 쓰는 동형암호(BFV)로 질의를 숨기는 의미 검색. 어느 묶음을 묻는지는 가짜 질의와 익명망으로 가린다.
-- **얻은 것**: 우리 칩과 같은 종류의 연산(평문과 암호문의 곱, 변환)이 검색에서 쓰이는 실제 사례다. 질의당 통신 0.56~2.6 MB(논문 수치).
-- **불리했던 것**: 보호가 에포크당 클라이언트 10만~50만 명일 때만 선다(논문 수치). 아는 사람끼리의 작은 동네에는 옮길 수 없다.
-- **출처**: https://arxiv.org/abs/2406.06761
+- **Covers:** semantic search hiding queries using BFV homomorphic encryption with transforms. Dummy queries and an anonymous network hide which cluster is queried.
+- **What we learned:** a real search example using the same type of operations as our chip, plaintext–ciphertext multiplication and transforms. Communication 0.56–2.6 MB/query (published).
+- **Unfavorable:** protection holds only with 100,000–500,000 clients per epoch (published), unsuitable for small neighborhoods of acquaintances.
+- **Source:** https://arxiv.org/abs/2406.06761.
 
 ### Pacmann
-- **다루는 것**: 암호 없이 클라이언트 전처리 방식의 PIR로 그래프를 따라가며 숨긴 의미 검색을 한다. 품질이 좋다(MRR@100 0.266).
-- **얻은 것**: 서버 연산이 가볍다(질의당 0.10 s, 1스레드, 논문 수치). "검색은 칩이 필요 없을 수 있다"는 불리한 쪽의 근거로 받아들였다. 우리가 검색을 칩의 필수 이유로 세우지 않고 같은 칩의 보조 사례로 둔 판단(결정 11, 12)의 바탕이다.
-- **불리했던 것**: 우리 칩과 무관하다. 가입 때 색인 전체를 한 번 받는 것(2.7 GB)과 질의당 수십 라운드는 우리 구성에 맞지 않는다.
-- **출처**: https://proceedings.iclr.cc/paper_files/paper/2025/file/391d50b3fe1c59b3e2b8b644e0c8fe81-Paper-Conference.pdf (ICLR 2025)
+- **Covers:** private semantic search following a graph with client-preprocessing PIR and no cryptography. Quality MRR@100 0.266.
+- **What we learned:** server work is light, 0.10 seconds/query on one thread (published). Accepted as unfavorable evidence that search may not need a chip, supporting the choice to treat search as an auxiliary use of the same chip rather than its essential justification (decisions 11, 12).
+- **Unfavorable:** unrelated to our chip. Initial full-index download, 2.7 GB, and tens of rounds per query do not fit our design.
+- **Source:** https://proceedings.iclr.cc/paper_files/paper/2025/file/391d50b3fe1c59b3e2b8b644e0c8fe81-Paper-Conference.pdf (ICLR 2025).
 
 ### AltoPIR
-- **다루는 것**: 서버 CPU 안의 행렬 연산기(Intel AMX)로 PIR을 돌리는 방식. 별도 GPU가 필요 없다.
-- **얻은 것**: 1 GB 서재에서 질의 128개를 묶어 2,013 QPS, 기존 방식보다 24~50배 빠르다(논문 수치, 저장소 README에서 확인함). "새 전용 칩이 아니어도 CPU 안의 가속기가 이미 있다"는 반론을 받아들였다.
-- **불리했던 것**: LWE 방식이고 AMX가 있는 서버 CPU 기준이다. 우리 노트북의 CPU에는 AMX가 없을 것으로 본다(추정).
-- **출처**: https://arxiv.org/abs/2611.02376 , https://github.com/GyuyeongKim/AltoPIR-public (Apache-2.0)
+- **Covers:** PIR using a CPU's Intel AMX matrix engine without a separate GPU.
+- **What we learned:** 2,013 QPS with 128-query batches on a 1 GB library, 24–50× faster than prior methods (published, checked in repository README). Accepted the objection that CPUs already contain accelerators without a new custom chip.
+- **Unfavorable:** LWE method and server CPU with AMX. We believe this laptop's CPU lacks AMX (estimated).
+- **Sources:** https://arxiv.org/abs/2611.02376, https://github.com/GyuyeongKim/AltoPIR-public (Apache-2.0).
 
 ---
 
-## B. 칩 설계
+## B. Chip design
 
 ### OpenNTT
-- **다루는 것**: 다항식 길이와 법을 정하면 변환 하드웨어(SystemVerilog)를 자동으로 만들어 주는 도구. 필요한 값(twiddle)을 그때그때 만들어 메모리를 줄인다.
-- **얻은 것**: 우리 크기(길이 2048, 28비트 법)의 변환을 그대로 생성할 수 있어서 비교 상대로 삼았다(결정 26). 같은 28비트·길이 1024에서 FPGA(Virtex-7) 값이 1 PE에 15.5 µs, 8 PE에 2.2 µs다(논문 수치).
-- **불리했던 것**: 변환기 자체는 새롭지 않다. 변환 하나로는 5배를 말하기 어렵다(결정 26). 우리가 보일 것은 변환, 곱, 누산을 저장 장치 속도에 맞춰 잇는 것과 전력대다. 생성기가 리눅스 실행 파일을 부르고 메모리가 FPGA를 겨냥해서 ASIC 흐름으로 합성하면 손질이 든다.
-- **출처**: https://github.com/flokrieger/OpenNTT (MIT), https://eprint.iacr.org/2024/1740 (ICCAD 2024 논문)
+- **Covers:** automatically generates SystemVerilog transform hardware for a polynomial length and modulus, generating twiddle values on demand to reduce memory.
+- **What we learned:** it can generate our 2,048-length, 28-bit-modulus transform and was chosen as a comparator (decision 26). At the same 28-bit width and length 1,024, FPGA Virtex-7 takes 15.5 µs with one PE and 2.2 µs with eight (published).
+- **Unfavorable:** the transform itself is not novel. One transform alone cannot readily justify 5× (decision 26). Our proposed contribution is connecting transform, multiplication, and accumulation at storage speed and in the target power range. The generator invokes a Linux executable and memory targets FPGA, so ASIC synthesis requires changes.
+- **Sources:** https://github.com/flokrieger/OpenNTT (MIT), https://eprint.iacr.org/2024/1740 (ICCAD 2024).
 
 ### CoFHEE
-- **다루는 것**: 동형암호의 다항식 연산(변환, 점별 곱, 덧셈)을 하는 보조 프로세서. 55nm로 실제 칩을 만들어 검증했다.
-- **얻은 것**: 공개 RTL 중 실리콘이 나온 유일한 칩이라 "합성 숫자가 아니라 진짜 칩"이 기준점이 된다(결정 26). 250 MHz, 설계 면적 12 mm²(논문 수치).
-- **불리했던 것**: 법이 128비트로 우리보다 훨씬 넓고, 하나의 변환 한 번의 지연(n=2048에서 약 45 µs, 어림)만 보면 우리가 필요한 속도(약 0.24 µs, 어림)와 두 자릿수 차이가 난다. GPL-3.0이라 이 저장소에 복사하지 않는다.
-- **출처**: https://github.com/momalab/CoFHEE (GPL-3.0), https://arxiv.org/abs/2204.08742
+- **Covers:** coprocessor for homomorphic polynomial operations, transforms, pointwise multiplication, and addition. Fabricated and validated a 55 nm chip.
+- **What we learned:** the only public RTL chip realized in silicon, a real-chip rather than synthesis-only reference (decision 26). 250 MHz, 12 mm² design area (published).
+- **Unfavorable:** 128-bit moduli are much wider than ours. Looking only at one transform's latency, about 45 µs for n=2,048 (rough), it differs by two orders of magnitude from our required approximately 0.24 µs (rough). GPL-3.0; not copied into this repository.
+- **Sources:** https://github.com/momalab/CoFHEE (GPL-3.0), https://arxiv.org/abs/2204.08742.
 
 ### IVE
-- **다루는 것**: 서버용 PIR 가속기. DRAM에서 DB를 읽고 여러 이용자의 질의를 묶어 한 번에 처리한다. 변환과 곱을 한 장치에 모은다. 우리와 같은 28비트 법을 쓴다.
-- **얻은 것**: 같은 문제에 전용 칩이 실제로 효과가 있다는 근거다. 질의당 에너지가 0.03 J인데 32코어 CPU는 72 J다(2 GB DB, 논문 수치). 칩의 연산 선택(변환과 곱하고 더하기)이 틀리지 않았다는 확인이 됐다.
-- **불리했던 것**: HBM이 달린 데이터센터 부품이다(155.3 mm², 피크 239.1 W, ASAP7 7nm 합성, 논문 수치). 이득의 상당 부분이 질의 128개 묶음에서 온다. 질의가 드문 가정용 박스에서 같은 비율은 기대하지 않는다(결정 26).
-- **출처**: https://arxiv.org/abs/2512.01574 (HPCA 2026)
+- **Covers:** server PIR accelerator reading a database from DRAM and batching queries from multiple users. Combines transforms and multiplication in one device, using the same 28-bit modulus as us.
+- **What we learned:** evidence that a dedicated chip actually helps this problem. 0.03 J/query versus 72 J for a 32-core CPU on a 2 GB DB (published). Confirms the chip's chosen transform and multiply-and-add operations were not wrong.
+- **Unfavorable:** a data-center component with HBM: 155.3 mm², 239.1 W peak, ASAP7 7 nm synthesis (published). Much of the benefit comes from 128-query batches. Do not expect the same ratio in a home box with rare queries (decision 26).
+- **Source:** https://arxiv.org/abs/2512.01574 (HPCA 2026).
 
 ### INSPIRE
-- **다루는 것**: 저장 장치(SSD) 안에 PIR 전용 칩을 넣는 방식. 서재를 저장 장치에서 읽는 대역폭이 병목이어서 연산을 저장 장치 옆으로 옮겼다.
-- **얻은 것**: 우리가 서재를 "저장 장치에서 흘려 읽는다"는 칩의 모양(결정 6, 21)과 닿는 선행이다. 288 GiB DB에서 질의 36초(FastPIR 28.4분), 28nm 400 MHz, 면적 39.562 mm²(논문 수치).
-- **불리했던 것**: 질의 36초는 가정용 박스에 느리고 IVE가 이것을 1,243배 앞선다고 한다(논문 수치). 질의 하나를 단독으로 처리하는 설계다.
-- **출처**: https://par.nsf.gov/servlets/purl/10357545 (ISCA 2022)
+- **Covers:** a PIR-specific chip inside an SSD, moving computation near storage because library read bandwidth is the bottleneck.
+- **What we learned:** precedent close to our chip shape of streaming the library from storage (decisions 6, 21). A 288 GiB DB query takes 36 seconds versus 28.4 minutes for FastPIR; 28 nm, 400 MHz, 39.562 mm² (published).
+- **Unfavorable:** 36 seconds/query is slow for a home box and IVE reports being 1,243× faster (published). It handles one query alone.
+- **Source:** https://par.nsf.gov/servlets/purl/10357545 (ISCA 2022).
 
 ### RISE
-- **다루는 것**: 내 기기가 메시지를 암호문으로 바꾸고 푸는 일(엣지 쪽)을 가속하는 RISC-V SoC. 변환을 병렬 나비 장치로 하고 암호화와 복호화가 회로를 나눠 쓴다.
-- **얻은 것**: 늘 켜 두는 저전력 박스에 "프로세서 + 가속기" SoC 모양이 맞는다는 그림을 줬다. 기준선 전력 27.19 mW, GF 12nm, 1 GHz(논문 수치).
-- **불리했던 것**: 방향이 반대다. 내가 암호화하는 일이고 우리는 이웃의 서재 전체를 곱하는 일이다. 엣지에서 서재를 곱하는 칩은 이번 조사에서 못 찾았다. 공백인지 수요가 없는 것인지는 가릴 수 없다.
-- **출처**: https://arxiv.org/abs/2302.07104 (TVLSI 2023)
+- **Covers:** RISC-V SoC accelerating edge-device message encryption and decryption. Parallel butterfly hardware performs transforms; encryption and decryption share circuitry.
+- **What we learned:** illustrated a processor-plus-accelerator SoC for an always-on low-power box. Baseline power 27.19 mW, GF 12 nm, 1 GHz (published).
+- **Unfavorable:** opposite direction: encrypting locally versus multiplying an entire neighbor's library. This survey found no chip multiplying a library at the edge. We cannot tell whether that is a gap or lack of demand.
+- **Source:** https://arxiv.org/abs/2302.07104 (TVLSI 2023).
 
 ---
 
-## C. 서버 없는 커뮤니티의 구조
+## C. Serverless community structures
 
-### Freenet(Hyphanet) darknet 모드와 OneSwarm
-- **다루는 것**: 아는 친구 하고만 직접 연결하고 나머지는 친구의 친구를 거쳐 닿는 구조(친구 간 P2P).
-- **얻은 것**: 우리의 바탕("현실에서 아는 사람의 박스하고만 직접 연결, 낯선 사람은 내 IP를 볼 수 없다")과 같은 생각의 선행이다. 신원을 연산 없이 구조로 지킨다는 결정 4가 이쪽과 같은 길이다.
-- **불리했던 것**: 구조가 새롭지 않다. 이 구조에도 출처를 좁히는 공격이 실제로 나왔다. OneSwarm은 공격자가 피어의 15%이면 남은 피어의 90% 넘게 출처가 드러난다(논문 수치). Freenet은 통계로 다운로더를 짚는 수사 기법이 있고 Hyphanet은 이를 반박한다. 칩은 이 구멍을 다루지 않는다.
-- **출처**: https://www.hyphanet.org/pages/about.html , https://homes.cs.washington.edu/~arvind/papers/oneswarm.pdf (SIGCOMM 2010), https://www.freehaven.net/anonbib/cache/ccs2011-oneswarm.pdf (CCS 2011)
+### Freenet (Hyphanet) darknet mode and OneSwarm
+- **Covers:** directly connect only to known friends; reach others through friends of friends, friend-to-friend P2P.
+- **What we learned:** prior work with our foundation's idea, directly connecting only to known people's boxes so strangers cannot see my IP. Decision 4, protecting identity structurally without computation, takes the same path.
+- **Unfavorable:** the structure is not novel. Source-narrowing attacks have been demonstrated. In OneSwarm, an attacker controlling 15% of peers reveals sources of over 90% of remaining peers (published). Freenet has a statistical downloader-identification investigation technique, which Hyphanet disputes. The chip does not address this gap.
+- **Sources:** https://www.hyphanet.org/pages/about.html, https://homes.cs.washington.edu/~arvind/papers/oneswarm.pdf (SIGCOMM 2010), https://www.freehaven.net/anonbib/cache/ccs2011-oneswarm.pdf (CCS 2011).
 
-### Secure Scuttlebutt(Manyverse)
-- **다루는 것**: 팔로한 사람들의 글을 내 기기에 복제해 두고 오프라인에서 읽는 구조.
-- **얻은 것**: "서재가 작으면 통째로 받아 박스 안에서 읽는 편이 PIR보다 간단하다"는 불리한 기준선의 출처다(결정 25). 팔로 그래프 2~3홉의 피드를 통째로 복제하므로 내주는 쪽이 무엇을 읽었는지 알 수 없다.
-- **불리했던 것**: 우리 칩이 필요 없다는 가장 단순한 반례다. 서재가 크거나 이웃이 일부만 내주고 싶은 때에 우리 방식이 선다.
-- **출처**: https://ssbc.github.io/scuttlebutt-protocol-guide/
+### Secure Scuttlebutt (Manyverse)
+- **Covers:** replicate followed people's posts to the device for offline reading.
+- **What we learned:** source of the unfavorable baseline “with a small library, fetching all and reading locally is simpler than PIR” (decision 25). It fully replicates feeds 2–3 hops through the follow graph, so a server cannot know what was read.
+- **Unfavorable:** the simplest counterexample to needing our chip. Our method stands when libraries are large or neighbors want to serve only some material.
+- **Source:** https://ssbc.github.io/scuttlebutt-protocol-guide/.
 
 ### Nostr
-- **다루는 것**: 글쓴이가 서명 열쇠를 갖고 릴레이 서버를 통해 글을 주고받는 단순한 프로토콜.
-- **얻은 것**: "가명은 서명 열쇠"라는 모델이 같다. 반면 클라이언트가 릴레이에 `REQ` 필터를 그대로 보내므로 릴레이는 무엇을 읽는지 안다. 서버가 없다는 우리 약속(결정 1)과, 읽은 것을 숨기려는 이유를 가르는 선이 여기다.
-- **불리했던 것**: 우리가 풀려는 구멍(읽은 것 숨기기)을 Nostr는 풀지 않는다. 그러나 프로토콜이 훨씬 단순하다. 단순한 쪽이 이용자에게 먼저 닿을 수 있다는 점은 우리에게 불리한 부분이고, 이번에 이용자 수는 조사하지 않았다.
-- **출처**: https://github.com/nostr-protocol/nips/blob/master/01.md (NIP-01)
+- **Covers:** a simple protocol where authors have signing keys and exchange posts through relay servers.
+- **What we learned:** same pseudonym-as-signing-key model. But clients send `REQ` filters directly, so relays know what is read. This separates our serverless promise (decision 1) and reason to hide reading.
+- **Unfavorable:** Nostr does not solve our reading-privacy gap, but its protocol is much simpler. The simpler approach may reach users first, unfavorable to us; user counts were not investigated.
+- **Source:** https://github.com/nostr-protocol/nips/blob/master/01.md (NIP-01).
 
-### Tor 숨은 서비스
-- **다루는 것**: 중계 6개를 거쳐 서비스와 이용자가 서로의 IP를 모르게 연결한다.
-- **얻은 것**: 낯선 사람이 내 IP를 못 보게 하는 일은 칩 없이 소프트웨어로 이미 된다는 증거다. 그래서 우리는 이 구멍을 칩의 일로 세우지 않고 "아는 사람하고만 직접 잇기"라는 배치로 풀었다(결정 4).
-- **불리했던 것**: 저지연 경로라 양 끝을 함께 보는 공격이 남는다는 점은 Tor와 Session의 공통 한계다. 이번에 Tor 쪽 원문은 읽지 못했고 개요 문서만 봤다.
-- **출처**: https://community.torproject.org/onion-services/overview/
+### Tor onion services
+- **Covers:** connects service and user over six relays without either knowing the other's IP.
+- **What we learned:** software already prevents strangers seeing my IP without a chip. We therefore did not assign this gap to the chip, instead addressing it with direct connections only among acquaintances (decision 4).
+- **Unfavorable:** a low-latency path retains attacks observing both ends, a shared limitation of Tor and Session. We did not read Tor primary sources this time, only overview documentation.
+- **Source:** https://community.torproject.org/onion-services/overview/.
 
 ---
 
-## D. 닫은 길과 열지 않은 길
+## D. Closed and unopened paths
 
-아래 셋은 이 저장소의 기록에 "읽었다"는 흔적이 없다. 같은 문제(누가 썼는지 숨기기, 가명에 값 매기기)를 다룬 선행이라 닫은 결정과 닿는 점만 적는다. 넣을지는 지휘가 판단한다.
+The repository record contains no evidence that the following three were read. They address related problems, hiding authorship and pricing pseudonyms; only their connections to closure decisions are recorded. The orchestrator decides whether to include them.
 
 ### Riposte
-- **다루는 것**: 서버 몇 대가 있고 이용자가 어느 칸에 썼는지 서버가 모르게 쓰는 익명 방송. PIR을 거꾸로(읽기 대신 쓰기로) 돌린다. 3대 서버로 2,895,216명이 쓴 실험이 있다(논문 수치).
-- **닿는 점**: 봉투 섞기(결정 3)도 "누가 썼는지 숨긴다"가 목표였다. 둘 다 서버(또는 섞는 박스)가 정직해야 하고 라운드 단위로 올라간다. 우리 쪽은 회선이 연산보다 먼저 막혀 닫았다.
-- **출처**: https://people.csail.mit.edu/henrycg/pubs/oakland15riposte/ (IEEE S&P 2015)
+- **Covers:** anonymous broadcast using several servers that do not know which slot a user wrote; PIR reversed from reading to writing. An experiment used three servers and 2,895,216 users (published).
+- **Connection:** envelope shuffle (decision 3) also aimed to hide authorship. Both require honest servers or shuffling boxes and post in rounds. Ours closed because bandwidth bottlenecked before computation.
+- **Source:** https://people.csail.mit.edu/henrycg/pubs/oakland15riposte/ (IEEE S&P 2015).
 
 ### Dissent
-- **다루는 것**: 서버가 한 대라도 정직하면 되는 강한 익명 그룹 통신(DC-net 계열). 비용이 이용자 수에 선형이다. DeterLab에서 5,000명까지 확장했다(논문 수치).
-- **닿는 점**: 봉투 섞기와 같은 문제를 다른 길(DC-net)로 푼 선행이다. 우리 닫힌 분기가 부딪힌 "회선이 먼저 막힌다"를 이쪽도 서버 쪽 통신량으로 겪는다.
-- **출처**: https://people.csail.mit.edu/henrycg/pubs/osdi12dissent (OSDI 2012)
+- **Covers:** strong anonymous group communication in the DC-net family, requiring at least one honest server. Cost scales linearly with users. Scaled to 5,000 users on DeterLab (published).
+- **Connection:** prior work solving the envelope-shuffle problem by another path. It too encounters the closed branch's bandwidth-first bottleneck, in server communication.
+- **Source:** https://people.csail.mit.edu/henrycg/pubs/osdi12dissent (OSDI 2012).
 
-### 검증 가능한 지연 함수(VDF)
-- **다루는 것**: 앞 단계가 끝나야 다음을 할 수 있는 순차 계산이라 병렬화가 안 되고, 결과는 빠르게 검증된다.
-- **닿는 점**: 가명에 "기다린 시간"으로 값을 매기는 안(`curation/curation.md`)의 바탕이다. 열지 않기로 했다(결정 8). 연산을 나눠 써도 총 발언권이 줄지 않고, 이웃마다 몫을 정하는 구조가 연산 없이 같은 일을 하기 때문이다.
-- **출처**: https://eprint.iacr.org/2018/601 (CRYPTO 2018)
+### Verifiable delay functions (VDF)
+- **Covers:** sequential computation in which each step must finish before the next, preventing parallelization, while results verify quickly.
+- **Connection:** foundation for pricing pseudonyms by waiting time (`curation/curation.md`), which was not opened (decision 8). Dividing computation does not reduce total voice, and per-neighbor shares accomplish the same thing without computation.
+- **Source:** https://eprint.iacr.org/2018/601 (CRYPTO 2018).
 
 ---
 
-## 한 쪽 요약
+## One-page summary
 
-- 우리가 기댄 것: Spiral(연산과 크기), 공개 구현 spiral-rs(참조 모델의 정답), IVE와 INSPIRE(칩의 모양), OpenNTT와 CoFHEE(견줄 상대), Freenet과 OneSwarm과 SSB(구조).
-- 우리를 가장 크게 고친 것: SimplePIR와 YPIR(방식에 따라 "프로세서가 못 따라간다"가 깨짐), AltoPIR(CPU 안의 가속기), SSB(통째로 받기).
-- 우리 주장이 서는 자리: 통신이 작은 방식(질의 약 0.1 MB, 측정)이고 연산이 큰 대신 그 연산을 칩이 맡는다. 회선이 넉넉한 곳에서는 이 칩이 필요 없다.
+- We relied on Spiral for operations and sizes, public spiral-rs for reference-model correctness, IVE and INSPIRE for chip shape, OpenNTT and CoFHEE as comparators, and Freenet, OneSwarm, and SSB for structure.
+- Greatest corrections: SimplePIR and YPIR show “a processor cannot keep up” depends on method; AltoPIR shows acceleration already inside CPUs; SSB offers fetch-all.
+- Where our claim stands: a low-communication method, about 0.1 MB/query measured, needs large computation and the chip handles it. Where bandwidth is ample, this chip is unnecessary.
