@@ -28,14 +28,14 @@ INPUTS = (
     "lane_um2", "mac_pj", "critical_ns", "clock_mhz", "weight_pj_byte", "weight_gb_s",
     "scratch_um2_byte", "scratch_pj_byte", "lookup_values_cycle", "lookup_pj",
     "norm_cycles_row", "norm_pj_row", "softmax_values_cycle", "softmax_pj_value",
-    "post_values_cycle", "post_pj", "aux_um2", "static_w",
+    "post_values_cycle", "post_pj", "requant_pj", "aux_um2", "static_w",
 )
 NONNEGATIVE = {"aux_um2", "static_w"}
 INPUT_FIELDS = ("parameter", "unit", "value", "kind", "source",
                 "trial_value", "trial_kind", "trial_source")
 WORK_FIELDS = ("length", "layer", "query_rows", "dense_macs", "attention_macs",
                "lookup_values", "norm_rows", "softmax_rows", "softmax_values",
-               "post_values", "shared_weight_bytes", "word_bytes", "peak_bytes", "scratch_traffic_bytes",
+               "post_values", "requant_values", "shared_weight_bytes", "word_bytes", "peak_bytes", "scratch_traffic_bytes",
                "kind", "source")
 POINT_FIELDS = (
     "device", "length", "kind", "source", "budget_w", "area_limit_mm2", "lanes", "batch",
@@ -102,14 +102,14 @@ def workload(length):
         rows.append(dict(length=length, layer=str(layer), query_rows=q, dense_macs=dense,
                          attention_macs=2*logits*d, lookup_values=q*f, norm_rows=2*q,
                          softmax_rows=h*q, softmax_values=h*logits,
-                         post_values=affines + 2*q*d + h*logits + q*d,
+                         post_values=affines + 2*q*d + h*logits + q*d, requant_values=affines,
                          shared_weight_bytes=(4*d*d+2*d*f)*a + (2*dense_width+6)*s
                                              + 2*norm_bytes + table_bytes,
                          word_bytes=0, peak_bytes=max(attention_live, ffn_live, residual_live),
                          scratch_traffic_bytes=2*(qkv_ctx + h*scores + (4*q*d+2*q*f)*a + 2*q*d*r)))
     rows.append(dict(length=length, layer="score", query_rows=1, dense_macs=(d*d, d),
                      attention_macs=0, lookup_values=d, norm_rows=0, softmax_rows=0,
-                     softmax_values=0, post_values=d+1,
+                     softmax_values=0, post_values=d+1, requant_values=d,
                      shared_weight_bytes=(d*d+d)*a+(2*d+1)*s+table_bytes,
                      word_bytes=0, peak_bytes=2*d*a, scratch_traffic_bytes=4*d*a))
     return rows
@@ -149,7 +149,8 @@ def pair_energy(length, batch, inputs, work):
     aux_pj = sum(row["lookup_values"]*inputs["lookup_pj"]
                  + row["norm_rows"]*row.get("norm_width_ratio", 1)*inputs["norm_pj_row"]
                  + row["softmax_values"]*inputs["softmax_pj_value"]
-                 + row["post_values"]*inputs["post_pj"] for row in rows)
+                 + (row["post_values"]-row.get("requant_values",0))*inputs["post_pj"]
+                 + row.get("requant_values",0)*inputs["requant_pj"] for row in rows)
     to_j = Decimal("1e-12")
     # 타일은 바이트마다 쓰고 한 번 읽어 공급한다. 줄마다 다시 읽는 데이터 흐름은 구현에 달려 있다.
     sram_j_byte = inputs["scratch_pj_byte"]*to_j

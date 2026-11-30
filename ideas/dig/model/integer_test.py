@@ -61,7 +61,8 @@ class FixedPointTest(unittest.TestCase):
     def test_attention_uses_a_row_denominator_and_discards_masked_keys(self):
         self.assertEqual(softmax([ACC_MIN,0,ACC_MAX], [True,True,False]), ([0,255,0],255))
         self.assertEqual(softmax([0]*512, [True]*512), ([255]*512,130560))
-        self.assertEqual(weighted_values([255,255,0], [[127],[-128],[127]], MULT_ONE), [-1])
+        # 이 합의 Q24 역배율은 정확한 반(어림 규칙의 경계)보다 작은 절댓값을 만든다.
+        self.assertEqual(weighted_values([255,255,0], [[127],[-128],[127]], MULT_ONE, 510), [0])
         self.assertEqual(attention([[0],[0]], [[0],[0]], [[-128],[127]], 1, MULT_ONE, MULT_ONE, [True,False]),
                          [[-128],[-128]])
 
