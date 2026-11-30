@@ -1,74 +1,74 @@
-# 조사 1: 비교할 수 있는 공개 칩 설계
+# Survey 1: Public chip designs we can compare against
 
-조사일 2026-11-28. 표시: **논문 수치**(논문 본문에서 읽음), **저장소에서 확인함**(받아서 파일을 봄), **어림**(내가 계산), **옮겨 적음**(PDF 텍스트 추출이 표를 흩뜨려 짐작해 읽음). 쓴 명령은 `git clone --depth 1`과 `curl`과 `pdftotext`다. 합성은 돌리지 않았다. GitHub 검색 API는 익명 한도에 걸려 뒤쪽 검색 몇 개가 비었다(아래 "못 찾음" 참고).
+Survey date 2026-11-28. Labels: **published** (read in the paper body), **read in the repository** (downloaded and looked at the files), **rough** (my own calculation), and **transcribed** (PDF text extraction scattered the table and I read it by guessing). The commands used were `git clone --depth 1`, `curl`, and `pdftotext`. We did not run synthesis. The GitHub search API hit the anonymous limit, so some later searches came back empty (see "Not found" below).
 
-## 우리 칩과 견줄 때 쓰는 잣대
+## The yardstick for comparing with our chip
 
-우리 칩의 일은 서재를 저장 장치 속도(약 4 GiB/s, INTENT.md의 어림)로 흘려 읽으며 변환하는 것이다. 변환 한 번(길이 2048, 법 둘)이 원본 약 2 KiB를 덮는다(INTENT.md: 8비트 값이 56비트가 됨). 그러면 필요한 변환률은 어림으로 다음과 같다.
+The job of our chip is to stream the library from storage at storage speed (about 4 GiB/s, a rough number in INTENT.md) while transforming it. One transform (length 2048, two moduli) covers about 2 KiB of the original (INTENT.md: an 8-bit value becomes 56 bits). The required transform rate is then, roughly, as follows.
 
-- 4 GiB/s ÷ 2 KiB ≈ 210만 다항식/초, 법이 둘이므로 변환 약 420만 번/초, 즉 변환 하나당 약 0.24 µs. **어림**
-- 아래 공개 설계는 변환 한 번의 **지연**을 줄이는 쪽이다. 우리는 **처리율(바이트/초)을 면적과 전력으로 나눈 값**이 잣대다. 지연만 견주면 우리에게 불리하게도 유리하게도 읽힌다.
+- 4 GiB/s ÷ 2 KiB ≈ 2.1 million polynomials per second. With two moduli, that is about 4.2 million transforms per second, or about 0.24 µs per transform. **Rough**
+- The public designs below reduce the **latency** of one transform. Our yardstick is **throughput (bytes per second) divided by area and power**. Comparing latency alone can read as unfavorable or favorable to us.
 
-## 후보 저장소 표
+## Table of candidate repositories
 
-| 저장소 | 라이선스 | 언어 | 다항식 길이 / 법 폭 | 공개된 합성·실측 | 변환 한 번 |
+| Repository | License | Language | Polynomial length / modulus width | Published synthesis or measurement | One transform |
 |---|---|---|---|---|---|
-| [flokrieger/OpenNTT](https://github.com/flokrieger/OpenNTT) (ICCAD'24, TCAD'25) | MIT(저장소 LICENSE). README는 "학술 연구용 한정"이라 적어 둠 | 생성기는 Python, 생성물은 SystemVerilog(`hardware/*.sv` 65개). 저장소에는 PYNQ 프로젝트용 VHDL·IP 파일도 있음 | n은 2의 거듭제곱 아무거나, 법은 비트 수나 소수 목록으로 지정, `--q_count`로 법 개수 지정(저장소에서 확인함) | Virtex-7 xc7vx690t, Vivado. n=1024, 28비트: 1개 PE에서 LUT 1,689, FF 2,278, BRAM 3, DSP 10, 333 MHz; 8개 PE에서 LUT 12,717, FF 14,217, BRAM 9, DSP 80, 320 MHz (논문 표 3, 옮겨 적음) | n=1024, 28비트: 15.5 µs(1 PE), 2.2 µs(8 PE) (논문 수치). n=4096, 60비트 8 PE: 13.1 µs |
-| [momalab/CoFHEE](https://github.com/momalab/CoFHEE) (DATE'23, TCAD'24) | GPL-3.0 | Verilog | n 128~8192, 법 최대 128비트(저장소에서 확인함) | GF 55nm 실리콘, 250 MHz, 설계 면적 12 mm²(논문 수치). README는 200 MHz에서 15 mm²로 적음(두 값이 어긋남). 전력은 못 찾음 | n=8192에서 53,535 사이클, 200 MHz에서 0.27 ms(README). n=2048이면 (N/2)·log N = 11,264 사이클이라 250 MHz에서 약 45 µs(어림) |
-| [acmert/parametric-ntt](https://github.com/acmert/parametric-ntt) (TC 2020) | **라이선스 없음**(저작권자 권리 유보. 받아 읽고 돌릴 수는 있어도 다시 배포할 수 없음) | 평범한 Verilog 15개 파일 | n 2의 거듭제곱, 법 8~64비트, PE 수 지정(README) | 저장소에는 합성 결과 없음. 2021-04 이후 갱신 없음 | 못 찾음 |
-| [Kyrie-T/HPMM](https://github.com/Kyrie-T/HPMM) (2026-06) | MIT | Verilog | Kyber(q=3329)와 Falcon(q=12289)용, n 256과 1024. 우리 크기와 다름 | Artix-7 | 우리 변환 크기가 아님. 비교 후보 아님 |
-| [xiang-rc/cfntt_ref](https://github.com/xiang-rc/cfntt_ref) | MIT | Verilog | n=1024, 법 14비트(예시) | Virtex-7 | 법이 좁아 우리 28비트에 안 맞음 |
-| [fyquah/hardcaml_zprize](https://github.com/fyquah/hardcaml_zprize) | MIT 또는 Apache-2.0 | OCaml(Hardcaml)이 Verilog를 생성 | 영지식 증명용 큰 NTT(ZPrize) | AWS FPGA | 우리 쪽과 법과 길이가 다름. 제외 |
+| [flokrieger/OpenNTT](https://github.com/flokrieger/OpenNTT) (ICCAD'24, TCAD'25) | MIT (repository LICENSE). The README says "limited to academic research" | The generator is Python and the output is SystemVerilog (65 files in `hardware/*.sv`). The repository also has VHDL and IP files for a PYNQ project | n any power of 2, moduli given by bit count or prime list, number of moduli set with `--q_count` (read in the repository) | Virtex-7 xc7vx690t, Vivado. n=1024, 28 bits: with 1 PE, LUT 1,689, FF 2,278, BRAM 3, DSP 10, 333 MHz; with 8 PEs, LUT 12,717, FF 14,217, BRAM 9, DSP 80, 320 MHz (paper table 3, transcribed) | n=1024, 28 bits: 15.5 µs (1 PE), 2.2 µs (8 PE) (published). n=4096, 60 bits, 8 PE: 13.1 µs |
+| [momalab/CoFHEE](https://github.com/momalab/CoFHEE) (DATE'23, TCAD'24) | GPL-3.0 | Verilog | n 128 to 8192, modulus up to 128 bits (read in the repository) | GF 55nm silicon, 250 MHz, design area 12 mm² (published). The README says 15 mm² at 200 MHz (the two values disagree). Power: not found | At n=8192, 53,535 cycles, 0.27 ms at 200 MHz (README). For n=2048, (N/2)·log N = 11,264 cycles, so about 45 µs at 250 MHz (rough) |
+| [acmert/parametric-ntt](https://github.com/acmert/parametric-ntt) (TC 2020) | **No license** (the copyright holder reserves rights. We can download, read, and run it but cannot redistribute it) | Plain Verilog, 15 files | n a power of 2, modulus 8 to 64 bits, number of PEs set (README) | No synthesis results in the repository. Not updated since 2021-04 | Not found |
+| [Kyrie-T/HPMM](https://github.com/Kyrie-T/HPMM) (2026-06) | MIT | Verilog | For Kyber (q=3329) and Falcon (q=12289), n 256 and 1024. Differs from our size | Artix-7 | Not our transform size. Not a comparison candidate |
+| [xiang-rc/cfntt_ref](https://github.com/xiang-rc/cfntt_ref) | MIT | Verilog | n=1024, modulus 14 bits (example) | Virtex-7 | The modulus is narrow and does not fit our 28 bits |
+| [fyquah/hardcaml_zprize](https://github.com/fyquah/hardcaml_zprize) | MIT or Apache-2.0 | OCaml (Hardcaml) generates Verilog | Large NTT for zero-knowledge proofs (ZPrize) | AWS FPGA | Modulus and length differ from ours. Excluded |
 
-한 줄 판단:
+One-line judgments:
 
-- **OpenNTT**는 n과 법 폭을 우리 값(n=2048, 28비트, 법 2개)으로 그대로 생성할 수 있다. 같은 28비트·n=1024의 FPGA 수치가 논문에 있다. 우리 칩과 가장 가까운 공개 설계다.
-- **CoFHEE**는 공개 RTL 중 유일하게 실리콘으로 나온 칩이다. 합성 스크립트(`modules/ccs0302/synth/run_synth.tcl`)는 Synopsys DC용이고 55nm 라이브러리 경로가 하드코딩돼 있다. 라이브러리는 우리 쪽 것으로 바꿔야 한다. 이 칩은 법이 128비트라 곱셈기가 우리보다 훨씬 넓다.
+- **OpenNTT** can generate our values directly (n=2048, 28 bits, 2 moduli). The paper has FPGA numbers for the same 28 bits and n=1024. It is the public design closest to our chip.
+- **CoFHEE** is the only public RTL that came out as silicon. Its synthesis script (`modules/ccs0302/synth/run_synth.tcl`) is for Synopsys DC and has the 55nm library path hard-coded. The library must be replaced with ours. This chip has a 128-bit modulus, so its multiplier is much wider than ours.
 
-## 같은 도구로 합성해 나란히 견줄 후보 둘
+## Two candidates to synthesize with the same tool and compare side by side
 
-**1. OpenNTT** (MIT, SystemVerilog 생성물). 고른 까닭:
+**1. OpenNTT** (MIT, SystemVerilog output). Why we chose it:
 
-- n=2048, 28비트 법을 직접 생성할 수 있다(`python3 openntt.py --transf_type=NTT --n=2048 --q_count=2 --q_list=28 --io_band=<PE 수×2>`). 우리 변환과 같은 연산이다.
-- 곱하고 더하기도 같은 생성기에 있다(`--coeff_arith=1`로 계수별 곱·덧·뺄셈 지원, README). 우리 칩의 두 연산과 맞는다.
-- 논문에 N=1024, 28비트의 PE 1·8개 수치가 있어서, 같은 도구로 다시 합성한 값이 논문값 근처에 오는지 먼저 확인할 수 있다(재현 검증).
-- 유의: (1) 생성기가 `tool/pythonConnector.so`라는 리눅스 x86-64 ELF를 부른다(저장소에서 확인함). Apporto RHEL8에서는 돌 가능성이 높지만 미확인이다. (2) 메모리와 곱셈기가 FPGA의 BRAM과 DSP를 겨냥한다(`ram.sv`, `rom.sv`, `intmul.sv` 등이 이를 언급함). ASIC 흐름으로 합성하면 메모리를 표준 셀 래치나 메모리 컴파일러 매크로로 바꿔야 한다. 이 손질은 미확인이고, 손질하면 "공개 설계 그대로"라는 공정성이 약해진다. (3) 테스트벤치와 일부 파일이 Vivado 전용이다. 우리 게이트(Icarus)로는 안 돈다.
+- It can generate n=2048 with 28-bit moduli directly (`python3 openntt.py --transf_type=NTT --n=2048 --q_count=2 --q_list=28 --io_band=<number of PEs × 2>`). It is the same operation as our transform.
+- Multiply and add are in the same generator (`--coeff_arith=1` supports per-coefficient multiply, add, and subtract, README). This matches our chip's two operations.
+- The paper has numbers for N=1024, 28 bits with 1 and 8 PEs, so we can first check whether a value synthesized again with the same tool lands near the paper's value (reproduction check).
+- Caution: (1) The generator calls a Linux x86-64 ELF named `tool/pythonConnector.so` (read in the repository). It will probably run on Apporto RHEL8, but this is unconfirmed. (2) The memories and multipliers target the FPGA's BRAM and DSP (`ram.sv`, `rom.sv`, `intmul.sv`, and so on mention this). To synthesize with an ASIC flow, the memories would have to be replaced with standard-cell latches or memory-compiler macros. This change is unconfirmed, and making it weakens the fairness of "the public design as it is". (3) The testbenches and some files are Vivado-only. They do not run in our gate (Icarus).
 
-**2. CoFHEE** (GPL-3.0, Verilog). 고른 까닭:
+**2. CoFHEE** (GPL-3.0, Verilog). Why we chose it:
 
-- 실리콘 실측이 있는 유일한 공개 RTL이다. 우리의 "합성 결과는 어림이다"에 비해 실제 칩 값이 기준점이 된다.
-- 합성 스크립트가 DC 기준으로 이미 있다. Apporto에 DC가 있으면 같은 흐름에 우리 모듈을 넣을 수 있다(TODO.md의 Apporto 도구 확인 결과 필요).
-- 유의: GPL-3.0이라 이 저장소의 `ideas/`에 복사하지 않고 `work/외부/`(추적 안 함)에 둔다. Cortex-M0 RTL은 NDA로 빠져 있어 저장소의 `ccs0302` 최상위가 그대로는 안 돌 수 있다(README). NTT·곱셈 풀 부분(`modules/multpool/rtl/`)만 떼어 쓰는 길이 현실적이다. 면적이 큰 "128비트 법"이라는 불리함을 같이 적어야 공정하다.
+- It is the only public RTL with silicon measurements. Compared with our "synthesis results are rough", the real chip value is a reference point.
+- A synthesis script for DC already exists. If Apporto has DC, we can put our module through the same flow (needs the result of checking Apporto tools in TODO.md).
+- Caution: it is GPL-3.0, so we do not copy it into this repository's `ideas/` but keep it in `work/외부/` (untracked). The Cortex-M0 RTL is left out under an NDA, so the repository's top level `ccs0302` may not run as it is (README). The realistic way is to detach and use only the NTT and multiplication pool part (`modules/multpool/rtl/`). To be fair we must also state the disadvantage of the large-area "128-bit modulus".
 
-예비 후보: **acmert/parametric-ntt**. 평범한 Verilog라 Icarus와 Yosys 같은 오픈 도구로 곧바로 돌릴 수 있는 것이 장점이다. 라이선스가 없어서 저장소에 넣지 못하고, 합성 결과나 사이클 수가 공개돼 있지 않다. 위 둘이 Apporto에서 안 될 때의 대안이다.
+Reserve candidate: **acmert/parametric-ntt**. It is plain Verilog, so it has the advantage of running right away in open tools such as Icarus and Yosys. It has no license so we cannot put it in the repository, and it publishes no synthesis results or cycle counts. It is the alternative if the two above do not work on Apporto.
 
-두 후보로 합성한 값을 우리 칩과 견줄 때는 잣대를 다음으로 맞춘다. (a) 같은 도구와 같은 라이브러리에서 면적과 최대 주파수, (b) 처리율(변환/초)을 면적과 전력으로 나눈 값, (c) 법 폭을 28비트로 맞춘 것과 원래 폭을 따로 적기.
+When comparing values synthesized from the two candidates with our chip, we fix the yardstick as follows. (a) Area and maximum frequency in the same tool and the same library, (b) throughput (transforms per second) divided by area and power, (c) record the version with the modulus width matched to 28 bits and the original width separately.
 
-## 처리율로 환산하면 (어림)
+## Converted to throughput (rough)
 
-OpenNTT(8 PE, n=1024, 28비트, 320 MHz에서 2.2 µs)를 n=2048로 늘리면 변환 한 번에 약 4.4 µs다(사이클 수가 (N/2)·log N을 PE 수로 나눈 값에 비례한다고 놓은 어림). 필요한 0.24 µs당 한 번의 처리율을 맞추려면 이 엔진 약 18개가 필요하다. CoFHEE(45 µs)는 약 190개다. 이 계산은 단순 병렬화를 놓은 것이고, 메모리 대역폭과 면적 한계는 넣지 않았다. 그러므로 "공개 설계를 쌓으면 된다"가 맞는지는 합성한 면적으로 확인해야 하고, 우리 칩이 변환을 서재 스트림에 맞춰 파이프라인으로 짜는 구조적 이유가 여기에 있다. 다만 이 구조의 이득을 이번 조사에서 측정한 것은 없다.
+Scaling OpenNTT (8 PE, n=1024, 28 bits, 2.2 µs at 320 MHz) to n=2048 gives about 4.4 µs per transform (a rough number assuming the cycle count is proportional to (N/2)·log N divided by the number of PEs). To match the required throughput of one transform per 0.24 µs, about 18 of these engines are needed. For CoFHEE (45 µs), about 190. This calculation assumes simple parallelization and does not include memory bandwidth or area limits. So whether "just stack public designs" is right must be checked with synthesized area, and here lies the structural reason that our chip builds the transform as a pipeline matched to the library stream. But this survey measured nothing about the gain of this structure.
 
-## RTL이 없거나 못 찾은 칩 (논문 수치만)
+## Chips without RTL or whose RTL we did not find (published numbers only)
 
-| 칩 | 무엇 | 공정·주파수 | 면적·전력 | 성능 | RTL |
+| Chip | What | Process, frequency | Area, power | Performance | RTL |
 |---|---|---|---|---|---|
-| **IVE** (HPCA 2026, [arXiv 2512.01574](https://arxiv.org/abs/2512.01574)) | 단일 서버 HE-PIR 가속기. DRAM에서 DB를 읽는 서버용. 변환·곱·접기를 한 장치(sysNTTU)가 처리. 법은 28비트(2^27~2^28) 잔여 4개 | ASAP7 7nm 합성, 1 GHz | 32코어 총 155.3 mm², 피크 239.1 W. HBM 계통이 59.6 mm², 68.6 W(옮겨 적음). 코어 하나가 2.91 mm², 5.12 W | DB 2/4/8 GB에서 4,261 / 2,350 / 1,242 QPS(묶음 배치). 질의당 0.03/0.05/0.09 J. 같은 일을 32코어 CPU가 72/107/176 J. 이전 PIR 하드웨어 INSPIRE보다 1,243배 | 못 찾음(논문 쪽에 공개 언급 확인 못 함) |
-| **INSPIRE** (ISCA 2022, [NSF PAR](https://par.nsf.gov/servlets/purl/10357545)) | 저장 장치 안에서 PIR. 프로토콜과 칩을 함께 설계 | 28nm, 400 MHz | 합계 39.562 mm², 15.947(단위는 추출에서 사라짐. 항목이 mW이므로 약 15.9 W로 읽음, 옮겨 적음) | 288 GiB DB에서 질의 36초(FastPIR 28.4분). 질의 크기 27 GiB에서 3.6 MiB로 | 못 찾음 |
-| **RISE** (TVLSI 2023, [arXiv 2302.07104](https://arxiv.org/abs/2302.07104)) | 엣지용 RISC-V SoC. **암호화·복호화**(메시지를 암호문으로 바꾸기)만 가속. 서버 쪽 연산이 아님 | GlobalFoundries 12nm, Synopsys DC, 1 GHz, SystemVerilog를 VCS로 시뮬레이션 | 기준선(코어만) 전력 27.19 mW. 메모리가 그중 41.49%(11.4 mW) | 코어만 쓸 때보다 에너지가 암호화에서 최대 6191배, 복호화에서 2481배(arXiv 판. TVLSI 판은 5987배와 1164배) | 저장소 못 찾음 |
+| **IVE** (HPCA 2026, [arXiv 2512.01574](https://arxiv.org/abs/2512.01574)) | Single-server HE-PIR accelerator. For a server that reads the DB from DRAM. One unit (sysNTTU) handles transform, multiply, and fold. Modulus 28 bits (2^27 to 2^28), 4 residues | ASAP7 7nm synthesis, 1 GHz | 32 cores total 155.3 mm², peak 239.1 W. The HBM system is 59.6 mm², 68.6 W (transcribed). One core is 2.91 mm², 5.12 W | On DBs of 2/4/8 GB, 4,261 / 2,350 / 1,242 QPS (batched). 0.03/0.05/0.09 J per query. A 32-core CPU does the same work in 72/107/176 J. 1,243 times the earlier PIR hardware INSPIRE | Not found (we could not confirm any public mention on the paper side) |
+| **INSPIRE** (ISCA 2022, [NSF PAR](https://par.nsf.gov/servlets/purl/10357545)) | PIR inside the storage device. Protocol and chip designed together | 28nm, 400 MHz | Total 39.562 mm², 15.947 (the unit was lost in extraction. Since the items are mW, I read it as about 15.9 W, transcribed) | On a 288 GiB DB, 36 seconds per query (FastPIR 28.4 minutes). Query size from 27 GiB to 3.6 MiB | Not found |
+| **RISE** (TVLSI 2023, [arXiv 2302.07104](https://arxiv.org/abs/2302.07104)) | RISC-V SoC for the edge. Accelerates only **encryption and decryption** (turning a message into ciphertext). Not a server-side operation | GlobalFoundries 12nm, Synopsys DC, 1 GHz, SystemVerilog simulated with VCS | Baseline (core only) power 27.19 mW. Memory is 41.49% of it (11.4 mW) | Energy is up to 6191 times lower for encryption and 2481 times for decryption than using the core only (arXiv version. The TVLSI version says 5987 times and 1164 times) | Repository not found |
 
-IVE를 우리 쪽에서 읽으면 이렇다. 같은 28비트 법과 같은 변환 구조를 쓴다는 점에서 우리 칩의 연산 선택을 뒷받침한다. 반면 그 칩은 HBM이 달린 데이터센터 부품(155 mm², 239 W)이고, 처리율은 질의를 128개씩 묶어 한 번 훑는 데서 나온다. 우리의 가정용 박스는 질의가 드물고 전력이 한 자릿수 와트다. 숫자를 그대로 가져와 우리 주장의 근거로 쓰면 안 된다.
+Read from our side, IVE is this. It supports our chip's operation choices in that it uses the same 28-bit moduli and the same transform structure. On the other hand, that chip is a datacenter part with HBM (155 mm², 239 W), and its throughput comes from batching queries 128 at a time and scanning once. Our home box has rare queries and power of single-digit watts. We must not take the numbers as they are and use them as evidence for our claim.
 
-## 못 찾음
+## Not found
 
-- IVE, INSPIRE, RISE의 공개 RTL 저장소: 검색에서 나오지 않았다(GitHub 검색 API는 한도에 걸려 일부만 돌았다). "없다"가 아니라 "못 찾았다"다.
-- CoFHEE의 전력 실측값: arXiv 본문 텍스트에서 확인하지 못했다.
-- OpenNTT 논문 PDF 중 N=1024 줄의 사이클 수: 텍스트 추출에서 "51,69"로 깨졌다. 5,169 사이클로 읽는 것이 (N/2)·log N = 5,120과 맞는다(옮겨 적음).
-- 공개 FHE 전체 가속기(F1, CraterLake, ARK, BTS 등)의 RTL: 이번에 안 봤다. 대부분 시뮬레이터나 논문 수치다.
+- Public RTL repositories for IVE, INSPIRE, and RISE: they did not show up in search (the GitHub search API hit its limit and only part of it ran). It is "we did not find them", not "they do not exist".
+- Measured power of CoFHEE: we could not confirm it in the arXiv body text.
+- The cycle count on the N=1024 line of the OpenNTT paper PDF: text extraction broke it into "51,69". Reading it as 5,169 cycles matches (N/2)·log N = 5,120 (transcribed).
+- RTL of public full FHE accelerators (F1, CraterLake, ARK, BTS, and so on): not looked at this time. Most are simulators or published numbers.
 
-## 우리 주장에 불리한 발견
+## Findings unfavorable to our claim
 
-- **전용 칩이 이미 공개돼 있고 실리콘까지 나왔다.** 우리 칩의 변환 부분 자체는 새롭지 않다. CoFHEE는 NTT를 실리콘으로 증명했고 OpenNTT는 우리 크기의 NTT를 자동 생성한다. 우리가 내세울 것은 "서재를 저장 장치 속도로 흘려 읽으며 변환·곱·더하기까지 한 칩이 한다"는 결합과, 가정용 전력대라는 자리다. 변환기 자체가 아니다.
-- **변환 연산 하나로는 5~10배 우월 주장이 어렵다.** OpenNTT는 FPGA에서 이미 n=1024, 28비트를 2.2 µs에 한다. 이것을 필요한 속도(0.24 µs)에 맞춰 늘리는 비용은 면적 문제일 뿐 구조 문제가 아니다. 구조적 이득(스트리밍 변환, 저장 장치와 맞춘 파이프라인)은 가정이 아니라 합성으로 보여야 한다.
-- **같은 일을 하는 칩이 이미 데이터센터 규모로 존재한다.** IVE는 질의당 에너지를 CPU의 약 2,400배 줄였다고 주장한다(72 J 대 0.03 J, 2GB 기준 어림). 우리가 "범용 프로세서로는 몹시 비효율적"이라는 근거로 이것을 가져오면 맞지만, 그 이득의 상당 부분이 질의 묶음(배치 128)과 HBM에서 온다. 질의가 드문 가정용 박스에서는 똑같이 나오지 않을 것이다(어림, 미측정).
-- **CPU 안의 행렬 가속기가 PIR을 이미 크게 가속한다.** AltoPIR([GitHub](https://github.com/GyuyeongKim/AltoPIR-public), [arXiv 2611.02376](https://arxiv.org/abs/2611.02376), Apache-2.0)은 Intel AMX가 있는 서버 CPU 16코어에서 DB 1 GB를 질의 128개 묶음으로 2,013 QPS에 내주고, 기존 무힌트 방식보다 24~50배 빠르다(논문 수치, 저장소 README에서 확인함). 이것은 LWE 행렬곱 방식이고 우리가 쓰는 RLWE(NTT) 방식과 다르다. 그러나 "범용 프로세서가 못 따라간다"가 방식에 따라 깨진다는 뜻이다. 우리가 NTT 방식을 고른 이유(통신량)와 이 칩의 존재 이유를 분리해서 말해야 한다. 노트북 프로세서(Core Ultra 9 185H)에 AMX가 있는지는 확인하지 못했다(추정: 없음).
-- **엣지 쪽의 선행은 RISE뿐이고 방향이 반대다.** RISE는 내 박스가 암호화·복호화를 하는 일을 가속한다. 우리가 필요한 "내주는 쪽이 서재 전체를 곱한다"는 일의 엣지 칩은 이번 조사에서 못 찾았다. 이것은 공백이거나(우리에게 유리) 수요가 없어서 안 만들었을 수도 있다(불리). 어느 쪽인지 이번 조사로는 가릴 수 없다.
+- **Dedicated chips are already public and even came out as silicon.** The transform part of our chip is itself not new. CoFHEE proved the NTT in silicon, and OpenNTT automatically generates an NTT of our size. What we can put forward is the combination "one chip does transform, multiply, and add while streaming the library at storage speed" and the home-power position. It is not the transformer itself.
+- **It is hard to claim 5 to 10 times superiority with one transform operation.** OpenNTT already does n=1024, 28 bits in 2.2 µs on an FPGA. The cost of scaling this to the required speed (0.24 µs) is only an area problem, not a structure problem. The structural gain (streaming transform, a pipeline matched to storage) must be shown by synthesis, not by assumption.
+- **A chip doing the same work already exists at datacenter scale.** IVE claims to cut energy per query by about 2,400 times compared with a CPU (72 J versus 0.03 J, rough, at 2 GB). It is right to bring this as evidence for "extremely inefficient on a general-purpose processor", but a large part of that gain comes from query batching (batch 128) and HBM. It will not come out the same on a home box with rare queries (rough, not measured).
+- **A matrix accelerator inside the CPU already speeds up PIR a lot.** AltoPIR ([GitHub](https://github.com/GyuyeongKim/AltoPIR-public), [arXiv 2611.02376](https://arxiv.org/abs/2611.02376), Apache-2.0) serves a 1 GB DB at 2,013 QPS in batches of 128 queries on a 16-core server CPU with Intel AMX, 24 to 50 times faster than the earlier no-hint methods (published, read in the repository README). This is an LWE matrix-multiplication method and differs from the RLWE (NTT) method we use. But it means "a general-purpose processor cannot keep up" breaks depending on the method. We must keep the reason we chose the NTT method (communication volume) separate from the reason this chip exists. We could not confirm whether the laptop processor (Core Ultra 9 185H) has AMX (estimated: no).
+- **The only edge-side prior work is RISE, and its direction is opposite.** RISE accelerates the work of my box doing encryption and decryption. We did not find, in this survey, an edge chip for the work we need, "the serving side multiplies the whole library". This is either a gap (favorable to us) or the work was not built because there is no demand (unfavorable). This survey cannot tell which.
