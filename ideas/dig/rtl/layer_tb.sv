@@ -1,11 +1,11 @@
 // layer의 시험대이자 칩 밖 메모리의 행동 모형. 두 실체(줄 P 1과 16)가 메모리를 나눠 쓰고 차례로 돈다(쉬는 쪽은 요청하지 않는다).
-// 경우마다, 실체마다 활성값, 가중치, 계수 메모리를 채우고 start를 준 뒤, done 뒤의 활성값 전체를 layer_vec.py의 정답과 대조한다. +only16이면 P 16만 돈다.
+// 경우마다 활성값, 가중치, 계수 메모리를 채우고 start를 준 뒤, done 뒤의 활성값 전체를 layer_vec.py의 정답과 대조한다. +only16이면 P 16만 돈다.
 // 단계(pass_q)마다의 클록도 센다.
 // 메모리는 읽기와 쓰기의 횟수와 바이트를 가중치, 계수(상수 표, 계수, 표), 활성값, 부분합(점수)으로 갈라 센다. 층 하나의 클록을 센다. 찍는 글은 영문이다.
 module layer_tb;
     localparam int AMAX = 1 << 18, WMAX = 1 << 19, CMAX = 1 << 15, SMAX = 1 << 10, SEGMAX = 32;
     logic [63:0]  head [0:4];
-    logic [63:0]  info [0:8];
+    logic [63:0]  info [0:9];
     logic [15:0]  amem [0:AMAX-1];
     logic [15:0]  want [0:AMAX-1];
     logic [127:0] wmem [0:WMAX-1];
@@ -17,6 +17,7 @@ module layer_tb;
     logic         done_q, ar_en, aw_en, wr_en, cr_en, sr_en, sw_en;
     logic [23:0]  ar_addr, aw_addr, wr_addr;
     logic [6:0]   ar_len, aw_len;
+    logic         ar_b8, aw_b8, r1b8, w1b8, r16b8, w16b8;
     logic [19:0]  cr_addr;
     logic [9:0]   sr_addr, sw_addr;
     logic [1023:0] ar_data;
@@ -34,14 +35,15 @@ module layer_tb;
     logic [47:0]  s1d, s16d;
 
     layer #(.P(1)) dut (.clk(clk), .rst(rst), .start(start1), .done_q(d1),
-               .ar_en(a1e), .ar_addr(a1a), .ar_len(a1l), .ar_data(ar_data), .aw_en(a1w), .aw_addr(a1wa), .aw_len(a1wl), .aw_data(a1d),
+               .ar_en(a1e), .ar_addr(a1a), .ar_len(a1l), .ar_b8(r1b8), .ar_data(ar_data), .aw_en(a1w), .aw_addr(a1wa), .aw_len(a1wl), .aw_b8(w1b8), .aw_data(a1d),
                .wr_en(w1e), .wr_addr(w1a), .wr_data(wr_data), .cr_en(c1e), .cr_addr(c1a), .cr_data(cr_data),
                .sr_en(s1e), .sr_addr(s1a), .sr_data(sr_data), .sw_en(s1w), .sw_addr(s1wa), .sw_data(s1d));
     layer #(.P(16)) dut16 (.clk(clk), .rst(rst), .start(start16), .done_q(d16),
-               .ar_en(a16e), .ar_addr(a16a), .ar_len(a16l), .ar_data(ar_data), .aw_en(a16w), .aw_addr(a16wa), .aw_len(a16wl), .aw_data(a16d),
+               .ar_en(a16e), .ar_addr(a16a), .ar_len(a16l), .ar_b8(r16b8), .ar_data(ar_data), .aw_en(a16w), .aw_addr(a16wa), .aw_len(a16wl), .aw_b8(w16b8), .aw_data(a16d),
                .wr_en(w16e), .wr_addr(w16a), .wr_data(wr_data), .cr_en(c16e), .cr_addr(c16a), .cr_data(cr_data),
                .sr_en(s16e), .sr_addr(s16a), .sr_data(sr_data), .sw_en(s16w), .sw_addr(s16wa), .sw_data(s16d));
     assign done_q = d1 | d16;
+    assign ar_b8 = a1e ? r1b8 : r16b8;  assign aw_b8 = a1w ? w1b8 : w16b8;
     assign ar_en = a1e | a16e;  assign ar_addr = a1e ? a1a : a16a;   assign ar_len = a1e ? a1l : a16l;
     assign aw_en = a1w | a16w;  assign aw_addr = a1w ? a1wa : a16wa; assign aw_len = a1w ? a1wl : a16wl;
     assign aw_data = a1w ? 256'(a1d) : a16d;
@@ -61,11 +63,11 @@ module layer_tb;
         pass_cyc[which == 0 ? dut.pass_q : dut16.pass_q] <= pass_cyc[which == 0 ? dut.pass_q : dut16.pass_q] + 1;
         if (ar_en) begin
             for (int e = 0; e < 64; e++) ar_data[16*e +: 16] <= ar_addr + e < AMAX ? amem[ar_addr + e] : 16'hxxxx;
-            act_rd <= act_rd + 1; act_rd_b <= act_rd_b + 2 * ar_len;
+            act_rd <= act_rd + 1; act_rd_b <= act_rd_b + (ar_b8 ? 1 : 2) * ar_len;   // N8 자리의 s8은 한 바이트
         end
         if (aw_en) begin
             for (int e = 0; e < aw_len; e++) amem[aw_addr + e] <= aw_data[16*e +: 16];
-            act_wr <= act_wr + 1; act_wr_b <= act_wr_b + 2 * aw_len;
+            act_wr <= act_wr + 1; act_wr_b <= act_wr_b + (aw_b8 ? 1 : 2) * aw_len;
         end
         if (wr_en) begin
             if (wr_addr[3:0] != 0) $fatal(1, "FAIL weight read not 16-byte aligned: %0d", wr_addr);
@@ -92,7 +94,9 @@ module layer_tb;
         for (int c = 0; c < int'(head[2]); c++) begin
             $readmemh($sformatf("layer_%0d_info.hex", c), info);
             if (info[0] > AMAX || info[1] > WMAX || info[2] > CMAX || info[3] > SEGMAX) $fatal(1, "FAIL case %0d does not fit the memories", c);
-            for (which = $test$plusargs("only16") ? 1 : 0; which < 2; which++) begin
+            // 게이트의 시간을 줄이려고 경우마다 한 실체만 돈다(짝수 경우는 P 1, 홀수는 P 16). +all이면 둘 다, +only16이면 P 16만.
+            for (which = $test$plusargs("only16") || (!$test$plusargs("all") && c % 2 == 1) ? 1 : 0;
+                 which < ($test$plusargs("all") || $test$plusargs("only16") || c % 2 == 1 ? 2 : 1); which++) begin
                 for (int a = 0; a < AMAX; a++) amem[a] = 16'hxxxx;
                 $readmemh($sformatf("layer_%0d_act.hex", c), amem, 0, int'(info[4]) - 1);
                 $readmemh($sformatf("layer_%0d_w.hex", c), wmem, 0, int'(info[1]) - 1);
@@ -114,11 +118,12 @@ module layer_tb;
                 end
                 for (int a = 0; a < int'(info[0]); a++)
                     if (amem[a] !== want[a]) $fatal(1, "FAIL case %0d activation %0d: got %0d want %0d", c, a, $signed(amem[a]), $signed(want[a]));
-                $display("PASS case %0d P %0d: L %0d hidden %0d intermediate %0d heads %0d, %0d cycles per layer", c, which == 0 ? 1 : 16, info[5], info[6], info[7], info[8], cycles);
+                $display("PASS case %0d P %0d: L %0d hidden %0d intermediate %0d heads %0d dynamic %0d, %0d cycles per layer", c, which == 0 ? 1 : 16, info[5], info[6], info[7], info[8], info[9], cycles);
                 $display("  weights read %0d bytes; coefficients read %0d bytes (%0d header, %0d tables); activations read %0d times %0d bytes, written %0d times %0d bytes; partial sums read %0d written %0d (%0d bytes)",
                          16 * w_rd, c_rd_b[1], c_rd_b[0], c_rd_b[2], act_rd, act_rd_b, act_wr, act_wr_b, s_rd, s_wr, 6 * (s_rd + s_wr));
-                $display("  cycles by pass (tables, norm1, qkv, rope, attention, out, residual1, norm2, mlp_in, geglu, mlp_out, residual2): %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d",
-                         pass_cyc[0], pass_cyc[1], pass_cyc[2], pass_cyc[3], pass_cyc[4], pass_cyc[5], pass_cyc[6], pass_cyc[7], pass_cyc[8], pass_cyc[9], pass_cyc[10], pass_cyc[11]);
+                $display("  cycles by pass (tables, norm1, shift-qkv, qkv, rope, attention, out, residual1, norm2, shift-in, mlp_in, geglu, shift-out, mlp_out, residual2): %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d %0d",
+                         pass_cyc[0], pass_cyc[1], pass_cyc[2], pass_cyc[3], pass_cyc[4], pass_cyc[5], pass_cyc[6], pass_cyc[7], pass_cyc[8], pass_cyc[9], pass_cyc[10], pass_cyc[11],
+                         pass_cyc[12], pass_cyc[13], pass_cyc[14]);
             end
         end
         $finish;

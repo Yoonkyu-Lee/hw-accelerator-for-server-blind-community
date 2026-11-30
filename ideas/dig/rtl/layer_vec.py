@@ -1,7 +1,9 @@
 """layer 시험대의 메모리 그림과 정답. 정답은 model/precision.py의 encode 안 층 하나(all16, 좁히지 않음)를 같은 함수로 같은 차례에 부른 것이다.
 
-작은 설정 둘(L 8, 폭 128, 헤드 2, 앞먹임 128): 첫 층 꼴(주의 앞 정규화 없음, 전역)과 국소 꼴(정규화 있음, 반경 3). 무작위 계수, 고정 시드.
+작은 설정 넷(L 8, 폭 128, 헤드 2, 앞먹임 128): 첫 층 꼴(주의 앞 정규화 없음, 전역)과 국소 꼴(정규화 있음, 반경 3)을 all16과 토큰마다 밀기(dynamic)로.
+무작위 계수, 고정 시드.
 DIG_GTE_BUNDLE이 W8A16 계수 묶음을 가리키면 대신 실제 설정 하나를 쓴다: 토큰 DIG_LAYER_L개(기본 16)를 임베딩과 0층에 통과시킨 값을 1층(국소)에 넣는다.
+DIG_LAYER_DYN이 1이면 실제 설정도 토큰마다 밀기로 돈다(0층도 같은 길로).
 layer_head.hex: NHDR ROWG 경우 수. 경우마다 layer_<c>_info.hex(낱말 수들과 L, 폭), _act(처음 활성값), _w(가중치 16바이트 줄), _c(계수 128비트),
 _seg(계수 구간마다 시작, 끝, 바이트, 종류 0 상수 표 1 계수 2 표), _want(끝난 뒤의 활성값 전체).
 """
@@ -12,34 +14,39 @@ import random
 from integer import layer_norm, rotary, split, token_rows
 from params import (MODERN_HEADS, MODERN_HIDDEN, MODERN_INTERMEDIATE, MULT_ONE, NORM_AFFINE_ONE, RESIDUAL_MAX, RESIDUAL_MIN,
                     ROPE_FRAC, WIDE_DELTA_FRAC, WIDE_EXP_STEP, WIDE_GELU_STEP, WIDE_MULT_FRAC)
-from precision import attention16, geglu16, linear16, wide_residual
+import precision
+from precision import attention16, dynamic_activation, geglu16, linear16, projected, wide_residual
 
 SEED = 20261129
 HEAD = 64
 # layer.sv의 상수 표 낱말 번호와 같은 차례
 HEADER = ("L", "H", "NH", "I", "R", "NORM", "qkv_b", "qkv_m", "out_b", "out_m", "in_b", "in_m", "mo_b", "mo_m",
           "n1", "e1", "n2", "e2", "gain", "add1", "add2", "gate", "gelu", "exp", "rope",
-          "w_qkv", "w_out", "w_in", "w_mo", "x", "y", "qkv", "ctx", "z", "x2", "u", "g")
+          "w_qkv", "w_out", "w_in", "w_mo", "x", "y", "qkv", "ctx", "z", "x2", "u", "g", "DYN", "n8")
 ROWG = MODERN_INTERMEDIATE // 16
 rng = random.Random(SEED)
 
 
-def reference(x, layer, heads, rope, exp_table):
-    """precision.encode의 층 하나(all16, 좁힌 묶음 없음). 칩이 끝에 남기는 중간 값도 함께 돌려준다."""
+def reference(x, layer, heads, rope, exp_table, dyn):
+    """precision.encode의 층 하나(all16 또는 dynamic, 좁힌 묶음 없음). 칩이 끝에 남기는 중간 값과 N8에 차례로 쓰이는 s8 행도 돌려준다."""
+    proj = lambda rows, coeff: projected(precision, rows, coeff, False, dynamic=dyn)
+    narrowed = []
     before = layer["attention_norm"]
     y = x if before is None else layer_norm(x, before, wide=True)
-    q, k, v = split(linear16(y, layer["qkv"]), 3)
+    q, k, v = split(proj(y, layer["qkv"]), 3)
     sine, cosine = rope
     q, k = (rotary(z, heads, sine, cosine, wide=True) for z in (q, k))
     a = attention16(q, k, v, heads, layer["logit_gain"], [True] * len(x), exp_table, layer["radius"])
     z1 = linear16(a, layer["attention_output"], True)
     x2 = wide_residual(x, z1, layer["attention_add"])
     y2 = layer_norm(x2, layer["mlp_norm"], wide=True)
-    u = linear16(y2, layer["mlp_in"])
+    u = proj(y2, layer["mlp_in"])
     g = geglu16(u, layer["gelu"], layer["gate_mul"])
-    z2 = linear16(g, layer["mlp_out"])
+    z2 = proj(g, layer["mlp_out"])
+    if dyn:
+        narrowed = [dynamic_activation(rows)[0] for rows in (y, y2, g)]
     x3 = wide_residual(x2, z2, layer["mlp_add"])
-    return dict(x=x3, y=y2, qkv=[a1 + b1 + c1 for a1, b1, c1 in zip(q, k, v)], ctx=a, z=z2, x2=x2, u=u, g=g)
+    return dict(x=x3, y=y2, qkv=[a1 + b1 + c1 for a1, b1, c1 in zip(q, k, v)], ctx=a, z=z2, x2=x2, u=u, g=g), narrowed
 
 
 def exp_table():
@@ -83,26 +90,28 @@ def cases():
         x = layer_norm(token_rows(ids, net["embedding"]), net["embedding_norm"], wide=True)
         first = net["layers"][0]
         rope = lambda lay: [t[:L] for t in (net["rope_global"] if lay["radius"] is None else net["rope_local"])]
-        x = reference(x, first, net["heads"], rope(first), net["exp_wide"])["x"]
+        dyn = os.environ.get("DIG_LAYER_DYN", "0") == "1"
+        x = reference(x, first, net["heads"], rope(first), net["exp_wide"], dyn)[0]["x"]
         layer = net["layers"][1]
-        return [(x, layer, net["heads"], rope(layer), net["exp_wide"], MODERN_HIDDEN, MODERN_INTERMEDIATE)]
+        return [(x, layer, net["heads"], rope(layer), net["exp_wide"], MODERN_HIDDEN, MODERN_INTERMEDIATE, dyn)]
     L, H, I, NH = 8, 128, 128, 2
     out = []
-    for has_norm, radius, theta in ((False, None, 160_000), (True, 3, 10_000)):
-        x = [[rng.randint(RESIDUAL_MIN, RESIDUAL_MAX) >> rng.randrange(1, 4) for _ in range(H)] for _ in range(L)]
-        out.append((x, small_layer(H, I, NH, has_norm, radius), NH, rope_table(theta, L), exp_table(), H, I))
+    for dyn in (False, True):
+        for has_norm, radius, theta in ((False, None, 160_000), (True, 3, 10_000)):
+            x = [[rng.randint(RESIDUAL_MIN, RESIDUAL_MAX) >> rng.randrange(1, 4) for _ in range(H)] for _ in range(L)]
+            out.append((x, small_layer(H, I, NH, has_norm, radius), NH, rope_table(theta, L), exp_table(), H, I, dyn))
     return out
 
 
-def image(x, layer, heads, rope, exp_t, H, I):
+def image(x, layer, heads, rope, exp_t, H, I, dyn):
     L = len(x)
-    want = reference(x, layer, heads, rope, exp_t)
-    # 활성값 자리(원소 번호): X, Y, QKV, CTX, Z, X2, U, G
-    sizes = dict(x=L * H, y=L * H, qkv=3 * L * H, ctx=L * H, z=L * H, x2=L * H, u=2 * L * I, g=L * I)
+    want, narrowed = reference(x, layer, heads, rope, exp_t, dyn)
+    # 활성값 자리(원소 번호): X, Y, QKV, CTX, Z, X2, U, G, N8(토큰마다 밀린 s8 행, 한 원소를 한 바이트로 센다)
+    sizes = dict(x=L * H, y=L * H, qkv=3 * L * H, ctx=L * H, z=L * H, x2=L * H, u=2 * L * I, g=L * I, n8=L * max(H, I))
     base, at = {}, 0
-    for name in ("x", "y", "qkv", "ctx", "z", "x2", "u", "g"):
+    for name in ("x", "y", "qkv", "ctx", "z", "x2", "u", "g", "n8"):
         base[name], at = at, at + sizes[name]
-    act_size = at
+    act_size = at if dyn else base["n8"]   # all16은 N8 자리를 쓰지 않는다(맨 끝이라 대조에서 뺀다)
     # 가중치(16바이트 줄): qkv, out, in, mo
     wlines, wbase = [], {}
     for name, key in (("w_qkv", "qkv"), ("w_out", "attention_output"), ("w_in", "mlp_in"), ("w_mo", "mlp_out")):
@@ -144,7 +153,7 @@ def image(x, layer, heads, rope, exp_t, H, I):
         seg_rows.append((at, at + len(vals), nbytes, kind))
         words += vals
         at += len(vals)
-    values = dict(L=L, H=H, NH=heads, I=I, R=layer["radius"] or 0, NORM=int(layer["attention_norm"] is not None),
+    values = dict(L=L, H=H, NH=heads, I=I, R=layer["radius"] or 0, NORM=int(layer["attention_norm"] is not None), DYN=int(dyn),
                   **cbase, **wbase, **base)
     header = [(values[name], 0) for name in HEADER]
     seg_rows.insert(0, (0, len(HEADER), 4, 0))
@@ -154,7 +163,10 @@ def image(x, layer, heads, rope, exp_t, H, I):
     for name, rows in want.items():
         flat = [v for row in rows for v in row]
         full[base[name]:base[name] + len(flat)] = flat
-    return dict(info=[act_size, len(wlines), len(coef), len(seg_rows), len(act), L, H, I, heads],
+    for rows in narrowed:   # N8 자리는 차례로 덮어쓴다
+        flat = [v for row in rows for v in row]
+        full[base["n8"]:base["n8"] + len(flat)] = flat
+    return dict(info=[act_size, len(wlines), len(coef), len(seg_rows), len(act), L, H, I, heads, int(dyn)],
                 act=act, w=wlines, c=coef, seg=[v for r in seg_rows for v in r], want=full)
 
 
