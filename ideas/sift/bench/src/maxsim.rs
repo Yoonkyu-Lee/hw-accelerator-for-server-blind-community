@@ -19,17 +19,27 @@ pub struct Index<'a> {
     pub scale: &'a [f32],
 }
 
+/// 색인 파일은 신뢰 경계다: 크기의 셈이 넘치지 않는지, 글 시작이 0에서 시작해 늘어나는 차례인지(빈 글 없음),
+/// 마지막 글이 토큰 영역 안인지, 파일이 잘리지 않았는지를 여기서 보고 어긋나면 멈춘다. 커널은 이것을 믿는다.
 pub fn parse(buf: &[u8]) -> Index<'_> {
-    let rd = |o: usize| i64::from_le_bytes(buf[o..o + 8].try_into().unwrap()) as usize;
-    let (n, t) = (rd(0), rd(8));
-    let off = 16 + 8 * n;
-    assert!(buf.len() >= off + t * DIM + 4 * t, "색인 파일이 잘렸다");
+    assert!(buf.len() >= 16, "색인 파일이 머리보다 짧다");
     assert!(buf.as_ptr() as usize % 8 == 0, "색인 버퍼가 8바이트에 맞지 않는다");
+    let rd = |o: usize| i64::from_le_bytes(buf[o..o + 8].try_into().unwrap());
+    let (n, t) = (rd(0), rd(8));
+    assert!(n > 0 && t > 0, "글 수와 토큰 수는 양수여야 한다");
+    let (n, t) = (n as usize, t as usize);
+    let need = (|| 16usize.checked_add(n.checked_mul(8)?)?.checked_add(t.checked_mul(DIM + 4)?))();
+    assert!(need.is_some_and(|need| buf.len() >= need), "색인 파일이 잘렸거나 크기의 셈이 넘친다");
+    let off = 16 + 8 * n;
+    let starts = unsafe { std::slice::from_raw_parts(buf.as_ptr().add(16) as *const i64, n) };
+    assert!(starts[0] == 0, "첫 글이 토큰 0에서 시작하지 않는다");
+    assert!(starts.windows(2).all(|w| w[0] < w[1]), "글 시작이 늘어나는 차례가 아니다(빈 글 포함)");
+    assert!((starts[n - 1] as u64) < t as u64, "마지막 글이 토큰 영역 밖이다");
     unsafe {
         Index {
             n,
             t,
-            starts: std::slice::from_raw_parts(buf.as_ptr().add(16) as *const i64, n),
+            starts,
             tok: std::slice::from_raw_parts(buf.as_ptr().add(off) as *const i8, t * DIM),
             scale: std::slice::from_raw_parts(buf.as_ptr().add(off + t * DIM) as *const f32, t),
         }
@@ -155,8 +165,10 @@ pub fn has_vnni() -> bool {
 
 /// 위 k건: (점수, 글 번호), 점수가 큰 차례. 점수가 같으면 번호가 작은 것이 앞.
 fn push(top: &mut Vec<(f32, u32)>, s: f32, d: u32) {
-    if top.len() == TOPK && !(s > top[TOPK - 1].0) {
-        return;
+    if let Some(&(v, i)) = top.get(TOPK - 1) {
+        if !(s > v || (s == v && d < i)) {
+            return; // 10위보다 앞서지 못한다(점수가 같으면 번호가 작은 쪽이 앞)
+        }
     }
     let at = top.partition_point(|&(v, i)| v > s || (v == s && i < d));
     top.insert(at, (s, d));
@@ -258,6 +270,86 @@ mod tests {
             for d in 0..ix.n {
                 let want = score_scalar(&ix, &q, d);
                 assert!((got[d] - want).abs() <= 1e-4 * want.abs().max(1.0), "글 {d}: {} != {}", got[d], want);
+            }
+        }
+    }
+
+    fn header(buf: &mut [u8], n: i64, t: i64) {
+        buf[0..8].copy_from_slice(&n.to_le_bytes());
+        buf[8..16].copy_from_slice(&t.to_le_bytes());
+    }
+
+    fn set_start(buf: &mut [u8], d: usize, v: i64) {
+        buf[16 + 8 * d..24 + 8 * d].copy_from_slice(&v.to_le_bytes());
+    }
+
+    fn rejects(buf: Vec<u8>) -> bool {
+        std::panic::catch_unwind(move || {
+            parse(&buf);
+        })
+        .is_err()
+    }
+
+    #[test]
+    fn parse_rejects_starts_out_of_order() {
+        let mut buf = synthetic(5, 3);
+        let (a, b) = (i64::from_le_bytes(buf[24..32].try_into().unwrap()), i64::from_le_bytes(buf[32..40].try_into().unwrap()));
+        set_start(&mut buf, 1, b);
+        set_start(&mut buf, 2, a);
+        assert!(rejects(buf));
+    }
+
+    #[test]
+    fn parse_rejects_starts_out_of_range() {
+        let mut buf = synthetic(5, 3);
+        set_start(&mut buf, 4, 1 << 40);
+        assert!(rejects(buf.clone()));
+        set_start(&mut buf, 0, -1);
+        assert!(rejects(buf));
+    }
+
+    #[test]
+    fn parse_rejects_sizes_that_overflow_or_are_cut() {
+        let buf = synthetic(5, 3);
+        assert!(rejects(buf[..buf.len() - 1].to_vec()));
+        assert!(rejects(buf[..10].to_vec()));
+        let mut big = buf.clone();
+        header(&mut big, i64::MAX / 4, 1);
+        assert!(rejects(big));
+        let mut big = buf;
+        header(&mut big, 5, i64::MAX / 64);
+        assert!(rejects(big));
+    }
+
+    /// 모든 글이 같은 색인: 점수가 모두 같으므로 위 10건은 번호 0~9여야 한다(스레드 수와 무관).
+    #[test]
+    fn ties_break_by_document_number_for_any_thread_count() {
+        if !has_vnni() {
+            return;
+        }
+        let one = synthetic(1, 9);
+        let toks = &one[24..];
+        let t1 = i64::from_le_bytes(one[8..16].try_into().unwrap()) as usize;
+        let n = 2000usize;
+        let mut buf = Vec::new();
+        buf.extend_from_slice(&(n as i64).to_le_bytes());
+        buf.extend_from_slice(&((n * t1) as i64).to_le_bytes());
+        for d in 0..n {
+            buf.extend_from_slice(&((d * t1) as i64).to_le_bytes());
+        }
+        for _ in 0..n {
+            buf.extend_from_slice(&toks[..t1 * DIM]);
+        }
+        for _ in 0..n {
+            buf.extend_from_slice(&toks[t1 * DIM..t1 * DIM + 4 * t1]);
+        }
+        let ix = parse(&buf);
+        let q = query(32, 4);
+        let want: Vec<u32> = (0..TOPK as u32).collect();
+        for _ in 0..20 {
+            for threads in [1, 2, 8, 22] {
+                let got: Vec<u32> = search(&ix, &q, threads).iter().map(|x| x.1).collect();
+                assert_eq!(got, want, "스레드 {threads}");
             }
         }
     }
