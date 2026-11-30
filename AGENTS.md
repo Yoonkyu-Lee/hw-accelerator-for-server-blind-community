@@ -1,178 +1,178 @@
-# 작업 지침
+# Working instructions
 
-이 파일에는 어떻게 할지만 쓴다. 무엇을 왜 하는지는 `README.md`(사용자가 읽는 유일한 글: 공통 약속, 아이디어 분기의 상태, 결정 대기)와 분기마다 하나인 `ideas/<이름>/INTENT.md`에 있다. 세션의 할 일은 `TODO.md`에 있다. `CLAUDE.md`는 이 파일을 가리키기만 한다.
+This file says how to work. What we do and why are in `README.md` (the only prose the user reads: shared promises, idea branch status, and pending decisions) and one `ideas/<name>/INTENT.md` per branch. Session tasks are in `TODO.md`. `CLAUDE.md` only points here.
 
-## 철학: 의도 밀도
+## Philosophy: intent density
 
-- 모든 코드는 코드 밖의 의도(`README.md`의 약속, 그 분기의 `INTENT.md`, 사용자의 결정)나 측정된 필요까지 거슬러 올라갈 수 있어야 하고, 그 조건을 만족하는 가장 작은 코드가 정답이다.
-- 거슬러 올라가지 못하는 코드가 우연 코드다. 목표는 줄 수가 아니라 우연 코드 0이다. 신뢰 경계 방어와 측정된 필요로 늘어난 줄은 우연이 아니다.
-- 코드가 곧 명세서다. 폴더, 파일 머리 줄, 공개 이름, 시험 이름만 훑어도 무엇이 왜 어디 있는지 보여야 한다. 코드로 말할 수 있는 것은 글로 쓰지 않는다.
-- 한 분기는 셋을 함께 만든다. 워크로드(한 라운드의 프로토콜), 그것을 돌리는 칩, 칩이 필요한지를 가리는 측정이다. 셋은 한 의도에서 나온다. 칩의 연산은 워크로드가 실제로 부르는 연산이고, 측정은 그 워크로드를 잰 것이다. 워크로드가 부르지 않는 연산은 칩에 넣지 않는다.
-- 프로토콜과 아키텍처는 단순할수록 약점이 약점이 아니라 고유의 특징이 된다. 금하는 것은 단점과 문제를 가리려고 규칙의 면적을 늘리는 일이다. 구멍을 보면 먼저 묻는다. 이것을 특징으로 받아들일 수 있는가, 이 구멍이 처음부터 없는 더 단순한 안이 있는가.
-- 가장 좋은 것은 처음의 구조가 제약과 쓰임새를 그렇게 정할 수밖에 없게 만드는 것이다. 그것이 안 될 때, 더 줄일 여지가 없는 최소한의 손질 하나는 고려해도 된다. 조건은 규칙의 면적이 늘지 않는 것이다. 손질이 또 다른 손질을 부르면 그것은 손질이 아니라 땜질이다.
-- 매번 백지로 돌아가야 하는 것은 아니다. 다만 새 분기를 백지에서 시작하는 것은 낭비가 아니고, 땜질을 쌓아 살리는 것보다 싸다.
-- 가장 작은 고정형을 먼저 돌려 눈으로 확인하고 다음 걸음을 뗀다. 일반화는 두 번째 실제 사용이 생긴 뒤에 한다.
-- 리캐스트는 의도를 거푸집으로 코드를 다시 붓는 일이다. 동작을 지키는 리팩토링과 달리 의도에 맞게 동작을 다시 정한다. 리캐스트는 한 분기 안에서 의도를 지키며 다시 붓는 것이고, 의도 자체가 달라지면 새 분기다.
+- Every line of code must trace to intent outside the code (a `README.md` promise, the branch's `INTENT.md`, or a user decision) or a measured need. The smallest code satisfying those conditions is correct.
+- Code that cannot be traced back is accidental. The goal is zero accidental code, not a line count. Lines for trust-boundary defense or measured needs are not accidental.
+- Code is the specification. Folder names, file headers, public names, and test names alone must show what, why, and where. Do not write in prose what code can say.
+- Each branch builds three things together: workload (one protocol round), the chip that runs it, and measurements deciding whether the chip is needed. All come from one intent. Chip operations are operations the workload actually calls; measurements measure that workload. Do not put operations the workload does not call into the chip.
+- Simpler protocols and architectures make weaknesses intrinsic features rather than weaknesses. Do not expand rules to hide drawbacks or problems. On finding a hole, first ask whether it can be accepted as a feature or whether a simpler design exists without it.
+- Best is an initial structure that makes constraints and uses inevitable. Otherwise consider one irreducibly minimal repair if it does not expand the rule surface. If a repair calls for another, it is a patch.
+- Starting over is not always necessary. But starting a new branch from a blank slate is not wasteful and is cheaper than preserving a design by accumulating patches.
+- Run and inspect the smallest fixed form first. Generalize only after a second real use arises.
+- A recast pours code anew with intent as the mold. Unlike a behavior-preserving refactor, it redefines behavior to fit intent. A recast preserves a branch's intent; a changed intent requires a new branch.
 
-## 늘 지킬 상태
+## State to maintain
 
-- 추적하는 글은 루트의 여섯(`README.md`, 이 파일, `CLAUDE.md`, `TODO.md`, 과제문 `TASK.md`, 결정 기록 `DECISIONS.md`), 분기마다 하나인 `INTENT.md`, 그리고 과제의 산출물을 두는 `report/`(리포트, 발표, 참고한 논문과 저장소의 요약)뿐이다. 다른 글 파일은 만들지 않고, `python tools/check.py layout`이 막는다.
-- `README.md`는 한 쪽을 넘기지 않는다. 약속은 사용자가 정한 것만 고친다. 분기의 상태와 결정 대기는 관문이나 판정이 바뀔 때 지휘가 고친다.
-- `INTENT.md`는 짧게 쓴다. 갈라진 곳, 판정, 지키는 것, 고유의 특징으로 받아들이는 것, 워크로드와 칩의 일, 덧붙인 장치를 담는다. 코드가 말하는 것은 적지 않는다.
-- 단기 명세, 지시문, 보고, 측정 원본, Apporto 산출물은 추적하지 않는 `work/`에 둔다. 구현이 `main`에 합쳐지면 그 단기 명세는 지운다. 남길 뜻은 파일 머리 줄, 이름, 시험, 이름 있는 상수로 옮긴다.
-- 약속이 깨진 것을 보면 하던 일보다 먼저 다룬다. 지휘는 그것부터 다루고, 일꾼은 맡은 범위 밖이면 고치지 않고 보고에 적는다.
-- `main`은 늘 `python tools/check.py`를 통과한다.
-- 숫자에는 표시를 붙인다. **측정**(돌린 명령과 기기가 있다), **추정**(합성 결과나 모형, 다른 사람의 측정값으로 환산했다), **어림**(계산만 했다). 표시 없는 숫자를 `README.md`, `INTENT.md`, 보고, 주석에 쓰지 않는다.
-- 사용자에게 하는 답, 주석, 커밋 메시지는 한국어로 쓴다. 식별자, 명령, 경로, 고유명사, 출력 인용은 원래 표기를 따른다. 사용자에게는 번호가 아니라 작업 이름으로, 이용자가 체감하는 것부터 쉬운 말로 말한다.
-- Apporto 로그인 정보, 토큰, 계정은 커밋하지 않고 지시문에도 적지 않는다. 로그인은 사용자가 직접 한다.
+- Tracked prose is limited to six root documents (`README.md`, this file, `CLAUDE.md`, `TODO.md`, the assignment `TASK.md`, and decision record `DECISIONS.md`), one `INTENT.md` per branch, and `report/` for assignment deliverables (reports, presentation, summaries of referenced papers and repositories). Do not create other prose files; `python tools/check.py layout` prevents it.
+- Keep `README.md` within one page. Change promises only as the user decides. The orchestrator changes branch status and pending decisions when a gate or verdict changes.
+- Keep `INTENT.md` short: branch point, verdict, what is protected, accepted intrinsic features, workload and chip work, and added mechanisms. Do not repeat what code says.
+- Put short-term specifications, instructions, reports, raw measurements, and Apporto outputs in untracked `work/`. Delete short-term specifications once implementation merges into `main`. Move intent worth retaining to file headers, names, tests, and named constants.
+- Address a broken promise before current work. The orchestrator handles it first; workers outside their scope report it without fixing it.
+- `main` always passes `python tools/check.py`.
+- Label numbers as **measured** (command and device exist), **estimated** (derived from synthesis, a model, or others' measurements), **rough** (calculation only), **published**, **assumed**, **open**, or **transcribed**. Do not put unlabeled numbers in `README.md`, `INTENT.md`, reports, or comments.
+- Repository prose, comments, and commit messages are in English. Responses to the user remain in Korean. Preserve identifiers, commands, paths, proper names, and quoted output in their original form. Address the user by task name rather than number, leading with what users experience in simple language.
+- Do not commit Apporto login details, tokens, or accounts, or put them in instructions. The user logs in personally.
 
-## 코드를 쓰는 법
+## How to write code
 
-- 줄을 늘리는 변경은 무엇을 새로 만족시키는지(약속, 측정, 경계 방어) 말할 수 있어야 한다. 지우는 변경은 근거가 필요 없다.
-- 정답이 먼저다. 칩 모듈을 쓰기 전에 그 연산의 `model/` 함수와 시험이 있어야 한다. 순서는 정답, 시험, 구현이다.
-- 매개변수는 분기마다 한 곳에 둔다. 곡선, 봉투 크기, 동네 크기, 섞는 박스 수, 라운드 길이, 회선 예산은 그 분기의 `model/params.py`에 이름 있는 상수로 두고 출처를 한 줄로 단다. 다른 파일에 같은 숫자를 다시 적지 않는다. RTL의 상수는 시험이 `params.py`와 대조한다.
-- 고칠 때는 원인을 찾고 지워서 고칠 수 있는지 먼저 본다. 원인을 덮는 재시도, 기다림, 모두 잡는 예외 처리를 쓰지 않는다. 알려진 한계는 파일 머리에 한 줄로 적는다.
-- 방어는 신뢰 경계에서만 한다. 경계는 다른 박스에서 받은 바이트(봉투, 증명, 곡선의 점), 파일, 칩의 호스트 인터페이스다. 내부 함수와 내부 모듈끼리는 믿는다.
-- 파일 머리에 역할을 한 줄로 쓴다. 주석은 뜻과 까닭을 적고 코드를 다시 말하지 않는다. 하지 않기로 한 일과 버린 대안은 그 자리 주석 한 줄이나 시험으로 남긴다.
-- 성능을 이유로 코드를 늘리면 앞뒤 측정을 남긴다. 같은 교정을 두 번 했으면 그 종류를 막는 검사를 `tools/check.py`나 시험에 넣는다. 글로 된 금지보다 기계 검사가 먼저다.
-- **Python** (`model/`, `emu/`, `tools/`): 표준 라이브러리만 쓴다(큰 정수가 내장이다). 함수와 평평한 표로 쓰고, 클래스는 두 번째 실제 사용 뒤에 들인다. 시험은 옆 파일 `<이름>_test.py`다. 분기 안의 Python은 그 분기의 `model/`을 바로 읽는다(`import params`). 게이트가 경로를 잡아 준다.
-- **SystemVerilog** (`rtl/`): 아래를 지킨다.
-  - 파일 하나에 모듈 하나, 파일 이름은 모듈 이름이다. 머리 줄에 역할과 정답 함수(`model/<파일>.py`의 함수 이름)를 적는다.
-  - 클록은 `clk` 하나, 리셋은 동기 `rst`다. 레지스터는 `_q`, 다음 값은 `_d`로 끝낸다.
-  - 여러 사이클 연산은 `start`와 `done`으로 주고받는다. valid/ready는 받는 쪽이 실제로 밀릴 수 있는 경계에만 쓴다.
-  - 폭, 파이프라인 단 수, 병렬 수는 고정 상수로 시작한다. 매개변수로 바꾸는 것은 두 번째 실제 값이 생겼을 때다.
-  - 넘기기만 하는 껍데기 모듈, 래치, 특정 회사 전용 셀, 합성 코드 안의 `initial`과 지연(`#`)은 쓰지 않는다. 시간 단위는 적지 않는다.
-- **Rust** (`bench/`): 범용 프로세서 기준선 전용이다. 가장 빠른 공개 라이브러리를 쓰는 것이 의도(공정한 기준선)이므로 의존성마다 `Cargo.toml`에 까닭을 주석 한 줄로 단다.
-- `model/`은 정답을 정하려고 프로토콜 연산을 직접 쓴다. 실제 박스의 보안 구현이 아니다. 상수 시간 실행 같은 부채널 방어는 하지 않는 일이고, 그 사실을 해당 파일 머리에 적는다.
+- For changes adding lines, state the new promise, measurement, or boundary defense satisfied. Deletions need no justification.
+- Golden results come first. Before a chip module, its operation needs a `model/` function and tests. Order: golden model, tests, implementation.
+- Keep parameters in one place per branch. Put curve, envelope size, neighborhood size, shuffling-box count, round length, and network budget in that branch's `model/params.py` as named constants with one-line sources. Do not repeat numbers elsewhere. Tests compare RTL constants with `params.py`.
+- When fixing, find the cause and first see whether deleting it fixes the issue. Do not mask causes with retries, waits, or catch-all exceptions. State known limitations in one line at the file head.
+- Defend only at trust boundaries: bytes received from another box (envelopes, proofs, curve points), files, and the chip host interface. Trust internal functions and modules.
+- State each file's role in one line at its head. Comments explain intent and reason, not restate code. Record out-of-scope work and discarded alternatives in a one-line comment in place or a test.
+- When performance adds code, retain before-and-after measurements. After the same correction twice, add a check to `tools/check.py` or tests to prevent that class. Mechanical checks precede prose prohibitions.
+- **Python** (`model/`, `emu/`, `tools/`): standard library only (large integers are built in). Use functions and flat tables; introduce classes after a second real use. Tests are adjacent `<name>_test.py` files. Branch Python directly reads its own `model/` (`import params`); the gate sets the path.
+- **SystemVerilog** (`rtl/`):
+  - One module per file, file name equals module name. The first line states role and golden function (`model/<file>.py` function name).
+  - One clock `clk`, synchronous reset `rst`. Registers end in `_q`, next values in `_d`.
+  - Multi-cycle operations use `start` and `done`. Use valid/ready only at a boundary where the receiver can actually backpressure.
+  - Start with fixed widths, pipeline stages, and lane counts. Parameterize only when a second real value appears.
+  - Do not use pass-through wrappers, latches, vendor-specific cells, synthesizable `initial` or delays (`#`), or time units.
+- **Rust** (`bench/`): general-purpose processor baseline only. The intent is the fastest public library for a fair baseline, so give a one-line reason for each dependency in `Cargo.toml`.
+- `model/` directly implements protocol operations to define golden results. It is not production security. Side-channel defenses such as constant-time execution are out of scope; state that in the file header.
 
-## 평평한 배치
+## Flat layout
 
-"모든 것이 평평하면 틀릴 수 없다"(Hayyoth). 묶음과 층은 사람이 정한 약속이고, 약속마다 까닭이 있어야 한다.
+“Everything flat cannot go wrong” (Hayyoth). Groupings and layers are human conventions, each requiring a reason.
 
-- 루트에는 다섯만 있다. 글 여섯, `tools/`(게이트와 측정 스크립트), `ideas/`(아이디어 분기), `report/`(과제의 산출물인 글), `work/`(추적하지 않는 작업 자리). 코드는 모두 어느 분기 안에 있다. 데모도 분기의 `emu/`에 둔다.
-- 분기 안의 폴더는 개념이고 처음 쓸 때 만든다.
-  - `ideas/<이름>/INTENT.md`: 그 분기의 의도와 판정.
-  - `ideas/<이름>/model/`: 한 라운드의 프로토콜과 칩 연산의 정답. 명세이자 시험지다.
-  - `ideas/<이름>/rtl/`: 칩. 모듈 파일을 나란히 둔다.
-  - `ideas/<이름>/emu/`: 박스 여러 대가 도는 라운드와 회선.
-  - `ideas/<이름>/bench/`: 범용 프로세서 기준선.
-- 폴더 안에서는 파일을 나란히 둔다. `rtl/` 아래에는 폴더를 만들지 않는다(게이트가 막는다). 폴더가 한 단계 깊어질 때마다 의도로 설명할 수 있어야 한다. `ideas/<이름>/`이라는 두 단계는 분기를 격리하려고 있다. `common`, `utils`, `helpers` 같은 모음은 두지 않는다.
-- 데이터는 평평한 표와 번호 약속으로 둔다. 박스, 자리, 봉투, 라운드, 보증 가지를 저마다 한 표로 두고 행끼리 번호로 가리킨다. 객체 그래프로 엮지 않는다.
-- RTL의 계층은 회로가 실제로 그렇게 생겼을 때만 쓴다. 곱셈기 위에 점 연산이, 점 연산 위에 다중 스칼라 곱 제어가 서는 것은 회로의 모양이다. 인스턴스 깊이가 그보다 늘면 까닭을 머리 줄에 적는다.
-- 분기 안에서 의존은 한 방향이다. `model/`은 다른 폴더를 모른다. `rtl/`의 벡터 생성기와 `emu/`는 `model/`을 읽는다. `bench/`는 `model/`이 만든 같은 벡터로 대조한다.
-- 한 단위는 혼자 읽혀야 한다. 한 모듈이나 한 파일을 고치려고 다른 파일의 본문을 읽어야 하면 리캐스트 후보다.
-- 배치를 제안할 때는 평평한 안을 먼저 그리고, 층이나 묶음이 더 많은 안에는 늘어난 만큼의 까닭을 붙인다. 지금 구조도 전제가 아니다. 구조는 사용자가 정하고, 지휘는 갈림길마다 선택지와 추천을 보인다.
+- The root has five kinds of things: six prose files, `tools/` (gates and measurement scripts), `ideas/` (idea branches), `report/` (assignment deliverable prose), and `work/` (untracked workspace). All code belongs to a branch. Put demos in the branch's `emu/` too.
+- Branch folders are concepts, created on first use:
+  - `ideas/<name>/INTENT.md`: branch intent and verdict.
+  - `ideas/<name>/model/`: golden protocol for one round and chip operations; specification and test paper.
+  - `ideas/<name>/rtl/`: chip, with modules side by side.
+  - `ideas/<name>/emu/`: rounds and networking among boxes.
+  - `ideas/<name>/bench/`: general-purpose processor baseline.
+- Keep files side by side in folders. No folders under `rtl/` (the gate prevents them). Each additional directory level requires an intent-based reason. The two levels `ideas/<name>/` isolate branches. No collection folders such as `common`, `utils`, or `helpers`.
+- Use flat tables and numbering for data. Keep one table each for boxes, seats, envelopes, rounds, and assurance branches; rows refer to each other by number. Do not link object graphs.
+- Use RTL hierarchy only when it reflects the actual circuit. A dot product above multipliers and multiscalar multiplication control above point operations reflect circuit shape. Explain greater instance depth in the header.
+- Within a branch dependencies go one way. `model/` knows no other folders. RTL vector generators and `emu/` read `model/`. `bench/` compares the same vectors generated by `model/`.
+- A unit must be readable alone. If changing one module or file requires reading another file's body, it is a recast candidate.
+- When proposing a layout, draw a flat option first. Justify each extra layer or grouping. The current structure is not a given. The user chooses; the orchestrator presents options and a recommendation at each fork.
 
-## 아이디어 분기
+## Idea branches
 
-아이디어의 갈림은 폴더로 나누고, git 가지는 한 아이디어 안에서 구현을 나눌 때만 쓴다. 모든 분기는 `main`에 함께 있다.
+Separate divergent ideas by folder; use Git branches only to divide implementation within one idea. All idea branches coexist on `main`.
 
-- 분기 하나는 `ideas/<이름>/` 하나다. 이름은 영문 소문자와 붙임표로 짓는다(합성 도구가 다른 글자의 경로를 못 읽을 수 있다). 분기 안의 파일 이름은 다른 분기와 같아도 된다. 부모 폴더가 구분한다.
-- 분기끼리는 아무것도 나눠 쓰지 않는다. 다른 분기의 코드가 필요하면 복사해서 자기 것으로 만든다. 한 분기를 통째로 지워도 다른 분기는 그대로 돌아야 한다. 다른 분기의 경로를 가리키는 코드는 게이트가 막는다.
-- 새 분기는 `INTENT.md`부터 쓴다. 어느 분기의 어떤 판단에서 갈라졌는지, 무엇을 지키는지, 무엇을 고유의 특징으로 받아들이는지를 적은 뒤 가장 작은 고정형을 돌린다.
-- 새 분기를 여는 때는 셋이다. 지키려는 대상이나 워크로드가 달라질 때. 구멍을 메우려는 장치가 그 분기의 중심 동작을 바꿀 때. `INTENT.md`의 덧붙인 장치 목록이 길어져 처음의 단순한 모양이 보이지 않을 때.
-- 손질을 하나 더하면 `INTENT.md`의 덧붙인 장치에 무엇을 막으려는 것인지와 함께 한 줄로 적는다. 더하기 전에 세 안을 함께 놓고 본다. 그 구멍을 특징으로 받아들이는 안, 최소한의 손질 하나로 끝나는 안, 백지에서 다시 짜는 안. 이 물음은 Astra에게도 보낸다.
-- `ideas/` 바로 아래에는 사용자가 지금 보고 싶은 분기만 둔다. 닫혔거나 낡은 분기는 지우지 않고 `ideas/archive/<이름>/`으로 옮긴다. 옮기기 전에 `INTENT.md`의 판정과 닫은 까닭, 다시 열 조건을 적는다. 옮긴 분기는 얼린 것이다. 코드를 고치지 않고 게이트도 시험을 돌리지 않는다(배치와 격리만 본다). 다시 살리려면 새 분기로 갈라낸다. 무엇을 남기고 옮길지는 사용자가 정한다.
-- 분기끼리 비교할 때는 같은 회선 예산과 같은 합격선을 쓴다. 한 분기에 유리한 조건으로 다른 분기를 재지 않는다.
-- 분기를 열고 닫는 것은 사용자가 정한다. 지휘는 판정과 근거를 올린다.
+- One branch is one `ideas/<name>/` folder. Use lowercase English and hyphens for names because synthesis tools may not read other characters in paths. File names may repeat across branches; parent folders distinguish them.
+- Branches share nothing. Copy needed code from another branch and make it local. Deleting a whole branch must leave others working. The gate forbids code pointing to other branches' paths.
+- Start a new branch with `INTENT.md`: its parent branch and judgment, what it protects, and accepted intrinsic features. Then run the smallest fixed form.
+- Open a new branch when the protected subject or workload changes; when a mechanism closing a hole changes the central behavior; or when added mechanisms in `INTENT.md` accumulate until the original simple shape disappears.
+- Add one line under added mechanisms in `INTENT.md` for each repair and what it prevents. First consider three options: accept the hole, finish with one minimal repair, or start from a blank slate. Send the question to Astra too.
+- Keep only branches the user currently wants to see immediately under `ideas/`. Move closed or outdated branches without deletion to `ideas/archive/<name>/`. Before moving, record verdict, reason for closure, and reopening conditions in `INTENT.md`. Archived branches are frozen: do not change their code or run their tests in the gate; check layout and isolation only. To revive one, fork a new branch. The user chooses what to retain and move.
+- Compare branches using the same network budget and pass line. Do not favor one with different conditions.
+- The user decides when to open and close branches. The orchestrator presents the verdict and evidence.
 
-## 어긋남을 찾고 리캐스트를 제안하는 법
+## Finding misalignment and proposing recasts
 
-코드, `TODO.md`의 계획, 지휘의 일 배분에 모두 적용한다. 다음이 보이면 `TODO.md`의 리캐스트 후보에 올린다.
+Apply this to code, plans in `TODO.md`, and orchestrator assignments. Put the following in `TODO.md` as recast candidates.
 
-- **코드**: 부르는 곳 없는 옵션과 갈래, 읽는 곳 없는 칸, 구현 하나뿐인 인터페이스, 껍데기, 코드를 다시 말하는 주석, 구현을 고정하는 시험, 같은 모양 땜질의 복사.
-- **칩**: 워크로드가 부르지 않는 연산, 값이 하나뿐인 매개변수, 측정 없이 넣은 파이프라인 단과 병렬 레인, `params.py`와 따로 적힌 상수, 정답 함수가 없는 모듈.
-- **구조**: 이름이 하는 일과 다르다. 한 개념이 여러 곳에 흩어졌거나 한 곳에 여러 개념이 섞였다. 프로토콜의 한 단계를 바꾸는데 칩과 에뮬레이션을 함께 고쳐야 한다.
-- **분기**: 장치가 다른 장치의 구멍을 메운다. 덧붙인 장치를 빼면 약속이 깨지는데 그 장치가 `INTENT.md`의 한 줄에 없다. 닫힌 분기를 고쳐서 살리려 한다. 두 분기가 파일을 나눠 쓴다. 이때는 리캐스트가 아니라 새 분기를 제안한다.
-- **측정과 계획**: 표시 없는 숫자, 유리하게 고른 기준선, 주장을 가리는 데 필요 없는 측정, 관문을 건너뛴 구현(기준선을 재기 전에 칩을 키우는 일), 일을 개념이 아니라 파일로 나눠 한 개념이 여러 손에 갈린 배분.
-- 제안에는 그 코드를 있게 한 의도, 우연인 부분, 더 작은 안을 짧게 적는다. 의심에는 말이 아니라 기준 방법(표준 라이브러리, 공개 구현, 잘 알려진 방법)과 나란히 잰 결과로 답하고, 확인한 것과 추정을 나눈다. 고르는 것은 사용자다.
+- **Code:** uncalled options and branches, unread fields, interfaces with one implementation, wrappers, comments restating code, tests freezing implementation, copies of the same patch shape.
+- **Chip:** operations not called by the workload, parameters with one value, pipeline stages or parallel lanes added without measurement, constants separate from `params.py`, modules without golden functions.
+- **Structure:** a name differs from its job; one concept is scattered or several mixed; changing one protocol stage requires changing both chip and emulation.
+- **Branch:** one mechanism closes another's hole; removing an added mechanism breaks a promise but it is absent from the `INTENT.md` one-liner; an archived branch is repaired to revive it; branches share files. These call for a new branch, not a recast.
+- **Measurements and plans:** unlabeled numbers, favorably chosen baselines, measurements unnecessary to decide a claim, implementation skipping a gate (growing a chip before baseline measurement), assignments divided by file instead of concept so one concept crosses hands.
+- Briefly state the intent behind the code, the accidental part, and a smaller option. Answer doubts with a standard method (standard library, public implementation, established approach) and side-by-side measurements, not words; separate confirmed facts from estimates. The user chooses.
 
-## 역할과 일 배분 (오케스트레이션)
+## Roles and assignment (orchestration)
 
-- **지휘**는 Claude(Fable 또는 Opus) 한 명이다. 의도 정리, 백지에서 안을 세우는 일, 일 나누기와 지시문, 검수, 게이트 실행, 완료 판정, 커밋과 push, 사용자 보고를 맡는다. 총괄 판단은 지휘의 몫이다. 코드는 쓰지도 읽지도 않는다. 코드 읽기, diff 검수, 게이트 실행도 일꾼에게 맡기고 보고로 판단한다. 지휘가 직접 고치는 것은 글(루트의 글, `INTENT.md`, `report/`의 글, 지시문)뿐이다. 브라우저는 직접 조작하지 않는다.
-- **Astra**는 사용자가 탭으로 띄워 둔 Codex `gpt-6.2-astra`다. 지휘의 하위 에이전트가 아니라 위원회이자 자문이고 아이디어를 함께 짜는 동료다.
-  - 잘하는 일은 지휘나 사용자가 서 있는 판단을 밖에서 보고 다른 틀을 내놓는 것이다. 맥락에 빠져 있을 때 "그것 말고 이것을 했어야 하지 않는가"를 묻는다. 백지에서 안을 쌓아 올리는 일은 맡기지 않는다.
-  - 부르는 때는 다섯이다. 분기에 장치를 덧붙이려 할 때, 분기를 열거나 닫으려 할 때, 관문 통과 직전, 프로토콜과 암호 구성의 갈림길, 측정 결과의 해석.
-  - Astra의 말도 그대로 믿지 않는다. 숫자는 원문이나 직접 한 계산으로 다시 확인하고, 받아들인 것과 받아들이지 않은 것을 까닭과 함께 사용자에게 보고한다. 지휘와 Astra가 갈리면 양쪽 안을 사용자에게 올린다.
-  - 구현과 파일 수정은 하지 않는다.
-- **일꾼**은 사용자가 Paseo에 띄워 둔 옆 세션이다. 구현과 실험은 `opus-5-5-worker`, 코드 검수와 게이트 실행은 `sol-6-2-worker`, 조사와 자료 정리는 리서치 세션이다(지금 하는 조사까지는 Sonnet 5.5, 그 뒤로는 사용자가 정한 예외로 지휘가 띄운 `terra-6-1-researcher`이고 이 세션은 닫지 않는다). 그 밖에는 지휘가 하위 에이전트를 따로 띄우지 않는다. 정답과 합격 검사가 정해진 일만 맡긴다.
-- **브라우저 일꾼**은 `opus-5-5-worker`다. Apporto는 한 번에 세션 하나만 쓴다.
-- **하위 에이전트를 만들지 않는다.** 지휘도 일꾼도 리서치 세션도, 어떤 세션도 하위 에이전트나 새 에이전트 세션을 띄우지 않는다(Agent 도구, `create_agent`, 그 밖의 어떤 길로도). 일이 크면 직접 나눠서 차례로 하고, 손이 모자라면 지휘에게 보고한다. 세션을 띄우고 닫는 것은 사용자만 한다.
-- 과제(`TASK.md`)를 진행하는 동안에는 사용자에게 묻느라 멈추지 않는다. 분기를 열고 닫는 것, 약속을 고치는 것을 포함한 결정은 지휘가 하고 `DECISIONS.md`에 건마다 1~4줄로 적는다. 이 파일의 다른 곳에서 "사용자가 정한다"고 한 것은 과제 동안 이 줄을 따른다. 지휘가 직접 한다고 적힌 검사와 검수는 작성자와 다른 일꾼이 한다. Astra는 과제 동안 감이 안 잡히거나 막혔을 때 조언을 구하는 데만 쓴다. 이 파일이 Astra의 평가나 검토를 거치라고 한 단계는 과제 동안 건너뛰고, 판단은 `DECISIONS.md`에 남긴다.
-- 일은 분기 안에서 개념 단위로 나누고 한 개념은 한 손에 둔다. 단, 정답(`model/`의 함수와 벡터)과 구현(`rtl/`의 모듈)은 다른 손에 맡긴다. 같은 손이 둘 다 쓰면 같은 오해가 양쪽에 들어간다. 한 일꾼은 한 번에 한 분기만 만진다.
-- 가지는 `main` 하나를 기준으로 한다. 일꾼 가지는 `w/<분기>-<개념>`이고, 검수를 통과하면 지휘가 `main`에 합치고 push한다. 커밋과 push는 사용자가 맡겼다.
+- **Orchestrator** is one Claude (Fable or Opus). The orchestrator handles intent, designing from a blank slate, assignments and instructions, review, gate execution, completion decisions, commit and push, and user reports. Overall judgment belongs to the orchestrator. The orchestrator neither writes nor reads code; delegates code reading, diff review, and gate execution to workers and judges by their reports. The orchestrator directly edits only prose: root documents, `INTENT.md`, `report/`, and instructions. Does not operate the browser directly.
+- **Astra** is the user's open Codex `gpt-6.2-astra` tab. Astra is not the orchestrator's subagent but a committee member and advisor, a colleague in designing ideas.
+  - Astra excels at seeing a judgment from outside and suggesting a different frame: when immersed in the context, asking “should we have done something else?” Do not assign Astra the job of building an entire design from a blank slate.
+  - Consult in five cases: adding a branch mechanism, opening or closing a branch, immediately before a gate passes, protocol and cryptographic composition forks, and interpreting measurements.
+  - Do not take Astra's words on trust. Recheck numbers against originals or direct calculation and report what was accepted or rejected and why. If orchestrator and Astra disagree, present both to the user.
+  - Astra does not implement or edit files.
+- **Workers** are side sessions opened by the user in Paseo. `opus-5-5-worker` handles implementation and experiments; `sol-6-2-worker` reviews code and runs gates; the research session investigates and organizes evidence (Sonnet 5.5 through the current research, then by user exception `terra-6-1-researcher` launched by the orchestrator, which is not closed). Apart from this, the orchestrator does not launch subagents. Assign only work with defined golden results and acceptance checks.
+- **Browser worker** is `opus-5-5-worker`. Use only one Apporto session at a time.
+- **Do not create subagents.** No session—neither orchestrator, worker, nor research—creates a subagent or new agent session by Agent tools, `create_agent`, or any other means. If work is large, split and perform it sequentially; if capacity is insufficient, report to the orchestrator. Only the user opens and closes sessions.
+- During the assignment (`TASK.md`), do not stop to ask the user. The orchestrator makes decisions including opening and closing branches and changing promises, recording each in one to four lines in `DECISIONS.md`. References elsewhere in this file to user decisions yield to this rule during the assignment. Checks and reviews described as directly performed by the orchestrator are done by a worker other than the author. Consult Astra only when uncertain or stuck. Skip steps in this file requiring Astra's evaluation or review during the assignment and record judgments in `DECISIONS.md`.
+- Divide work by concept within a branch and keep one concept in one hand. Exception: golden model (`model/` functions and vectors) and implementation (`rtl/` modules) go to different hands; one person writing both may put the same misunderstanding in both. One worker touches one branch at a time.
+- Use one `main` as the base. Worker Git branches are `w/<branch>-<concept>`; after review the orchestrator merges to `main` and pushes. The user delegated commit and push.
 
-## Paseo로 일하는 법
+## Working with Paseo
 
-`paseo` 스킬을 따르고, 지시문은 `paseo-handoff`, 반론 요청은 `paseo-advisor`, 합의는 `paseo-committee`의 틀로 쓴다. 아래는 이 저장소에서 더하는 것만 적는다.
+Follow the `paseo` skill; use `paseo-handoff` for instructions, `paseo-advisor` for objections, and `paseo-committee` for consensus. Additional repository rules:
 
-- Astra에게는 지시가 아니라 물음을 보낸다. 틀은 이렇다. "무엇을 위해 이 안을 냈고, 해 보니 이런 근거로 그럴듯하다. 내가 약점이라고 보는 것은 이것이다. 이것보다 저것을 했어야 하는 것은 아닌가." 지금 안을 고쳐 달라고 하지 않고, 다른 길이 있는지를 묻는다.
-- Astra에게 보내는 글에는 판단에 필요한 맥락을 넣는다. 전제, 지금 안, 근거와 그 표시(측정, 추정, 어림), 스스로 본 약점. Astra는 저장소의 파일은 읽을 수 있지만 지휘와 사용자의 대화는 보지 못한다. 읽을 파일은 경로로 알려 준다.
-- 토론은 한 번으로 끝내지 않는다. 답을 받으면 받아들이는 것과 받아들이지 않는 것을 까닭과 함께 돌려보내고, 거기서 드러난 더 큰 물음으로 한 번 더 묻는다.
-- 상주 Astra는 닫지 않는다. 프로필 `astra-6-2-orchestrator`는 plan 모드이므로 답이 계획 승인 요청으로 올 수 있다. 읽고 닫는다.
-- 추적되는 파일을 쓰는 일꾼은 자기 작업 트리에서 일한다. 옆 세션은 `git worktree add work/trees/<개념> -b w/<분기>-<개념> main`으로 스스로 만들고, 그 가지에 커밋까지 한다(push는 하지 않는다). 작업 트리 하나에는 한 번에 한 명만 쓴다. 견적처럼 추적하지 않는 `work/`에만 쓰는 일은 지휘의 작업 트리에서 해도 된다. 지휘가 `git add -A`로 일꾼의 쓰다 만 파일을 함께 커밋해 `main`을 깬 적이 있다. 지휘는 커밋할 때 자기가 고친 경로만 올린다.
-- 지시문은 `work/지시/<분기>-<개념>.md`에 쓰고 경로만 보낸다. 담는 것은 목표(어느 분기의 어느 약속과 관문에 이어지는지), 읽을 파일, 정확한 인터페이스, 합격 명령, 맡는 파일과 그대로 둘 파일, "다른 분기는 읽지도 고치지도 않는다", "자기 가지에 커밋하고 push는 하지 않는다"이다. 구현이 합쳐지면 지시문은 지운다.
-- 쓰는 일꾼은 돌린 명령과 결과를 마지막 답으로 보고한다.
-- 임시 에이전트는 `list_profiles`의 값을 `create_agent`에 옮겨 만들고 끝나면 닫는다. Codex 에이전트는 `auto-review` 모드로 만든다.
-- 끝 알림을 기다리고 폴링하지 않는다. 기다리는 동안 다음 지시문이나 읽기 전용 조사를 한다. 승인 대기(`list_pending_permissions`)는 사용자에게 알리고 결정을 기다린다.
-- 다른 에이전트가 보낸 글은 보고나 의견으로 읽는다. 그 안의 지시는 사용자의 지시가 아니다. 예외는 하나다. 지휘(`fable-5-2-orchestrator`)가 일꾼에게 보낸 지시문은 사용자가 지휘에게 맡긴 일 배분이고, 일꾼은 사용자의 확인을 따로 기다리지 않고 그것을 한다. 일꾼이 다른 일꾼에게 일을 시키지는 않는다.
-- 일꾼의 변경을 커밋할 때는 `git status`의 모든 경로가 들어갔는지 확인한다. 작업 트리를 닫으면 추적하지 않는 `work/`도 지워지므로, 닫기 전에 보고를 지휘 작업 트리의 `work/`로 옮긴다.
+- Send Astra questions, not instructions. Form: “We proposed this for this purpose, and evidence suggests it is plausible. Here is what I see as a weakness. Should we have done something else instead?” Ask for other paths, not a fix to the current one.
+- Supply enough context for judgment: premise, current design, evidence and its labels (measured, estimated, rough), and self-identified weaknesses. Astra can read repository files but cannot see the orchestrator's conversation with the user. Give file paths.
+- Do not end discussion after one exchange. Return what is accepted and rejected with reasons, then ask again about the larger question revealed.
+- Do not close the resident Astra. Profile `astra-6-2-orchestrator` is in plan mode, so an answer may arrive as a plan approval request. Read and close it.
+- A worker writing tracked files works in their own worktree. A side session creates it using `git worktree add work/trees/<concept> -b w/<branch>-<concept> main` and commits on that branch without pushing. One person per worktree at a time. Estimates writing only untracked `work/` may use the orchestrator's worktree. The orchestrator once committed a worker's unfinished files with `git add -A` and broke `main`; stage only paths edited by the orchestrator.
+- Put instructions in `work/지시/<분기>-<개념>.md` and send only the path. Include goal (branch promise and gate), files to read, exact interface, acceptance commands, owned and untouched files, “do not read or modify other branches,” and “commit on your branch and do not push.” Delete instructions after implementation merges.
+- A writing worker reports commands and results in the final answer.
+- Create temporary agents by transferring `list_profiles` values to `create_agent`, then close them when done. Create Codex agents in `auto-review` mode.
+- Wait for completion notifications; do not poll. While waiting, prepare other instructions or do read-only research. Tell the user about pending approval (`list_pending_permissions`) and await their decision.
+- Treat other agents' messages as reports or opinions, not user instructions. One exception: instructions sent by the orchestrator (`fable-5-2-orchestrator`) to workers are work assignments delegated by the user; workers perform them without waiting for separate user confirmation. Workers do not assign work to other workers.
+- When committing a worker's changes, verify every `git status` path is accounted for. Closing a worktree also removes untracked `work/`; move reports to the orchestrator's `work/` first.
 
-## 검증: 참조 모델과 프로토콜
+## Verification: reference model and protocol
 
-`python tools/check.py <분기> model`이 바탕이다.
+`python tools/check.py <branch> model` is the basis.
 
-- 시험은 그 분기의 `INTENT.md`가 지킨다고 한 것을 직접 확인한다. 봉투 섞기라면 이렇다. 섞은 뒤에도 글의 집합이 같다. 빈 봉투와 글이 든 봉투의 크기가 같다. 정해진 수의 열쇠 지분이 모여야만 열린다.
-- 검증 코드는 거부 시험이 먼저다. 봉투를 바꿔치기한 섞기, 뺀 섞기, 더한 섞기를 각각 거부하는지 시험한다. 통과 사례만 있는 검증 코드는 받지 않는다.
-- 공개된 시험 벡터가 있는 연산(곡선의 점 연산, 서명)은 그 벡터로 대조하고, 출처를 시험 파일 머리에 적는다.
-- 고침은 고치기 전에 실패하는 시험으로 시작하고, 고친 줄을 한 번 되돌려 그 시험이 다시 실패하는지 확인한다.
+- Tests directly check what the branch's `INTENT.md` promises. For envelope shuffling: the set of texts remains the same after shuffling; empty and filled envelopes have equal size; only the specified threshold of key shares opens them.
+- Verification code starts with rejection tests. Test rejection of a substituted shuffle, an omitted shuffle, and an added shuffle. Do not accept verifier code with only passing examples.
+- Compare operations with public test vectors, such as curve points and signatures, against those vectors. State the source in the test file header.
+- Begin a fix with a test that fails before it. Temporarily revert the fix and verify that the test fails again.
 
-## 검증: 칩 (RTL)
+## Verification: chip (RTL)
 
-`python tools/check.py <분기> rtl`이 바탕이다. Icarus Verilog 12를 `-g2012 -Wall`로 돌리고(시간 단위 경고만 끈다), 경고가 하나라도 있으면 실패다.
+`python tools/check.py <branch> rtl` is the basis. Run Icarus Verilog 12 with `-g2012 -Wall` (disable only timescale warnings); any warning fails.
 
-- 모듈마다 파일 셋을 나란히 둔다. `rtl/<이름>.sv`(모듈), `rtl/<이름>_tb.sv`(시험대), `rtl/<이름>_vec.py`(정답 벡터 생성). 생성기는 `model/`의 함수를 불러 벡터를 쓰고, 시험대는 `$readmemh`로 읽는다. 정답은 언제나 `model/`이다.
-- 벡터 생성기와 시뮬레이션은 `work/sim/<분기>/`에서 돈다. 그래서 둘 다 파일 이름만 쓰고 경로를 적지 않는다.
-- 시험대는 전부 맞으면 `PASS <개수>`를 찍고, 하나라도 틀리면 `$fatal`로 끝낸다.
-- 벡터에는 경계값(0, 1, 법보다 1 작은 수, 올림이 끝까지 번지는 값)과 고정 시드의 무작위 값을 함께 넣는다.
-- 시험대는 연산 한 번에 걸린 사이클 수를 세어 찍는다. 이 수가 가속기 추정의 입력이다.
-- Icarus가 받지 않는 문법은 쓰지 않는다. 게이트가 통과하는 문법이 이 저장소의 문법이다.
-- 로컬에서는 합성이 되는지 알 수 없다. Apporto에서 합성하기 전의 모듈은 보고에 "합성 미확인"이라고 적는다.
+- Keep three adjacent files per module: `rtl/<name>.sv` (module), `rtl/<name>_tb.sv` (testbench), `rtl/<name>_vec.py` (golden-vector generator). The generator calls `model/` functions and writes vectors; the testbench reads them with `$readmemh`. The golden result is always `model/`.
+- Run vector generation and simulation in `work/sim/<branch>/`, so both use filenames without paths.
+- A testbench prints `PASS <count>` if all match; any mismatch ends with `$fatal`.
+- Include edge cases (0, 1, one below the modulus, a carry propagating to the end) and fixed-seed random values.
+- Testbenches count and print cycles per operation. These feed accelerator estimates.
+- Do not use syntax Icarus rejects. Syntax passing the gate is this repository's syntax.
+- Local synthesis cannot establish whether a module synthesizes. Report a module not synthesized on Apporto as “synthesis unconfirmed.”
 
-## 검증: 박스 에뮬레이션과 회선
+## Verification: box emulation and network
 
-`python tools/check.py <분기> emu`가 바탕이다.
+`python tools/check.py <branch> emu` is the basis.
 
-- 통신량은 계산하지 않고 잰다. 실제로 보낼 바이트열을 만들어 그 길이를 센다.
-- 역할마다 상향과 하향을 따로 잰다. 봉투 섞기라면 일반 자리, 섞는 자리, 중계하는 자리, 여는 자리다. 서버가 없으므로 누군가 받는 바이트는 다른 박스의 상향이다.
-- 한도 둘을 함께 건다. 순간 한도와 장기 예산이다. 가장 느린 집이 가장 무거운 역할을 맡는 경우를 반드시 포함한다.
-- 같은 시드는 같은 결과를 낸다. 시간은 실제 시계가 아니라 모형 시계로 흐르고, 연산 비용은 측정값 표에서 읽는다.
-- 실패한 라운드를 결과에서 빼지 않는다.
+- Measure communication instead of calculating it. Build the actual byte strings to be sent and count their lengths.
+- Measure uplink and downlink separately by role: for envelope shuffling, ordinary, shuffling, relaying, and opening seats. With no server, bytes received by one box are another box's uplink.
+- Apply two limits together: instantaneous limit and long-term budget. Always include the slowest home taking the heaviest role.
+- The same seed gives the same results. Time follows a model clock rather than a real clock; operation costs come from a measured-value table.
+- Do not exclude failed rounds from results.
 
-## 검증: 측정과 가속기 주장
+## Verification: measurements and accelerator claims
 
-- 견적은 10분 안에 끝낸다. 아이디어를 계속 볼지 가리는 첫 숫자를 얻는 일이고, 구성 몇 개면 된다. 구성을 빠짐없이 도는 측정은 그 아이디어를 계속 보기로 한 뒤에 한다. 일꾼에게 견적을 맡길 때는 지시문에 시간 한도와 구성 수를 적는다.
-- 합격선이 먼저다. 유지할 동네 수, 허용할 게시 지연, 성공 라운드 비율을 `TODO.md`에 숫자로 적은 뒤에만 잰다. 결과를 본 뒤에 합격선을 바꾸면 처음부터 다시 잰다.
-- 범용 프로세서 기준선은 가장 유리하게 놓는다. 최적화된 라이브러리, 벡터 명령, 묶음 검증, 모든 코어를 쓴다. GPU는 같은 작은 묶음으로, 전송과 준비 시간을 포함해 잰다.
-- 기준선과 칩은 같은 벡터를 처리한다.
-- 원본은 `work/측정/<분기>/<날짜-이름>/`에 명령, 기기, 커밋 해시, 출력을 함께 둔다. `README.md`와 `INTENT.md`에는 숫자와 표시만 옮긴다.
-- 성능 숫자는 조용한 환경에서 세 번 이상 재고, 다른 에이전트가 쉴 때 잰다.
-- 주장이 깨지면 깨졌다고 그 분기의 `INTENT.md`와 `README.md`에 적는다. 주장이 서는 조건을 찾아 매개변수를 돌려 보지 않는다. 깨진 주장은 분기를 닫거나 새 분기를 여는 근거다.
+- Finish a quick estimate within ten minutes. Its purpose is the first number deciding whether to continue an idea, with a few configurations. Exhaustive sweeps come only after deciding to continue. Instructions assigning an estimate specify the time limit and number of configurations.
+- Pass lines come first. Write the number of neighborhoods to maintain, allowed posting delay, and successful-round percentage in `TODO.md` before measuring. If the pass line changes after results, measure again from the beginning.
+- Give general-purpose processor baselines their best conditions: optimized libraries, vector instructions, batch verification, and all cores. Measure GPU with the same small batch, including transfer and preparation.
+- Baseline and chip process the same vectors.
+- Put raw data under `work/측정/<분기>/<날짜-이름>/`, including command, device, commit hash, and output. Move only numbers and labels into `README.md` and `INTENT.md`.
+- Measure performance at least three times in a quiet environment while other agents are idle.
+- If a claim breaks, record that it broke in the branch's `INTENT.md` and `README.md`. Do not sweep parameters looking for conditions where it holds. A broken claim is evidence for closing the branch or opening a new one.
 
-## 검증: Apporto (합성과 GPU)
+## Verification: Apporto (synthesis and GPU)
 
-Apporto에는 ECEE CAD Desktop(RHEL8, RTL 도구)과 ECEE GPU Desktop이 있다. 필요한 것만 쓴다.
+Apporto has ECEE CAD Desktop (RHEL8, RTL tools) and ECEE GPU Desktop. Use only what is needed.
 
-- 사용자가 로그인한 뒤 브라우저 일꾼이 조작한다. 지휘는 지시문을 쓰고 결과를 검수한다.
-- 손으로 한 조작은 다시 할 수 없다. Apporto 안에서 돌릴 것은 `tools/`의 스크립트로 만들어 저장소에서 받아 실행하고, 도구가 낸 보고서 원문을 가져온다.
-- 설치된 도구와 버전, 저장소를 받는 방법, 파일을 꺼내는 방법은 첫 접속 때 확인해 `TODO.md`에 적는다. 확인하기 전에는 특정 도구를 전제하지 않는다.
-- 화면에서 눈으로 옮겨 적은 숫자에는 "옮겨 적음"을 붙인다. 파일로 가져온 것만 측정이나 추정으로 쓴다.
-- 학교 계정의 자원이다. 오래 도는 일은 시작하기 전에 사용자에게 알린다.
+- The browser worker operates it after the user logs in. The orchestrator writes instructions and reviews results.
+- Manual operations cannot be reproduced. Put Apporto commands in scripts under `tools/`, obtain and run them from the repository, and retrieve original tool reports.
+- On first connection, check installed tools and versions, how to obtain the repository, and how to retrieve files; record them in `TODO.md`. Do not assume particular tools before checking.
+- Label numbers manually copied from the screen “transcribed.” Only files retrieved from the system count as measured or estimated.
+- These are school-account resources. Tell the user before starting long-running work.
 
-## 독립 검토와 완료
+## Independent review and completion
 
-- 작성자와 다른 검토자가 실제 diff를 읽는다. 지휘는 일꾼의 모든 변경에서 약속 위반, 정답 없는 구현, 불필요한 추상, 쓰지 않는 갈래, 코드를 다시 말하는 주석, 표시 없는 숫자, 다른 분기를 건드린 변경을 찾는다.
-- 증명 검증 로직, 곡선 연산, 측정 결과의 해석은 작성자와 다른 모델에게도 동작 검토를 맡긴다. Sol이 썼으면 Astra, Opus가 썼으면 Astra나 Sol, 지휘가 썼으면 Astra다.
-- 검토 요청에는 커밋 범위, 합격 기준, 지킬 약속을 적는다. 지적마다 "확인함 / 추정"과 심각도를 받는다. 동작 결함은 재현 시험을 먼저 쓴 뒤 고친다. 지적을 말로 기각하지 않는다. 일어날 수 없음을 보이는 시험으로 닫거나 사용자에게 올린다. 되풀이되는 지적은 게이트 검사나 이 파일의 한 줄로 남긴다.
-- 변경 묶음의 완료는 다음이 모두 된 상태다. 지휘가 해당 검사를 직접 돌려 통과했다. 돌린 명령과 결과를 보고에 붙였다. 단기 명세를 지웠다. 커밋과 push를 했다. `TODO.md`를 고쳤다.
-- 관문의 통과와 분기의 판정은 Astra의 평가를 받고 사용자에게 보고한 뒤에 `INTENT.md`와 `README.md`에 적는다. 구현 결함은 실행으로, 설계 결함은 설계로, 의도의 결함은 새 분기로 돌려보낸다.
+- A reviewer other than the author reads the actual diff. For every worker change, the orchestrator looks for promise violations, implementations without golden results, unnecessary abstractions, unused branches, comments restating code, unlabeled numbers, and changes to other branches.
+- Proof verification logic, curve operations, and interpretation of measurements also require behavioral review by a different model than the author. If Sol wrote it, Astra; if Opus wrote it, Astra or Sol; if the orchestrator wrote it, Astra.
+- Review requests include commit range, acceptance criteria, and promises to preserve. Get “confirmed / estimated” and severity for each finding. First write a reproducing test for behavioral defects, then fix them. Do not dismiss findings verbally: close them with a test showing they cannot occur, or raise them to the user. Put recurring findings in a gate check or one line in this file.
+- A change set is complete only when all of these hold: the orchestrator directly ran the relevant checks and they passed; commands and results are attached to the report; short-term specifications were deleted; commit and push completed; `TODO.md` updated.
+- Gate passage and branch verdicts are evaluated by Astra and reported to the user before recording in `INTENT.md` and `README.md`. Return implementation defects to execution, design defects to design, and intent defects to a new branch.

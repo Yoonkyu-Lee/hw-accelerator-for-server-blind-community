@@ -1,83 +1,79 @@
-대형 프로젝트를 하나 드리겠습니다. 두 번째 시도입니다. 이 과제는 중간에 제 선택이나 결정에 대해 묻지 않으며 논스톱으로 완결까지 진행합니다. 주어진 시간은 한정적이므로 12시간 이내로 스스로 기획하고 로드맵을 작성하고 진행하세요. 분기를 열고 닫는 것, 기준 기기와 합격선을 정하는 것을 포함한 모든 결정은 지휘가 하고 `DECISIONS.md`에 남깁니다. 납득이 되고 어필이 된다면 무엇을 기준으로 잡든 자유입니다.
+I am giving you a large project. This is the second attempt. Complete it nonstop without asking me to choose or decide along the way. Time is limited: plan the project, write a roadmap, and carry it out within 12 hours. The orchestrator makes every decision, including opening and closing branches and choosing baseline devices and pass lines, and records them in `DECISIONS.md`. You may choose any basis that is convincing and compelling.
 
-개인의 연산력으로 정보를 발굴하는 커뮤니티와, 그것을 손에 드는 기기에서 해내는 Advanced Hardware 가속기 반도체 설계를 기획하고 실제로 설계하고 검증하십시오.
-제목은 On-Device Semantic Search Accelerator for a Server-Blind Community입니다.
-우리는 Domain Specific Accelerator라는 배경지식이 있습니다. 오늘날 칩은 한 역할만 하는 게 아닙니다. 프로세서 안에 CPU, GPU, NPU, 통신 모듈, 암호화 관련 프로세서 등 다양한 역할의 가속기가 있을 수 있죠. 따라서 하나에 매몰되지 말고, 다양한 가속기가 있는 SoC를 기획해도 됩니다. ML이든 암호든 상관없습니다.
+Plan, actually design, and verify a community that uses personal computing power to discover information, together with an Advanced Hardware accelerator semiconductor design that accomplishes this on a handheld device. The title is On-Device Semantic Search Accelerator for a Server-Blind Community.
 
-## 동기
+We have background knowledge of Domain Specific Accelerators. Today's chips do more than one job. A processor may contain accelerators for diverse roles, including CPUs, GPUs, NPUs, communication modules, and cryptographic processors. Do not fixate on one: you may plan an SoC with several accelerators. ML and cryptography are both acceptable.
 
-오늘날 우리는 남이 골라 준 정보를 봅니다. 검색 엔진은 운영자가 허용하고 추천한 순서대로만 결과를 보여 줍니다. 요즘은 검색 결과 맨 위에 AI가 정리한 요약이 뜨지만, 그것은 하루 수십억 건의 질문마다 연산을 써야 하는 운영자가 모두에게 똑같이 얕게 주는 것입니다. AI에게 자료를 찾아 달라고 하면 내가 물을 줄 아는 것만 찾아 옵니다. 깊게 파 주는 기능은 유료이거나 횟수가 묶여 있습니다. 원하는 사람은 많은데 연산이 비싸서 다 못 주는 것입니다.
+## Motivation
 
-이것을 더 빠른 검색이 아니라 **다른 종류의 검색**으로 풀고자 합니다. 내 기기가 내 기준으로 원본을 직접 깊게 팝니다. 게임에서 GPU가 좋을수록 그래픽이 정교해지듯, 연산력이 좋을수록 같은 정보에서 더 깊고 넓게 건집니다. 발굴의 깊이와 성격을 내가 정합니다. 이것을 **정보의 해상도**라고 부르겠습니다.
+Today we see information selected by others. Search engines show results only in an order permitted and recommended by their operators. AI summaries now appear above search results, but an operator that must spend computation on billions of questions every day gives everyone the same shallow treatment. Ask AI to find material and it finds only what I know how to ask for. Deeper research is paid or limited in frequency. Many people want it, but computation is expensive, so it cannot be given to everyone.
 
-우리는 지난 시도에서 익명성이라는 성질에 매몰되어 이 단순한 길을 건너뛰었습니다. 본래 게임을 하려고 비싼 GPU를 넣고 AI를 돌리려고 NPU를 넣듯이, 정보 발굴을 위한 SoC를 만들면 됩니다.
+We want to address this with **a different kind of search**, not just faster search. My device digs deeply into original sources against my own criteria. Just as better GPUs make game graphics more detailed, more computing power extracts more depth and breadth from the same information. I decide the depth and character of discovery. Let us call this **information resolution**.
 
-## 지난 시도에서 가져오는 것 (반드시 읽고 시작하세요)
+In the previous attempt we fixated on anonymity and skipped this simple path. Just as one puts an expensive GPU into a device to play games and an NPU into it to run AI, we can make an SoC for information discovery.
 
-이 저장소를 이어서 합니다. 백지가 아닙니다. `DECISIONS.md`(갈림과 결정 67건), `report/리포트.md`(첫 시도의 냉정한 판단), `ideas/` 아래 분기들의 `INTENT.md`를 먼저 읽으세요. 같은 주제로 세 번 무너졌고, 까닭은 같았습니다.
+## What to take from the previous attempt (read before starting)
 
-- 가속하려던 연산이 프로토콜로 없어졌습니다(통째로 받기, 연결 한도, 미리 준비한 상태).
-- 기준선을 재기 전에 칩을 만들었습니다.
-- 손에 드는 기기가 목표인데 노트북과 견줬습니다.
-- 계기가 망가진 실험으로 합격선을 걸었습니다(값싼 방식이 처음부터 천장에 붙어 있었고, 다음에는 두 방식 모두 바닥에 붙어 있었습니다).
+Continue this repository; this is not a blank slate. First read `DECISIONS.md` (67 branch points and decisions), `report/attempt2-private-search-report.md` (the sober judgment of the first attempt), and the `INTENT.md` files under `ideas/`. The same topic failed three times for the same reasons:
 
-이번 주제의 첫 견적은 이미 있습니다. 공개 자료 하나(SciFact)에서, 정답이 드문 만남마다 다섯 건만 고를 때 두 항목을 함께 읽는 모형이 값싼 벡터 검색보다 정답을 1.70배 건졌습니다(63 대 37, 만남 50개 가운데 48개에서 같거나 많음, 측정). 다른 자료(ArguAna)에서는 두 방식 모두 150개 가운데 1개만 건져 가릴 수 없었습니다. 미리 적은 합격선(두 자료 모두)에는 못 미쳤습니다. 곧 **"깊게 볼수록 더 건진다"는 한 자료에서만 섰고, 모형이 그 관계를 알 때만 값을 합니다.** 이번 과제는 이것을 다시 세우는 데서 시작합니다. 쌍 하나를 깊게 읽는 데 노트북의 프로세서로 21~45 ms가 걸렸습니다(측정).
+- The operations we wanted to accelerate disappeared because of the protocol (fetching everything, connection limits, prepared state).
+- We built the chip before measuring the baseline.
+- The target was a handheld device, but we compared it with a laptop.
+- We set pass lines with broken instruments: cheap retrieval was at the ceiling from the outset, and the next time both methods were at the floor.
 
-지난 시도에서 만든 것(정답과 비트까지 같은 RTL의 흘림 줄, 합성 스크립트, 게이트, 동네 시뮬레이션)은 필요하면 새 분기로 복사해 씁니다.
+There is already a first estimate for this topic. On one public dataset (SciFact), when selecting only five items for each encounter in which answers were rare, a model that reads two items together found 1.70 times as many answers as cheap vector search (63 versus 37; equal or more in 48 of 50 encounters; measured). On another dataset (ArguAna), both methods found only one of 150 and could not be distinguished. This missed the pass line written beforehand (both datasets). Thus **“deeper reading finds more” held on only one dataset, and the model adds value only when it knows the relationship.** Start this assignment by rebuilding that result. Deeply reading one pair on a laptop processor took 21–45 ms (measured).
 
-## 의식
+Copy what the previous attempt built into a new branch if needed: a bit-exact RTL pipeline, synthesis scripts, gates, and neighborhood simulation.
 
-의식 1: 발굴할 원본은 운영자가 없는 커뮤니티의 글입니다. 구글의 색인은 구글의 것이지만, 이 커뮤니티의 글은 참여자의 기기에 있습니다. 커뮤니티가 주는 것은 원재료와 통신 구조이지 기능이 아닙니다. 무엇을 어떻게 건질지는 각자의 기기가 정합니다. 누군가 정한 규칙이 아니라 구조가 그렇게 만드는 것이어야 합니다. 다만 이번에는 커뮤니티의 프로토콜에 시간을 많이 쓰지 마세요. 가장 단순한 것(글이 기기들 사이에 퍼지고 각자 받아 둔다)이면 됩니다. 이번 과제의 중심은 발굴입니다.
+## Principles
 
-의식 2: 이것이 이번 과제의 중심입니다. 모두가 같은 사양의 기기를 쓴다고 가정하지 마세요. 더 좋은 가속기는 더 높은 정보의 해상도를 줍니다. 기본적인 읽기와 쓰기에는 가속기가 필요 없어야 하고, 좋은 하드웨어가 발언권을 주어서도 안 됩니다. 같은 정보에서 더 많은 값을 꺼내게 할 뿐입니다.
-칩의 존재 의의를 "지금 있는 장치로는 안 되는가"로 묻지 마세요. 데스크톱의 그래픽 카드로 된다는 사실은 반박이 아니라 목표 사양의 근거입니다. 게임은 게이밍 컴퓨터로 하면 되지만 닌텐도를 만들고, 태블릿에 강력한 전용 실리콘을 넣는 것을 아무도 트집 잡지 않습니다. **목표 기기를 손에 드는 체급(태블릿이나 스마트폰) 가운데 하나로 정하고, 그 전력과 크기 안에서 이용자가 기대하는 발굴의 깊이를 숫자로 적고, 그것을 해내는 칩을 설계하세요.** 견주는 상대는 같은 체급의 범용 프로세서와 같은 체급에 지금 들어 있는 NPU입니다. 발굴에만 유독 필요한 사양이 있다면 그것을 특화하세요.
+Principle 1: The sources to discover are posts in a community with no operator. Google's index belongs to Google, but this community's posts are on participants' devices. The community supplies raw material and a communication structure, not a discovery feature. Each device decides what to find and how. This must follow from the structure, not someone else's rules. This time, however, do not spend much time on the community protocol. The simplest approach suffices: posts spread between devices and each device stores them. Discovery is the center of this assignment.
 
-의식 3: 익명성은 이번 과제의 목표가 아닙니다. 다만 따라오는 성질 하나는 지키세요. 내가 무엇을 찾는지, 무엇을 읽었는지, 내 기준이 무엇인지는 내 기기 밖으로 나가지 않습니다. 발굴을 기기 안에서 하기 때문에 구조에서 나오는 성질입니다. 이것이 제목의 "Server-Blind"입니다. 이것을 깨는 최적화(남의 기기나 서버에 발굴을 맡기기)는 하지 않습니다.
+Principle 2: This is central to the assignment. Do not assume everyone uses a device with the same specifications. A better accelerator gives higher information resolution. Basic reading and writing must not require an accelerator, and better hardware must not give anyone a greater voice. It only lets them extract more value from the same information.
 
-## 프로젝트 진행 조건
+Do not ask whether the chip has a reason to exist in terms of “can existing devices do this?” The fact that a desktop graphics card can do it is evidence for the target specification, not a refutation. Games can be played on gaming computers, yet Nintendo devices are made; nobody objects to powerful dedicated silicon in a tablet. **Choose a target device in the handheld class (a tablet or smartphone), state numerically the depth of discovery users expect within its power and size, and design a chip that achieves it.** Compare against a general-purpose processor and an NPU currently in the same class. Specialize any specification that is particularly necessary for discovery.
 
-조건 1: 학계의 논문이나 오픈소스 리포지토리에서 아이디어를 따와 조립하며 2차 창작해도 됩니다. 영향을 받은 자료마다 무엇을 다루는지 간단히 요약하고, 거기서 얻은 생각의 흐름과 판단을 알기 쉽게 정리하세요(`report/`에). 특히 이번에는 다음을 조사하세요. 검색의 재순위화와 깊은 읽기(교차 인코더, 늦은 상호작용, 작은 언어 모형으로 읽기), 손에 드는 기기의 NPU가 실제로 내는 처리량과 전력, 벡터 검색과 재순위화의 가속기 선행 연구, 저장 장치 가까이에서 하는 검색.
+Principle 3: Anonymity is not a goal of this assignment. Preserve one accompanying property, however: what I search for, what I read, and my criteria never leave my device. This follows from performing discovery on-device. This is the “Server-Blind” in the title. Do not use optimizations that break it, such as outsourcing discovery to someone else's device or a server.
 
-조건 2: Apporto를 조작할 권한이 있습니다. ECEE CAD Desktop에 Design Compiler 2023.12, PrimeTime, VCS가 있고 공정은 FreePDK45와 ASAP7입니다(지난 시도에서 확인). 로컬에는 WSL의 Yosys로 도는 합성 스크립트가 있습니다. 지난번에는 메모리를 표준 배열로 써서 상용 도구가 30분 안에 합성하지 못했습니다. 이번에는 메모리를 어떻게 셀지(매크로의 공개 수치로 어림하고 그렇게 표시하기 등)를 설계 전에 정하세요. RTL은 SystemVerilog, 그 밖은 Python을 추천합니다. 신경망 모형을 돌리는 실험에는 외부 라이브러리를 써도 됩니다.
+## Project conditions
 
-조건 3: Paseo의 옆 세션에 일을 나눕니다. 구현과 실험과 브라우저는 `opus-5-5-worker`, 코드 검수와 정답은 Sol 세션, 조사는 리서치 세션입니다. Astra는 감이 안 잡히거나 막혔을 때 조언을 구하는 데만 씁니다. **어떤 세션도 하위 에이전트를 만들지 않습니다.** 지휘는 코드를 쓰지도 읽지도 않고 판단, 계획, 일 배분만 합니다. 작성자와 다른 손이 모든 변경을 검수합니다(지난번에 검수가 정한 구성에서 돌지 않는 칩과 칩에 유리하게 기운 에너지 식을 잡았습니다). 작업 방식은 `AGENTS.md`를 따릅니다. 문서를 많이 만들지 말고, 산출물이 곧 명세서가 되게 평평하고 의도를 따라가기 쉽게 쓰세요.
+Condition 1: You may assemble and adapt ideas from academic papers and open-source repositories to create derivative work. Briefly summarize what each influential source covers, and clearly organize the chain of ideas and judgments drawn from it in `report/`. In particular, investigate search reranking and deep reading (cross-encoders, late interaction, and reading with small language models), the actual throughput and power of handheld NPUs, prior accelerator research on vector search and reranking, and search near storage.
 
-조건 4: 아이디어의 갈림과 결정을 `DECISIONS.md`에 건마다 1~4줄로 이어서 적으세요. 발표까지 만들었을 때 프로젝트의 성공과 실패를 스스로 판단할 자료입니다.
+Condition 2: You have permission to use Apporto. ECEE CAD Desktop has Design Compiler 2023.12, PrimeTime, and VCS, with FreePDK45 and ASAP7 processes (confirmed in the previous attempt). Locally, synthesis scripts run with Yosys in WSL. Last time, commercial tools could not synthesize memory expressed as standard arrays within 30 minutes. This time, decide before design how to account for memory, for example by estimating from published macro numbers and labeling them. SystemVerilog is recommended for RTL and Python for everything else. External libraries may be used for neural model experiments.
 
-조건 5: **순서를 지키세요. 칩보다 측정이 먼저입니다.**
-1. 첫 두 시간 안에 첫 관문을 다시 세웁니다. "같은 검토 시간에, 깊게 볼수록 사람이 확인할 만한 것을 더 건지는가." 계기부터 점검하세요. 값싼 방식이 천장에 붙지도, 모든 방식이 바닥에 붙지도 않는 자료와 짜임인지를 먼저 확인한 뒤에 합격선을 적습니다. 자료는 둘 이상, 관계의 종류도 둘 이상으로 하세요. 못 넘으면 못 넘었다고 적고, 남은 시간은 "어디까지가 값싼 방식으로 충분한가"의 지도를 그리는 데 쓰세요.
-2. 워크로드를 갈라 잽니다. 벡터로 바꾸기, 색인 훑기, 쌍을 깊게 읽기, 언어 모형으로 읽기 가운데 무엇이 시간과 전력을 먹는지, 같은 체급의 기기에서 무엇이 모자란지. 이것이 칩의 사양을 정합니다.
-3. 그 뒤에 칩을 설계합니다. 정답 모델, 정답과 비트까지 같은 RTL, 합성.
-합격선은 재기 전에 적고 바꾸지 않습니다. 못 미치면 못 미쳤다고 적습니다.
+Condition 3: Divide work among Paseo side sessions. `opus-5-5-worker` handles implementation, experiments, and the browser; a Sol session handles code review and golden models; a research session handles research. Consult Astra only when uncertain or stuck. **No session creates subagents.** The orchestrator neither writes nor reads code, and handles only judgment, planning, and assignment. Someone other than the author reviews every change; last time review caught a chip that did not run in the specified configuration and an energy equation biased in the chip's favor. Follow `AGENTS.md`. Do not create many documents; make the deliverables themselves the specifications, keeping them flat and easy to trace to intent.
 
-조건 6: 설계한 칩을 쓰는 발굴을 시뮬레이션하세요. 원본의 크기를 셋(글 천 건, 십만 건, 백만 건)으로, 기기를 셋 이상(가속기 없음, 같은 체급의 NPU, 설계한 칩의 낮은 사양과 높은 사양)으로 놓고, 같은 전력 예산과 같은 기다림에서 이용자가 얻는 정보의 해상도가 어떻게 달라지는지 보이세요. 커뮤니티의 이용자 수는 2명, 8명, 1024명으로 원본이 어떻게 모이는지만 간단히 보이면 됩니다. 칩에 불리한 칸을 빼지 마세요.
+Condition 4: Append each idea branch point and decision to `DECISIONS.md` in one to four lines. This supplies the evidence for judging the project's success or failure after the presentation is complete.
 
-조건 7: 사용량 한도에 걸려 세션이 멈추면 풀릴 때까지 기다렸다가 멈춘 자리에서 잇습니다. 다른 세션으로 옮길 수 있는 일은 옮깁니다. Apporto 로그인이 필요하면 로그인 화면에서 멈추고 알립니다(로그인은 제가 합니다). 그 사이 로컬에서 할 수 있는 일을 계속합니다.
+Condition 5: **Keep the order: measurement before the chip.**
 
-조건 8: 산출물은 `report/`에 둡니다. 첫 시도의 리포트와 발표는 이름 앞에 `1차-`를 붙여 남기고, 이번 것을 새로 쓰세요. 데모는 분기의 폴더에 두고 한 줄 명령으로 돌게 하세요.
+1. Reestablish the first gate within the first two hours: “Given equal review time, does deeper reading find more things worth a person's attention?” Check the instrument first. Confirm that the data and setup do not put cheap retrieval at the ceiling or all methods at the floor, then write the pass line. Use at least two datasets and two kinds of relationship. If it does not pass, say so and spend the remaining time mapping where cheap retrieval is sufficient.
+2. Measure the workload in parts: which of embedding, index scanning, deep reading of pairs, and reading with a language model consumes time and power, and what is lacking on devices of the same class. This defines the chip specification.
+3. Then design the chip: golden model, bit-exact RTL, synthesis.
 
-(SoC 안의) 가속기와 그 쓰임을 창시했다면, 왜 이 프로젝트가 같은 목적의 다른 것들을 대신할 값진 연구인지 어필해야겠죠. 이해하기 쉬운 데모, 리포트, 발표를 만드세요.
+Write pass lines before measurement and do not change them. If a result falls short, say so.
 
-## 완성된 결과물의 평가 기준
+Condition 6: Simulate discovery using the designed chip. Use three source sizes (1,000, 100,000, and 1,000,000 documents) and at least three device configurations (no accelerator, an NPU of the same class, and low and high specifications of the designed chip). Show how information resolution changes for the user under the same power budget and wait. For communities of 2, 8, and 1,024 users, simply show how the source material accumulates. Do not omit cells unfavorable to the chip.
 
-1. 처음에 어떻게 접근했나요? 지난 세 번의 실패에서 무엇을 가져왔고 무엇을 버렸나요? 어떤 자료(논문, 오픈소스 리포지토리)를 참고했나요?
+Condition 7: If a session stops because of a usage limit, wait until it clears and resume from where it stopped. Transfer work that can be moved to another session. If Apporto login is needed, stop at the login screen and notify me; I will log in. Continue locally available work in the meantime.
 
-2. 이 발굴이 평소에 우리가 쓰는 구글 검색, 검색 결과 위의 AI 요약, AI에게 자료를 찾아 달라고 하기, 디시인사이드와 Reddit의 검색과 추천과 사용성이 어떻게 다른지 간단히 비교하고 대조하세요. 실제 이용 체감을 요약하세요. 이것만의 특징은 무엇입니까? 무엇이 더 나쁩니까?
+Condition 8: Put deliverables in `report/`. Preserve the first attempt's report and presentation with the prefix `attempt2-`, and write new ones for this attempt. Put the demo in the branch's folder and make it run with a one-line command.
 
-3. 발굴이라는 맥락에서 각 가속기가 처리하는 워크로드는 무엇입니까? 각 워크로드는 근본적으로 어떤 성격이고, High Level에서 무슨 분야의 일입니까?
+If you have created an accelerator within an SoC and its use, you should make a compelling case for why this project is valuable research that could replace other approaches with the same purpose. Make an understandable demo, report, and presentation.
 
-4. (각) 가속기의 장점이 무엇이고, 고칠 점은 무엇입니까? 고친다면 정확히 어떤 지표나 사양이 오르거나 바뀝니까? 그때 이용자가 얻는 정보의 해상도는 어떻게 달라집니까?
+## Evaluation criteria for the finished deliverables
 
-5. 같은 목적을 겨누는 것들이 이미 있습니다. 기기 안의 AI(휴대폰과 PC의 NPU 기능, 로컬 언어 모형), 검색 서비스의 AI 요약과 심층 조사 기능, 탈중앙 커뮤니티들(검색이 약하거나 운영자의 색인에 기댑니다). 이것들의 문제점은 무엇이며, 발굴에 특화한 하드웨어가 그 가운데 어떤 구멍을 메웁니까? 메우지 못하는 것은 무엇입니까? 납득되게 쉽게 설명하세요.
+1. How did you approach the problem initially? What did you take from the previous three failures, and what did you discard? What sources, papers and open-source repositories, did you consult?
+2. Briefly compare and contrast discovery with everyday Google search, AI summaries above search results, asking AI to find material, and search and recommendations on DC Inside and Reddit. Summarize the actual user experience. What distinguishes this approach? What is worse?
+3. In the context of discovery, what workload does each accelerator handle? What is the fundamental character of each workload, and what field does it belong to at a high level?
+4. What are each accelerator's advantages and areas for improvement? If improved, exactly which metrics or specifications rise or change? How would the user's information resolution change?
+5. Existing approaches aim at the same purpose: on-device AI (phone and PC NPU capabilities and local language models), search-service AI summaries and deep research, and decentralized communities (whose search is weak or relies on an operator's index). What are their problems, and which gaps can discovery-specific hardware fill? What can it not fill? Explain clearly and convincingly.
+6. Make a convincing case for this accelerator instead of processors and NPUs already available in the same class. Show metrics obtained through measurements or experiments. Against a same-class general-purpose processor, it is preferable to consider a difference of at least 5–10 times. Against a same-class NPU, show discovery workload throughput per watt or information resolution at the same power and wait. Make the case that the accelerator handles the workload because of its specialization, not merely higher specifications. Match the boundaries of both sides, including what is included and excluded. If you cannot show a difference, say so.
+7. Give a rough assessment of the semiconductor's product potential. What device would it enter, and in what form?
 
-6. 왜 같은 체급에 이미 있는 프로세서와 NPU가 아니라 이 가속기를 써야 하는지 납득되게 어필하세요. 측정이나 실험으로 얻은 지표로 보이세요. 같은 체급의 범용 프로세서와는 5~10배 이상의 차이를 따지는 것이 좋습니다. 같은 체급의 NPU와는 발굴 워크로드에서의 전력당 처리량, 또는 같은 전력과 기다림에서의 정보의 해상도로 차이를 보이세요. 단순한 사양 올리기보다 가속기의 특수성 덕에 워크로드를 받아 낸다는 점이 어필되어야 합니다. 양쪽의 경계(무엇을 넣고 무엇을 뺐는지)를 맞추세요. 차이를 보이지 못하면 보이지 못했다고 쓰세요.
+The following questions concern the title:
 
-7. 이 반도체의 제품화 가능성을 대략 제시하세요. 어떤 기기에, 어떤 꼴로 들어갑니까?
+8. The broader scope is a Server-Blind Community. Why focus on an On-Device Semantic Search Accelerator? How does the answer differ from the answer to the same question in the previous attempt?
+9. What is the demand for an On-Device Semantic Search Accelerator? In what environments is it useless, and where does it shine relative to other chips in the same class?
 
-여기서부터는 제목과 관련된 질문입니다.
-
-8. 큰 범위로는 Server-Blind Community인데, On-Device Semantic Search Accelerator에 초점을 둔 이유는 무엇입니까? 지난 시도의 같은 질문에 대한 답과 무엇이 달라졌습니까?
-
-9. On-Device Semantic Search Accelerator의 수요가 무엇입니까? 어떤 환경에서 쓸모없고, 어떤 환경에서 같은 체급의 다른 칩보다 빛을 발하나요?
-
-프로젝트를 완주했다고 해서 값진 것은 아닙니다. 지표와 결과로 냉정하게 판단합시다. 아이디어를 고치거나 개선하고 싶은 게 있다면 무엇입니까? 바뀐 아이디어라면 어떤 전제가 바뀝니까? 네 번째 시도를 한다면 무엇부터 하겠습니까?
+Completing the project alone does not make it valuable. Judge it soberly by the metrics and results. Is there anything you would change or improve about the idea? If the idea changes, what assumption changes? What would you do first in a fourth attempt?

@@ -1,272 +1,267 @@
-# 남은 일
+# Remaining work
 
-## 두 번째 시도의 로드맵 (TASK.md, 12시간, 2026-11-29 14:40 UTC 시작)
+## Roadmap for the second attempt (TASK.md, 12 hours, started 2026-11-29 14:40 UTC)
 
-분기는 `ideas/dig/`, 결정은 `DECISIONS.md`(69번부터), 산출물은 `report/`다. 칩보다 측정이 먼저다.
+The branch is `ideas/dig/`, decisions are in `DECISIONS.md` (starting at 69), and deliverables are in `report/`. Measure before building the chip.
 
-| 때 | 할 일 | 맡는 손 |
+| Time | Work | Owner |
 |---|---|---|
-| 0~2시간 | 계기 점검과 첫 관문(깊게 볼수록 더 건지는가). 선행 조사. 깊게 읽는 모형의 연산을 해석으로 세기 | opus-worker, 리서치, Sol |
-| 2~4시간 | 워크로드를 갈라 재기(프로세서, 내장 그래픽, 신경망 장치). 목표 기기의 전력 예산과 기대 사양을 숫자로 | opus-worker, Sol |
-| 4~8시간 | 칩: 정답 모델(Sol), RTL(opus-worker), 서로 검수, 로컬과 Apporto 합성 | Sol, opus-worker |
-| 7~10시간 | 해상도의 지도(원본 크기 셋 × 기기 등급), 데모 | Sol |
-| 9~12시간 | 리포트, 발표, 판정 | 지휘 |
+| 0–2 hours | Check the instrument and first gate (does deeper reading find more?). Research prior work. Analytically count the operations of the deep-reading model. | opus-worker, research, Sol |
+| 2–4 hours | Measure the workload in parts (processor, integrated graphics, neural device). State the target device's power budget and expected specifications numerically. | opus-worker, Sol |
+| 4–8 hours | Chip: golden model (Sol), RTL (opus-worker), mutual review, local and Apporto synthesis. | Sol, opus-worker |
+| 7–10 hours | Resolution map (three source sizes × device classes), demo. | Sol |
+| 9–12 hours | Report, presentation, verdict. | Orchestrator |
 
-합격선은 관문마다 재기 전에 여기에 적는다.
+Write each gate's pass line here before measuring.
 
-- 첫 관문의 합격선(2026-11-29, 계기 점검 뒤, 깊은 방식의 결과를 보기 전에 적음. 바꾸지 않는다):
-  - 계기: 자료 일곱이 모두 천장(값싼 방식의 nDCG@10이 0.85 초과)도 바닥(상위 100건에 정답이 든 물음이 30% 미만)도 아니었다(측정). 쓰는 자료는 넷이다. fiqa(물음과 답), webmasters(같은 물음 찾기), scifact(주장의 근거), arguana(주장과 반론, 불리한 칸으로 남김). 물음은 자료마다 고정 시드로 100개.
-  - 판정에 쓰는 구성은 지금 정한다. 중간 모형(약 1억~3억 매개변수의 공개 재순위 모형)으로 값싼 방식의 상위 100건을 다시 매긴 것.
-  - (가) 깊게 읽으면 더 건지는가: 그 구성의 nDCG@10이 값싼 방식보다 상대 10% 이상 높고 물음마다의 차이로 낸 95% 구간이 0을 넘는 자료가, 관계의 종류가 다른 것으로 둘 이상.
-  - (나) 연산을 더 쓰면 더 건지는가(해상도): 같은 상위 100건을 작은 모형(약 2천만)으로 매긴 것보다 중간 모형으로 매긴 것의 nDCG@10이 높고 95% 구간이 0을 넘는 자료가 둘 이상.
-  - (가)와 (나)가 모두 서야 통과다. 하나만 서면 "한쪽만"이라고 적는다. 못 넘으면 남은 시간은 어디까지가 값싼 방식으로 충분한지의 지도에 쓴다. 불리한 칸(arguana)의 숫자는 판정과 무관하게 그대로 적는다.
-- 첫 관문의 결과: 통과(2026-11-29, `DECISIONS.md` 82).
-- 둘째 관문에서 정한 기대 사양(2026-11-29, 워크로드를 갈라 잰 뒤, 칩을 쓰기 전에 적음. 바꾸지 않는다): 태블릿의 가속기에 주는 전력 2 W(가정) 안에서, **중간 모형(1억 5천만 매개변수)으로 256토큰의 쌍을 초당 100건 이상** 읽는다. 물음 하나에 후보 100건을 1초 안에 읽는다는 뜻이다. 견주는 숫자는 같은 노트북의 프로세서 모든 코어 초당 7.5~13건, 내장 그래픽 초당 32건(측정)이다. 칩의 숫자는 RTL의 사이클 수와 합성에서 온 추정이고, 못 미치면 못 미쳤다고 적는다.
+- First gate pass line (2026-11-29, written after checking the instrument and before seeing the deep method's results; do not change it):
+  - Instrument: all seven datasets were neither at the ceiling (cheap retrieval nDCG@10 greater than 0.85) nor at the floor (fewer than 30% of queries with an answer in the top 100), measured. Use four: fiqa (question and answer), webmasters (finding the same question), scifact (evidence for a claim), and arguana (claim and counterargument, retained as an unfavorable case). Use 100 queries per dataset with a fixed seed.
+  - The configuration used for the verdict is fixed now: rerank cheap retrieval's top 100 with a medium model (a public reranking model of approximately 100–300 million parameters).
+  - (a) Does deep reading find more? On at least two datasets with different relationship types, this configuration's nDCG@10 must be at least 10% higher relative to cheap retrieval and the 95% interval computed from per-query differences must exceed zero.
+  - (b) Does spending more computation find more (resolution)? On at least two datasets, nDCG@10 reranking the same top 100 with the medium model must exceed that of a small model (approximately 20 million parameters), with a 95% interval above zero.
+  - Both (a) and (b) must hold to pass. If only one holds, record “only one.” If it fails, spend the remaining time mapping where cheap retrieval is sufficient. Record the unfavorable case (arguana) unchanged regardless of the verdict.
+- First gate result: passed (2026-11-29, `DECISIONS.md` 82).
+- Expected specification set at the second gate (2026-11-29, written after measuring the workload in parts and before writing the chip; do not change it): within 2 W supplied to a tablet accelerator (assumed), read **at least 100 pairs of 256 tokens per second with the medium model (150 million parameters)**. This means reading 100 candidates for one query within one second. Comparators measured on the same laptop are 7.5–13 pairs per second on all processor cores and 32 pairs per second on integrated graphics. The chip figure is estimated from RTL cycles and synthesis; report any shortfall.
 "
-## 고르는 칩(`sift`)의 첫 관문 (2026-11-30, `DECISIONS.md` 133)
+## First gate for the selection chip (`sift`) (2026-11-30, `DECISIONS.md` 133)
 
-합격선(재기 전에 적는다. 바꾸지 않는다). 일: 물음 하나의 토큰 벡터와 글 N건의 저장된 int8 토큰 벡터의 MaxSim, 위 10건 고르기. N은 천, 만, 십만(십만은 실제 벡터를 되풀이해 만든 것이라고 적는다).
+Pass line (write before measuring; do not change). Work: MaxSim of one query's token vectors against stored int8 token vectors of N documents, selecting the top 10. N is 1,000, 10,000, and 100,000; state that the 100,000 case is made by repeating real vectors.
 
-- (가) 프로세서의 값이 이용자가 느낄 만큼 큰가: 가장 잘 짠 프로세서 구현(모든 코어, 벡터 명령)으로 N=십만에서 물음 하나가 **0.3초를 넘거나 증분 에너지가 3 J를 넘는다**. 색인이 메모리에 올라와 있는 경우와, 파일에서 처음 읽는 경우를 따로 잰다.
-- (나) 칩이 설 자리가 있는가: 같은 경계(읽는 바이트 포함)에서 바닥셈으로 낸 칩의 에너지가 **프로세서의 증분 에너지의 5분의 1 이하**다(첫 시도와 같은 5배의 선).
-- (가)와 (나)가 모두 서야 칩을 쓴다. (가)가 서지 않으면 "프로세서로 넉넉하다"로 닫는다. (가)만 서면 "값은 있으나 칩이 못 이긴다"로 닫는다.
+- (a) Is the processor cost large enough for a user to notice? With the best processor implementation (all cores and vector instructions), at N=100,000, one query takes **more than 0.3 seconds or more than 3 J of incremental energy**. Measure separately with the index in memory and when first read from a file.
+- (b) Is there room for a chip? At the same boundary, including bytes read, a bottom-up chip energy estimate is **at most one fifth of the processor's incremental energy**, the same fivefold threshold as the first attempt.
+- Build a chip only if both (a) and (b) hold. If (a) fails, close with “the processor is sufficient.” If only (a) holds, close with “the work has value, but the chip cannot win.”
+- First gate result (2026-11-30, `DECISIONS.md` 134–135): (a) failed. A hand-written vector-instruction kernel took 0.068–0.081 seconds and 1.5–2.6 J incremental energy for 100,000 documents (measured). Closed `sift`. After review corrected index-file checks and tie order, the baseline kernel was merged into main (23bfadb). Remaining decisions for the user: whether to move `sift` and `dig` to `ideas/archive/`, and whether to delete branches `w/sift-bench` and `w/dig-*` and worktrees in `work/trees/`.
 
-- 첫 관문의 결과(2026-11-30, `DECISIONS.md` 134~135): (가)가 서지 않았다. 손으로 짠 벡터 명령의 커널로 십만 건에 0.068~0.081초, 증분 1.5~2.6 J(측정). `sift`를 닫았다. 기준선 커널은 검수(색인 파일의 검사와 동점의 차례를 고침) 뒤 main에 합쳤다(23bfadb). 남은 것: `sift`와 `dig`를 `ideas/archive/`로 옮길지, 가지 `w/sift-bench`와 `w/dig-*`와 작업 트리 `work/trees/`를 지울지는 사용자가 정한다.
+## End state of the second attempt (2026-11-30 01:25 UTC, `DECISIONS.md` 128–129)
 
-## 두 번째 시도의 끝 상태 (2026-11-30 01:25 UTC, `DECISIONS.md` 128~129)
+Verdict: the workload held up, but the chip claim did not. Recorded in `README.md`, `ideas/dig/INTENT.md`, `report/attempt3-deep-reading-report.md`, and `report/final-talk-notes.md`.
 
-판정: 워크로드는 섰고 칩의 주장은 서지 않았다. `README.md`, `ideas/dig/INTENT.md`, `report/attempt3-deep-reading-report.md`, `report/final-talk-notes.md`에 적었다.
+- Expected specification result: missed. 1.8–1.9 pairs per second at 2 W (estimated, after one design revision). Slower than integrated graphics, and cannot be claimed to be better on energy either. Memory is the bottleneck.
+- Merged into main (ca61df1): the medium model's integer golden model (token-by-token streaming), specification calculation and resolution map, twelve chip modules and a one-layer top level.
+- Not completed: connecting the outer loop through 22 layers and the scoring head; running the layer with token-by-token streaming at the actual configuration (it matched only at a small configuration); real-data activity factors (SAIF); Design Compiler for one attention row, GeGLU, table interpolation, and control for 16 lanes; merging the change that removes tables from flip-flops (`work/측정/dig/2026-11-29-rtl16/tables-wip.patch`); why clock gating failed; eleven mutation tests of the top level; remeasuring power in a quiet environment.
+- Recast candidates: `layer_vec.py` separately assembles the model's layer order (put a one-layer function in the model and call it). The specification calculation contains both the old line (memory added by a ratio) and a bottom-up estimate (retain only the latter). The report follows the order in which work was done (the user decides whether to recast it around question, pass line, result, and reason).
+- For the user to decide: whether to move `dig` to `ideas/archive/`; whether the next attempt uses a different strategy on the same topic (selection chip) or a different topic (`report/final-talk-notes.md` sections 10–11, `report/survey-5-workload-properties.md`, `report/survey-5-alternative-topics.md`); whether to delete branches `w/dig-model`, `w/dig-rtl`, `w/dig-merge-check` and worktrees in `work/trees/`; how to shorten the presentation to five minutes.
+- Apporto: the CAD session was logged out. The synthesis working folder remains in `~`.
 
-- 기대 사양의 결과: 못 미쳤다. 2 W에서 초당 1.8~1.9쌍(추정, 설계를 한 번 고친 안). 내장 그래픽보다 느리고 에너지로도 낫다고 할 수 없다. 막는 것은 메모리다.
-- main에 합친 것(ca61df1): 중간 모형의 정수 정답(토큰마다의 밀기), 사양 셈과 해상도의 지도, 칩 모듈 열둘과 층 하나의 맨 위.
-- 하지 못한 것: 22층을 도는 바깥 고리와 점수 머리의 이음. 실제 설정에서 토큰마다의 밀기로 층을 돌리는 것(작은 설정에서만 맞았다). 실제 값의 활동률(SAIF). 주의 한 줄과 GeGLU와 표 보간과 줄 16개의 제어의 Design Compiler. 표를 플립플롭에서 빼내는 변경의 합침(`work/측정/dig/2026-11-29-rtl16/tables-wip.patch`). 클록 막기가 왜 안 됐는지. 맨 위의 변이 시험 11개. 조용한 때의 전력 재측정.
-- 리캐스트 후보: `layer_vec.py`가 모형의 층의 차례를 따로 조립한다(모형에 층 하나의 함수를 두고 그것을 부르게). 사양 셈에 옛 줄(비율로 얹은 메모리)과 바닥셈이 함께 있다(바닥셈만 남긴다). 리포트가 일의 차례를 따라 쓰여 있다(물음, 합격선, 결과, 까닭의 틀로 다시 짤지는 사용자가 정한다).
-- 사용자가 정할 것: `dig`를 `ideas/archive/`로 옮길지. 다음 시도를 같은 주제의 다른 전략(고르는 칩)으로 할지 다른 주제로 할지(`report/final-talk-notes.md` 10~11장, `report/survey-5-workload-properties.md`, `report/survey-5-alternative-topics.md`). 가지 `w/dig-model`, `w/dig-rtl`, `w/dig-merge-check`와 작업 트리 `work/trees/`를 지울지. 발표를 5분에 맞춰 줄이는 방식.
-- Apporto: CAD 세션은 로그아웃했다. `~`에 합성의 작업 폴더가 남아 있다.
+## Status of the first attempt (TASK.md first edition, 2026-11-29)
 
-## 첫 시도의 상태 (TASK.md 1판, 2026-11-29)
+The assignment is `TASK.md`, decisions are in `DECISIONS.md` (53 entries), and deliverables are in `report/` (report, presentation, and references). The verdict is in `README.md` and `ideas/blind-shelf/INTENT.md`.
 
-과제문은 `TASK.md`, 결정은 `DECISIONS.md`(53건), 산출물은 `report/`(리포트, 발표, 참고 자료)다. 판정은 `README.md`와 `ideas/blind-shelf/INTENT.md`에 적었다.
-
-- 끝난 것: 정답(변환, 곱하고 더하기, 찾기), RTL 모듈 일곱, 프로세서 기준선, 동네 시뮬레이션(박스 2, 8, 1024대), 쓸모지도, 로컬과 Apporto의 합성, 리포트와 발표 초안.
-- 합격선은 "같은 조회 한 건에서 프로세서 모든 코어의 5배"였고 재기 전에 정했다. 못 미쳤다.
-- 남은 것: `w/blind-shelf-chipmap`(칩 등급을 넣은 쓸모지도)의 검수와 합치기. 리포트와 발표의 마지막 읽기. Apporto의 `~/bs-synth`와 GitHub의 `w/blind-shelf-lane` 가지를 지울지는 사용자가 정한다.
-- Apporto에서 확인한 것(옮겨 적음): Design Compiler 2023.12, PrimeTime, VCS, Genus, Innovus가 `/usr/local2`에 있다. 공정은 FreePDK45(`gscl45nm.db`)와 ASAP7. 바깥 GitHub에 닿아 `git clone`이 되고 결과는 화면의 Download로 꺼낸다. 16코어, 메모리 61 GB. 접속할 때마다 키링 창이 뜬다.
+- Completed: golden model (transform, multiply-and-add, and search), seven RTL modules, processor baseline, neighborhood simulation (2, 8, and 1,024 boxes), usefulness map, local and Apporto synthesis, and report and presentation drafts.
+- The pass line, fixed before measurement, was “five times all processor cores on the same lookup.” It was missed.
+- Remaining: review and merge `w/blind-shelf-chipmap` (the usefulness map with chip classes); final reading of report and presentation. The user decides whether to delete Apporto's `~/bs-synth` and GitHub's `w/blind-shelf-lane` branch.
+- Confirmed on Apporto (transcribed): Design Compiler 2023.12, PrimeTime, VCS, Genus, and Innovus are in `/usr/local2`. Processes are FreePDK45 (`gscl45nm.db`) and ASAP7. External GitHub is reachable for `git clone`, and results are retrieved through the on-screen Download. 16 cores, 61 GB memory. A keyring window appears at every connection.
 
 ## envelope-shuffle
 
-관문 "한 라운드"로 들어가기 전이다. 곡선이 정해져야 `model/params.py`를 쓸 수 있다.
+Before entering the “one round” gate, the curve must be chosen before `model/params.py` can be written.
 
-다음 걸음.
+Next steps:
 
-1. 곡선이 정해지면 `ideas/envelope-shuffle/model/params.py`에 아래 값을 이름 있는 상수로 옮기고, 이 표를 지운다.
-2. 유한체 곱셈과 점 덧셈의 정답 함수를 쓰고 공개 시험 벡터로 대조한다.
-3. 봉투 하나를 만들고 여는 가장 작은 고정형을 돌린다. 섞기는 그다음이다.
+1. Once the curve is chosen, move the values below into `ideas/envelope-shuffle/model/params.py` as named constants and delete this table.
+2. Write golden functions for finite-field multiplication and point addition and check them against public test vectors.
+3. Run the smallest fixed form that creates and opens one envelope. Shuffling comes next.
 
-코드로 옮길 값 (옮기면 지운다). 모두 어림이거나 가정이다.
+Values to move to code (delete once moved). All are rough or assumed.
 
-| 값 | 내용 | 출처 |
+| Value | Content | Source |
 |---|---|---|
-| 동네 크기 | 128석 | Astra가 권한 시작점 |
-| 섞는 박스 | 8대 | 3대는 공격자 20%에서 라운드당 0.8% 확률로 전부 장악된다 (어림) |
-| 라운드 길이 | 15분 | 평균 상향 약 10 kbps가 되는 값 (어림) |
-| 봉투 | 본문 256바이트에 서명과 가명 공개키, 약 832 B | 점 하나에 29바이트, 조각마다 점 2개 (어림) |
-| 섞기 증명 | 단계당 봉투 수 × 약 160 B | Verificatum 방식 기준 (어림) |
+| Neighborhood size | 128 seats | Astra's suggested starting point |
+| Shuffling boxes | 8 | With 3, an attacker controlling 20% takes all of them with probability 0.8% per round (rough) |
+| Round length | 15 minutes | Produces about 10 kbps average uplink (rough) |
+| Envelope | 256-byte body plus signature and pseudonym public key, about 832 B | 29 bytes per point, two points per piece (rough) |
+| Shuffle proof | Number of envelopes × about 160 B per stage | Based on Verificatum (rough) |
 
-정해야 할 설계. 장치를 정하기 전에 "이 구멍이 없는 더 단순한 안"을 Astra에게 먼저 묻는다.
+Design decisions: before choosing a mechanism, first ask Astra for “a simpler design without this hole.”
 
-- 동네 안에서 자리 명단과 라운드의 입력 목록에 동의하는 절차
-- 섞는 자리를 뽑는 난수의 출처
-- 함께 여는 열쇠를 몇 자리 중 몇 자리로 나눌지
-- 자리가 빠졌을 때의 규칙 (가명 후보가 좁혀지는 것과 라운드가 멈추는 것 사이)
-- 늦춰서 공개하기에서 넘어온 봉투를 다음 라운드가 받는 방식
+- How to agree on the list of seats and the round's input list within a neighborhood.
+- Source of randomness for choosing shuffling seats.
+- Threshold and total shares for the jointly opened key.
+- Rules when a seat drops out (between narrowing pseudonym candidates and stopping the round).
+- How the next round accepts envelopes carried over from delayed disclosure.
 
 ## blind-shelf
 
-칩의 일을 눈 가리고 내주기로 정했다(사용자 결정, 2026-11-28). 의도와 측정은 `ideas/blind-shelf/INTENT.md`에 있다.
+The chip's job was set to blind serving (user decision, 2026-11-28). Intent and measurements are in `ideas/blind-shelf/INTENT.md`.
 
-다음 걸음 (Astra의 반론을 받아 고침, 2026-11-28).
+Next steps (revised after Astra's objection, 2026-11-28):
 
-1. (끝남) 가장 싼 조회 한 건, 단계 갈라 재기, 그래픽 장치로 변환하기를 쟀다. 결과는 `INTENT.md`. 다음 견적은 하나다. 그래픽 장치 안에서 변환에 이어 곱하고 더하기까지 해서 조각 하나를 끝까지 내주는 시간. 이것이 저장 장치 속도에 가까우면 전용 칩의 근거는 전력과 값만 남는다.
-2. 참조 모델의 변환을 공개 구현(spiral-rs)과 맞춘다. 입력 x와 고정 벡터의 변환 결과를 직접 대조하는 시험을 넣는다.
-3. 합격선은 서재의 크기가 아니다. 서재의 크기는 박스의 사양이 정한다(사용자의 지적). 재는 것은 "같은 박스가 조각 하나를 같은 시간 안에 내주면서 들 수 있는 서재가 칩으로 몇 배 커지는가"다. 서재 크기를 가로축으로 한 곡선으로 보고한다.
-4. 되어 있는 것: 변환의 정답 모델(`model/ntt.py`), 나비 연산 칩 모듈(새 Opus 일꾼이 쓰는 중, 지시문 `work/지시/blind-shelf-나비칩.md`). 변환이 칩의 일로 남지 않으면 이 둘은 쓰이지 않는다.
-5. 견적을 다시 내는 법: `ideas/blind-shelf/bench`에서 `RUSTFLAGS="-C target-cpu=native" cargo build --release` 뒤 `./target/release/shelf-bench <지수...>`와 `./target/release/unpacked <MiB>`. 저장 장치 속도는 `work/측정/blind-shelf/2026-11-28-저장장치/seqread.ps1`.
+1. (Done) Measured the cheapest single lookup, measured stages separately, and measured transforms on a graphics device. Results are in `INTENT.md`. One estimate remains: time to finish serving one chunk on the graphics device, including multiply-and-add after the transform. If it approaches storage speed, only power and cost remain as arguments for a dedicated chip.
+2. Match the reference model's transform to a public implementation (spiral-rs). Add a test directly comparing transformed input x and a fixed vector.
+3. The pass line is not library size. The box's specification determines library size (user correction). Measure “how many times larger a library the same box can hold while serving one chunk in the same time with the chip.” Report a curve with library size on the horizontal axis.
+4. What exists: transform golden model (`model/ntt.py`) and butterfly chip module (a new Opus worker is writing it, instruction `work/지시/blind-shelf-나비칩.md`). Neither is used if the transform does not remain chip work.
+5. To repeat the estimate: in `ideas/blind-shelf/bench`, run `RUSTFLAGS="-C target-cpu=native" cargo build --release`, then `./target/release/shelf-bench <지수...>` and `./target/release/unpacked <MiB>`. Storage speed: `work/측정/blind-shelf/2026-11-28-저장장치/seqread.ps1`.
 
-Astra가 짚은 것 가운데 설계에 남길 것: 남을 위해 칩을 살 까닭은 "자료를 많이 내주는 집(자료실, 방송국)이 독자의 선택을 기록하지 않고 더 많은 요청에 답하고 싶다"에서 나온다. "받은 만큼 준다" 같은 규칙은 필요 없다. 다만 Astra의 "많이 내주는 집만 칩이 필요하다"는 받아들이지 않는다. 사용자의 전제는 모든 이용자에게 칩이 있다는 것이고, 이 바탕에서는 모든 박스가 아는 사람들에게 내주는 집이다. 박스마다 일의 양이 범용 프로세서를 넘는지는 서재 크기와 요청 수의 합격선으로 가린다. 건너 건너 받는 바탕에서도 누가 물었는지와 무엇을 물었는지는 다른 정보라서 눈 가리고 꺼내기의 값어치가 남는다. 약속이 정확히 서는 범위는 "같은 서재 안에서 어느 조각을 골랐는지 질의가 드러내지 않는다"이다. 서재에 영상이 하나뿐이면 짐작된다.
+What to retain from Astra's observations: the reason to buy a chip for others is that “a home serving much material, such as a library or broadcasting station, wants to answer more requests without recording readers' choices.” A rule such as “give as much as you receive” is unnecessary. However, Astra's claim that only heavy servers need a chip is rejected. The user's premise is that every user has a chip, and on this foundation every box serves acquaintances. Whether each box's work exceeds a general-purpose processor is judged by pass lines on library size and request count. Even with multi-hop retrieval, who asked and what was asked are different information, so blind retrieval retains value. The precise scope of the promise is that “the query does not reveal which chunk was selected within the same library.” If the library contains only one video, the choice can be inferred.
 
-아직 모르는 것: 저전력 기기에서의 속도, 이 컴퓨터에 든 그래픽 장치로 변환을 하면 얼마나 빠른지, 서재를 저장 장치에서 흘려 읽을 때의 속도.
+Still unknown: speed on a low-power device, transform speed on this computer's graphics device, and speed when streaming the library from storage.
 
-- 다음(2026-11-28, Astra의 해석을 받아 정함): (1) 칩 연산의 정답을 공개 구현과 비트까지 맞춘다(끝남, `model/scan.py`와 대조 시험). (2) 전력을 잰다. 가장 믿을 만한 것은 콘센트와 어댑터 사이의 전력계로 잰 박스 전체의 조회 한 건당 줄(J)이다. 전력계가 없으면 프로세서 패키지의 에너지 카운터를 읽고 "패키지 J/건"이라고 적는다. 이 기기에서 카운터가 읽히는지는 확인하지 않았다. (3) 사진 한 장 열기를 조각 여덟 개의 묶음과 큰 레코드 한 건으로 견준다(첫 표시 시간, 끝나는 시간, 오간 바이트). (4) 그래픽 장치로 같은 조회 한 건을 접기까지 끝낸다.
+- Next (2026-11-28, accepting Astra's interpretation): (1) match the chip operation's golden result bit for bit to a public implementation (done, `model/scan.py` and comparison tests). (2) Measure power. The most reliable figure is joules per lookup for the entire box measured with a power meter between outlet and adapter. Without a meter, read the processor package energy counter and label it “package J/lookup.” Whether this machine's counter can be read has not been checked. (3) Compare opening a photo as a batch of eight chunks and as one large record (time to first display, completion time, bytes exchanged). (4) Complete the same lookup on graphics through folding.
+- Private semantic search (user direction “On-Device Semantic Search Accelerator,” 2026-11-28): it worked at toy scale using only the chip's two operations (`INTENT.md`). The user decides whether it adds one workload to the current branch or requires a new branch. The orchestrator recommends the current branch: same chip, same operations, one flow of searching then fetching. Open questions: whether a query propagates to neighbors of neighbors, daily queries received by one box, energy per lookup, and whether a low-power box can embed incoming library material.
 
-- 숨긴 채 의미로 찾기(사용자가 준 방향 "On-Device Semantic Search Accelerator", 2026-11-28): 장난감 크기에서 칩의 두 연산만으로 됐다(`INTENT.md`). 지금 분기의 워크로드를 하나 늘리는 것인지 새 분기인지는 사용자가 정한다. 지휘의 추천은 지금 분기 안이다(같은 칩, 같은 연산, 찾고 나서 받는 한 흐름). 남은 물음: 질의가 이웃의 이웃까지 퍼지는가, 박스 하나가 하루에 받는 질의 수, 조회 한 건당 에너지, 서재에 들어오는 것을 벡터로 바꾸는 일을 저전력 박스가 감당하는가.
+## Archived branches
 
-## 옮겨 둔 분기
+`blind-fetch` and `envelope-shuffle` in `ideas/archive/`. No remaining work.
 
-`ideas/archive/`의 `blind-fetch`와 `envelope-shuffle`. 할 일 없음.
+## Unopened branch candidates
 
-## 열지 않은 분기 후보
+### Small room (recommended, awaiting user decision)
 
-### 작은 방 (추천, 사용자 결정 대기)
+This design emerged after two discussions with Astra. If a branch opens, move the following into `INTENT.md` and code, then delete this section.
 
-Astra와 두 번 따져서 모인 안이다. 분기를 열면 아래를 `INTENT.md`와 코드로 옮기고 이 절을 지운다.
+- A neighborhood is a fixed roster of dozens of homes. The hash of the roster names the room; people decide the roster outside the protocol.
+- A round succeeds only if everyone submits an envelope. If even one home is absent, posts wait.
+- Everyone strips one layer and shuffles in a fixed order. There is no random selection or jointly opened key.
+- Verify before opening: while contents remain closed, each participant checks that their inner envelope is in the batch, and opening requires everyone to confirm the same batch. Stop if any home disagrees. This follows Dissent; its initial design has a correction, so use the strengthened version. Astra supplied the source; the orchestrator did not check it directly.
+- Rounds follow a fixed schedule whether or not there are posts; if not, submit empty envelopes.
 
-- 동네는 수십 집의 고정된 명단이다. 명단의 해시가 방의 이름이고, 명단은 사람들이 프로토콜 밖에서 정한다.
-- 라운드는 전원이 봉투를 냈을 때만 성립한다. 한 집이라도 없으면 글은 기다린다.
-- 전원이 정해진 순서로 한 번씩 껍질을 벗기며 섞는다. 뽑기와 함께 여는 열쇠가 없다.
-- 열기 전에 확인한다. 내용이 아직 닫혀 있을 때 각자 자기 속봉투가 묶음에 있는지 확인하고, 전원이 같은 묶음을 확인해야 연다. 한 집이라도 이견이 있으면 멈춘다. (Dissent의 순서. 초기 설계에 정정판이 있으므로 보강된 쪽을 기준으로 삼는다. Astra가 든 출처이고 지휘가 직접 확인하지 않았다.)
-- 라운드는 글이 있든 없든 정해진 일정으로 돌고, 글이 없으면 빈 봉투를 낸다.
+Accept as intrinsic features: the crowd is small; one home going offline stops the room; a membership change makes a new room, and safely carrying a pseudonym over is difficult; people decide admission; the system does not identify disruptors.
 
-고유의 특징으로 받아들일 것: 군중이 작다. 한 집이 꺼지면 방이 멈춘다. 구성원이 바뀌면 새 방이고, 가명을 새 방으로 안전하게 가져가기 어렵다. 가입은 사람이 정한다. 훼방꾼이 누구인지는 가리지 않는다.
+Condition for the protection: at least two honest homes that could have authored the post must remain.
 
-지키는 것의 조건: 그 글을 썼을 수 있는 정직한 집이 둘 이상 남아야 한다.
+First verdict criterion (Astra's suggestion): if the slowest home's envelope is missing, can anyone else exploit that failure to obtain information linking a post to a home first?
 
-첫 판정 (Astra의 제안): 가장 느린 집의 봉투가 빠졌을 때, 다른 누구도 그 실패를 이용해 글과 집을 잇는 정보를 먼저 얻지 않는가.
+Accelerator: computation is light. Depending on envelope construction, one box performs tens to a thousand curve operations per room per round (rough). The claim that a chip is needed is unlikely to hold in this branch. A chip could shorten the round and the time everyone must be online together, but its benefit is small if network waiting determines that time. Set pass lines for room count and posting delay before measuring.
 
-가속기: 연산이 가볍다. 박스 하나가 방 하나에서 라운드마다 하는 곡선 연산은 봉투 구성에 따라 수십 번에서 천 번 사이다 (어림). 이 분기에서 "칩이 필요하다"는 주장은 서지 않을 가능성이 높다. 칩이 줄 수 있는 것은 라운드를 빨리 끝내 전원이 함께 켜져 있어야 하는 시간을 줄이는 것인데, 그 시간이 회선 대기로 정해지면 이점이 작다. 방 수와 게시 지연의 합격선을 먼저 정하고 잰다.
+### Where communication is small and computation is essential (user question, 2026-11-28)
 
-### 통신은 적고 연산이 본질인 자리 (사용자의 물음, 2026-11-28)
+After two designs and Astra's objections, one rule remains: **to hide a choice, touch everything.** To hide what was read, compute over all memory; to hide which slot was written, compute over the entire board. Communication can be small, while computation is “number of requests × total size.” Thus small totals make computation light. Something must be large for it to become heavy.
 
-두 번 구상하고 Astra의 반론을 받아 남은 것은 법칙 하나다. **고른 것을 숨기려면 전부 건드려야 한다.** 무엇을 읽었는지 숨기려면 기억 전체를, 어느 칸에 썼는지 숨기려면 게시판 전체를 계산해야 한다. 통신은 작게 둘 수 있고 연산은 "요청 수 × 전체의 크기"다. 그래서 전체가 작으면 연산도 가볍다. 무거워지려면 무언가가 커야 한다.
+#### Private reading: blind librarian (Astra recommends not opening now)
 
-#### 가린 읽기: 눈 가린 사서 (Astra는 지금 열지 말자고 함)
+- A small room handles writes; old posts or posts outside the room are read using low-communication private retrieval. A box scans all memory to answer without knowing what it served.
+- Evidence (measured in the Respire paper, 256-byte records, one Xeon core): at 1 GiB, query 7.7 KiB, response 2.0 KiB, 3.48 seconds. At 8 GiB, query 14.8 KiB, 20.84 seconds. First-contact key 3.9 MiB.
+- Conversion (estimated, corrected by Astra): queries also consume somebody's uplink. If each home answers as many queries as it asks and uses all 50 kbps, the upper bound is about 0.63 requests per second per box at 1 GiB, requiring about 2.2 Xeon cores at that rate. The orchestrator's initial “3 requests per second, 11 cores” counted only responses and was wrong.
+- The protected party is the reader. Removing the librarian leaves the small room's author protection unchanged.
+- Most convincing use: a late arrival quietly retrieves only old posts referenced by the current post, without downloading the entire history. New posts are few, accumulated history large, and lookups rare.
+- Weaknesses: if lookups are rare, a general-purpose processor suffices. If there is only text, fetch everything (rough: about 24 new posts per second total can be received by everyone). Images or long posts remove the advantage of this method. The 3.9 MiB first-contact cost cannot be reduced by computation. Visits are visible even if the lookup target is hidden. A reference must supply the number of the post to read. Chip research already accelerates this family (IVE, for data centers). No low-power processor measurements exist.
+- Revisit if the user chooses “read old posts without revealing which ones to the custodian” as an independent promise.
 
-- 쓰기는 작은 방이 맡고, 옛글이나 방 밖의 글을 읽는 일은 통신이 작은 가린 열람으로 한다. 박스는 기억 전체를 훑어 답하되 무엇을 내줬는지 모른다.
-- 근거 (측정: Respire 논문, 256바이트 레코드, Xeon 한 코어): 1 GiB에서 질의 7.7 KiB, 응답 2.0 KiB, 3.48초. 8 GiB에서 질의 14.8 KiB, 20.84초. 첫 만남의 열쇠 3.9 MiB.
-- 환산 (추정, Astra가 바로잡음): 질의도 누군가의 상향을 쓴다. 집마다 묻는 만큼 답하고 50 kbps를 다 쓰면 박스당 초당 약 0.63건(1 GiB)이 상한이고, 그 속도에는 Xeon 코어 약 2.2개분이 든다. 지휘가 처음 낸 "초당 3건, 코어 11개"는 응답만 센 값이라 틀렸다.
-- 지키는 사람은 독자다. 사서를 빼도 작은 방의 작성자 보호는 그대로다.
-- 가장 설득력 있는 쓰임: 늦게 들어온 사람이 과거 기록을 통째로 받지 않고, 지금 읽는 글이 가리키는 옛글만 조용히 찾아보는 것. 새 글은 적고 쌓인 기록은 크고 조회는 드문 경우다.
-- 약점: 조회가 드물면 범용 프로세서가 해낸다. 글만 있으면 전부 받으면 된다(전원이 받을 수 있는 새 글은 전체에서 초당 약 24편, 어림). 그림이나 긴 글은 이 방식의 이점을 없앤다. 첫 만남의 3.9 MiB는 연산으로 줄일 수 없다. 조회 대상은 숨겨도 방문은 보인다. 읽을 글의 번호를 알려 줄 참조가 필요하다. 이 계열을 가속한 칩 연구가 이미 있다(IVE, 데이터센터 대상). 저전력 프로세서에서 잰 측정은 없다.
-- 다시 볼 조건: 사용자가 "옛글을 읽되 보관자에게 무엇을 읽었는지 밝히지 않는 것"을 독립된 약속으로 고른다.
+When photos and video are included (asked by the user on 2026-11-28; Astra has not yet objected):
 
-사진과 영상이 들어오는 경우 (사용자가 2026-11-28에 물음, Astra의 반론은 아직 받지 않음).
+- The user sees Hearsay as a foundation on which anyone can build anything, not as a platform with a fixed post format. A broadcasting station could run on it.
+- Large content breaks fetch-everything. Selective fetching reveals the selection to the custodian. Private reading becomes necessary rather than optional. The library grows, not the crowd.
+- For large records use a family designed for large records, not Respire. SpiralPack (measured in the Spiral paper, one Xeon core): 14 KB query, 188 KB response for a 100 KB record, 358 MB/s, first-contact key 14–47 MB.
+- Conversion (estimated): a custodian takes about 30 seconds at 50 kbps to upload one 100 KB chunk. Since the whole library must be scanned meanwhile, one Xeon core is barely enough for 10 GB, while 100 GB takes about nine cores.
+- Writers are bandwidth-limited. Anonymous publication of large content through a small room gives about 17 MB per home per day (rough: 50 kbps, 15-minute rounds, 32 homes). Computation is light.
+- Live broadcasting is infeasible because of bandwidth: 0.3 Mbps uplink is below the 0.7 Mbps for 360p.
 
-- 사용자는 Hearsay를 게시물 규격이 있는 플랫폼이 아니라 누구나 그 위에 무엇이든 만드는 바탕으로 본다. 방송국 같은 것도 올라올 수 있다.
-- 큰 내용이 들어오면 전부 받기가 무너진다. 골라 받으면 무엇을 받았는지가 보관자에게 드러난다. 가린 읽기가 선택이 아니라 필요가 된다. 커지는 것은 군중이 아니라 서재다.
-- 큰 레코드에는 Respire가 아니라 큰 레코드용 계열을 써야 한다. SpiralPack (측정: Spiral 논문, Xeon 한 코어): 질의 14 KB, 100 KB 레코드에 응답 188 KB, 358 MB/s, 첫 만남의 열쇠 14~47 MB.
-- 환산 (추정): 보관자가 100 KB 조각 하나를 올리는 데 50 kbps로 약 30초. 그동안 서재 전체를 한 번 훑어야 하므로 서재 10 GB면 Xeon 코어 하나가 빠듯하고, 100 GB면 약 9개분이 든다.
-- 쓰는 쪽은 회선이 한계다. 작은 방으로 큰 내용을 익명으로 내면 집당 하루 약 17 MB다 (어림: 50 kbps, 15분 라운드, 32집). 연산은 가볍다.
-- 실시간 방송은 회선 때문에 안 된다 (상향 0.3 Mbps가 360p의 0.7 Mbps에 못 미친다).
+#### Private writing (Astra's counterexample, not investigated)
 
-#### 가린 쓰기 (Astra가 낸 반례, 따져 보지 않음)
+- An author splits a request to “add this post to one slot of the board” into pieces. Boxes receiving the pieces compute over the entire board, and the post appears when results are combined. Empty requests have the same shape. Riposte; Astra supplied the source and the orchestrator did not check it directly.
+- Heavy computation is part of hiding the original author. The author's communication is small.
+- Cost: trust that several boxes receiving shares do not collude. Decide who takes that role.
+- Orchestrator's rough estimate: if everyone takes the role, communication becomes quadratic in homes, like canceling-randomness broadcast. If only a few do, communication is small, but computation becomes heavy only once the board exceeds tens of thousands of slots.
 
-- 작성자가 "게시판의 어느 한 칸에 이 글을 더하라"는 요청을 여러 조각으로 나눠 보낸다. 조각을 받은 박스들이 게시판 전체에 걸쳐 계산하고 결과를 합쳐야 글이 나타난다. 빈 요청도 같은 모양이다. (Riposte, Astra가 든 출처이고 지휘가 직접 확인하지 않았다.)
-- 무거운 연산이 처음 글을 낸 사람을 숨기는 동작 안에 들어 있다. 작성자의 통신은 작다.
-- 대가: 조각을 받는 박스 몇 대가 서로 짜지 않는다고 믿어야 한다. 누가 그 역할을 맡을지 정해야 한다.
-- 지휘의 어림: 전원이 그 역할을 맡으면 통신이 집 수의 제곱이 되어 난수 상쇄 방송과 같아진다. 몇 대만 맡으면 통신은 작지만, 연산이 무거워지는 것은 게시판이 수만 칸을 넘을 때부터다.
+### Other candidates
 
-### 그 밖의 후보
+- Broadcast by canceling randomness: no shuffling. One approach reconstructs the set of posts using polynomial computation (DiceMix, source supplied by Astra); the computation is essential to the algorithm, not added. There is no evidence yet that a chip is needed.
+- Split boxes into groups and shuffle: targets a large crowd. Astra roughly estimated uplink at three times the budget if group members verify each other. Mechanisms are added again.
+- Make shuffle proofs very small: discarded. The desire to justify a chip led the design.
 
-- 난수를 상쇄시켜 방송하기: 섞기가 없다. 글의 집합을 다항식 계산으로 복원하는 방식이 있고(DiceMix, Astra가 든 출처), 그 연산은 덧붙인 것이 아니라 알고리즘에 꼭 필요한 것이다. 칩이 필요하다는 근거는 아직 없다.
-- 박스를 조로 나눠 섞기: 큰 군중이 목표다. 조원이 서로 검증하면 상향이 예산의 세 배라는 Astra의 계산이 있다 (어림). 장치가 다시 붙는다.
-- 섞기 증명을 아주 작게 만들기: 버림. 칩을 정당화하려는 마음이 설계를 앞선 안이었다.
+## Judgments remaining from discussion (2026-11-28)
 
-## 토론에서 남은 판단 (2026-11-28)
+- Heavy computation usually comes from scale. A larger crowd and allowing churn make a chip meaningful, but also cause mechanisms to be added.
+- Discard the premise that “anonymous posting requires a dedicated chip.” Do not yet conclude that “a small room and an accelerator cannot coexist,” since it has not been measured.
+- Judge chip need by “what must the user give up without this computation,” not “can it saturate the connection” (Astra).
+- The orchestrator omitted uplink twice when counting communication. Without a server, all received bytes are somebody's uplink. Always base communication estimates on uplink.
 
-- 무거운 연산은 대체로 규모의 값이다. 군중을 키우고 들락거림을 허용하면 칩이 의미를 갖지만, 그것이 장치가 붙는 원인이기도 하다.
-- "익명 게시에는 전용 칩이 꼭 필요하다"는 전제는 버린다. "작은 방과 가속기가 함께 설 수 없다"는 아직 재지 않았으므로 단정하지 않는다.
-- 칩의 필요는 "회선을 가득 채울 수 있는가"가 아니라 "그 연산이 없어서 이용자가 포기해야 하는 일이 무엇인가"로 가린다 (Astra).
-- 지휘는 통신량을 셀 때 상향을 두 번 빠뜨렸다. 서버가 없으면 받는 바이트는 모두 누군가의 상향이다. 통신 어림은 언제나 상향 기준으로 한다.
+## User corrections (2026-11-28)
 
-## 사용자가 바로잡은 것 (2026-11-28)
+The user removed constraints the orchestrator had quietly introduced. Future judgments follow these points.
 
-지휘가 조용히 넣었던 제약을 사용자가 걷어 냈다. 앞으로의 판단은 아래를 따른다.
+- Low reliance on bandwidth is for usability everywhere. The budget of “50 kbps uplink, 0.2 Mbps downlink” was introduced by the orchestrator and is discarded. Revisit conclusions that relied on it, including bandwidth bottlenecking first and handling only text.
+- The accelerator's threshold is not “impossible on a general-purpose processor” but “extremely inefficient on a general-purpose processor.” Revisit designs eliminated because computation was light.
+- Do not use the baseline device, low-power box or desktop, as a yardstick before choosing the idea.
+- The community properties the user initially described, such as ephemerality, exploration, and no view counts, were conjectures about what the structure might produce, not wishes. They are hypotheses to test, not requirements to preserve.
+- The user also did not decide on 256-byte posts, small fixed rooms, or direct verification by every box.
+- Do not prematurely close an idea because existing devices can do it (2026-11-28). Low power is also a justification, and a new SoC is allowed. Even when phones and computers have the same graphics and neural devices, their uses, expected performance, and expected power differ. In the blind-shelf verdict, the orchestrator wrongly read “integrated graphics achieves two thirds” as weakening the chip's case. Compare time and energy per lookup within that box's use and power budget.
 
-- 회선에 낮게 기대는 것은 어디서나 쓸 수 있게 하려는 것이다. "상향 50 kbps, 하향 0.2 Mbps"라는 예산은 지휘가 넣은 것이고 버린다. 이 예산에 기대어 낸 결론(회선이 먼저 막힌다, 글만 다룬다)은 다시 본다.
-- 가속기가 넘을 선은 "범용 프로세서로는 불가능"이 아니라 "범용 프로세서로는 몹시 비효율적"이다. 연산이 가볍다는 이유로 탈락시킨 안은 다시 본다.
-- 기준 기기(저전력 박스인지 데스크톱인지)는 아이디어가 정해지기 전에는 잣대로 쓰지 않는다.
-- 사용자가 처음에 적은 커뮤니티의 성격(휘발, 탐험, 조회수 없음 등)은 바라는 것이 아니라 구조가 낳을 것이라는 추측이다. 맞는지 따져 볼 대상이지 지켜야 할 요구가 아니다.
-- 글 하나 256바이트, 작고 고정된 방, 모든 박스의 직접 검증도 사용자가 정한 것이 아니다.
+## User decisions: proofs and accounts (2026-11-28)
 
-- "이미 있는 장치가 해낸다"로 섣불리 접지 않는다(2026-11-28). 저전력도 근거이고 SoC를 새로 만들어도 된다. 휴대폰과 컴퓨터는 같은 그래픽 장치와 신경망 장치가 있어도 용도, 기대 성능, 기대 소비전력이 다르다. blind-shelf의 판정에서 지휘가 "내장 그래픽이 3분의 2까지 해낸다"를 칩의 근거가 약해진 것으로 읽은 것이 이 잘못이다. 견줄 것은 그 박스의 용도와 전력 예산에서 조회 한 건에 드는 시간과 에너지다.
+- **The same pseudonym can be proven.** Only I can delete or edit what I posted; others cannot control it. Edits propagate to everyone within reach. Unless someone turns off and inspects a box that saved it, there is no way to prove something was deleted.
+- **There is no feature proving membership of a group.** The foundation is the wild. Users create affiliation and boundaries above it themselves, like wearing uniforms or mutually recognizable tokens in real life. The protocol provides no roster or room.
+- **Multiple accounts are allowed, but having more must necessarily create a structural disadvantage.** What becomes disadvantageous is undecided: anonymity, connection to real identity, bandwidth, comfort, and so on. Find a structure that makes it unavoidable.
+- **Pseudonyms accumulate reputation.** A pseudonym is also a profile. How to detect impersonation is undecided.
+- **There is one minimum protection:** someone who has never met or known me cannot discover my real-world identity.
+- Use of the community may be visible, though invisibility is preferable.
+- Connections are naturally visible inside the community, as when meeting a street performer means you know that person.
+- Hiding what was read and watched is desirable but not required. It matters only if it follows from structure rather than a rule.
+- The user does not preselect other things to hide. First build a structure and see what it hides.
+- Two user imaginings: an accelerator expands the surfing radius so more content reaches me faster, not a question of video quality; and spam defense becomes more sophisticated. Both are “my box directly examines and selects what reaches it,” corresponding to the original interpretation C (inference within the box). The orchestrator had set this aside as “general inference unrelated to anonymity.” It has not yet been measured.
+- Treat computation as two jobs: for oneself, examining and selecting what arrives; and for others, blind serving. The user's criterion rejects an idea if it contains no part solved through personal computation rather than communication.
 
-## 사용자가 정한 것: 증명과 계정 (2026-11-28)
+Implication: the writing side of `blind-shelf` (a fixed-roster small room) implies the protocol supplies groups, contrary to the above. Reestablish how to hide the writing home in the wild.
 
-- **같은 가명임은 증명된다.** 내가 게시한 것은 나만 지우고 고칠 수 있다. 남은 통제하지 못한다. 고친 상태는 반경에 닿은 모두에게 반영된다. 누가 저장해 둔 박스를 끄고 뜯어보지 않는 한, 지운 것이 있었다는 것을 증명할 방법은 없다.
-- **모임의 구성원임을 증명하는 기능은 없다.** 바탕은 야생이다. 소속과 경계는 이용자들이 그 위에서 알아서 만든다(현실에서 유니폼이나 서로만 알아보는 증표를 쓰듯이). 프로토콜이 명단이나 방을 주지 않는다.
-- **계정을 여럿 가져도 된다. 다만 많을수록 구조적으로 불리해질 수밖에 없어야 한다.** 무엇이 불리해지는지는 정해지지 않았다(익명성, 현실과의 연결, 회선, 쾌적함 등). 그럴 수밖에 없는 구조를 찾아야 한다.
-- **가명에는 평판이 쌓인다.** 가명은 프로필이기도 하다. 사칭을 무엇으로 가려낼지는 정해지지 않았다.
+## A wild foundation (under consideration, 2026-11-28)
 
-- **지켜야 하는 최소한은 하나다.** 일면식도 없고 만난 적도 없는 사람이 내 현실의 신원을 알아낼 수 없다.
-- 커뮤니티를 쓴다는 사실은 드러나도 된다. 안 드러나면 더 좋다.
-- 누구와 연결되어 있는지는 커뮤니티 안에서는 당연히 보인다(길에서 버스킹하는 사람을 만나면 그 사람을 알게 되듯이).
-- 무엇을 읽고 봤는지는 숨겨지면 좋지만 요구는 아니다. 규칙이 아니라 구조로 되는 경우에만 의미가 있다.
-- 무엇을 숨길지의 나머지 항목은 사용자가 미리 잣대로 정하지 않는다. 구조를 먼저 세우고 그 구조가 무엇을 숨기는지를 본다.
+The orchestrator proposed this design. Astra's objection is pending, and it has not been opened as a branch.
 
-- 사용자의 상상 둘: 가속기가 있으면 서핑 반경이 넓어져 더 많은 내용이 더 빨리 내게 닿는다(화질 얘기가 아니다). 스팸 방어가 더 정교해진다. 둘 다 "닿은 것을 내 박스가 직접 보고 고르는 일"이고, 처음의 해석 C(박스 안의 추론)에 해당한다. 지휘가 "익명성과 무관한 일반 추론"이라며 밀어 두었던 것이다. 아직 재지 않았다.
-- 연산이 드는 일은 둘로 본다. 나를 위한 일(닿은 것을 보고 고르기)과 남을 위한 일(눈 가리고 내주기). 통신이 아니라 개인의 연산으로 푸는 부분이 없으면 아이디어를 버린다는 것이 사용자의 기준이다.
+- Boxes connect directly only to boxes of people known in real life. Everything else travels over multiple hops through acquaintances.
+- Strangers cannot reach my box and therefore cannot see my internet address. The minimum follows from the shape of the connections.
+- A pseudonym is a key. Posting, editing, and deletion propagate under the same signature.
+- Each box directly examines and selects what arrives. It does not forward material that is not worth forwarding, so spam dies near its source.
+- Large content is retrieved over multiple hops when opened. Optionally use blind retrieval.
+- Why more accounts are disadvantageous: pseudonyms on one box come from the same connection and are linked. Each pseudonym selects separately, dividing computation.
+- Weaknesses seen by the orchestrator: the foundation itself involves little computation. The chip's job is selection, so it is hard to claim it creates anonymity. This approach already exists, such as Freenet's darknet mode.
+- Astra's objection (2026-11-28). Astra considered it suitable as a foundation. Accepted points:
+  - The structure guarantees only “do not hand my internet address to strangers.” Clues in photos, pseudonyms used elsewhere, and acquaintances' speech can still leak identity.
+  - Separate pseudonym keys from connection keys to acquaintances. Photos and video must also follow the same path; direct retrieval of even one breaks it there.
+  - The orchestrator's “more accounts are disadvantageous” claim does not hold. Others' posts also cross the same connection, so pseudonyms are not linked by it, and unused extra pseudonyms cost nothing. Astra's alternative: the receiver sets a forwarding share per connection. More pseudonyms do not increase that connection's share, so growing several pseudonyms divides the share.
+  - Deletion: a stranger who saved the signed original can show that the pseudonym wrote it without inspecting a box. The possible promise is only “well-behaved boxes receiving an edit or deletion show the latest state.” Tell the user.
+  - Selection does not add anonymity.
+- New opportunity from Astra: **my box finds identifying clues before publication.** Before signing, remove photo location metadata and flag names and addresses on invoices, background name tags, and so on. Examining more video frames misses fewer clues. More computation actually reduces identifying clues sent to strangers. Orchestrator's addition: recognizing people by writing style belongs here too, examining or changing style before publishing.
+- CPU quick estimate for selection (measured: Core Ultra 9 185H, ONNX Runtime 1.32, all cores, fastest configuration; source `work/견적/고르기/results_cpu.jsonl`):
+  - Embed one text: about 370 texts/s with a small model, about 130 with a medium model.
+  - Embed one image (224–256 pixels): about 95 images/s with a small model, about 20 with a medium model.
+  - Classify one post as spam with a small language model (500 million parameters): about 7–18 posts/s.
+  - Verdict: a general-purpose processor is sufficient for an amount one person can examine. Selection does not require a chip on this CPU.
+- CPU quick estimate for pre-publication inspection (measured: same device, all cores, small public model, one 1920x1080 image; source `work/견적/살피기/보고.md`):
+  - Detect text regions 193 ms, detect faces 17 ms, read 20 detected text regions 22 ms. About 0.23 seconds per image (rough sum).
+  - Inspecting every scene in one minute of video takes about seven minutes; inspecting one image per second takes about 14 seconds (rough).
+  - Image decoding and postprocessing are excluded. More accurate larger models were not measured.
+  - Verdict: a general-purpose processor suffices for photos. Video also suffices with scene subsampling. Only examining every scene with a large model is heavy.
+- Combined verdict of the three estimates (2026-11-28): in this foundation, only “blind serving with the library at its original size” clearly exceeds a general-purpose processor (about 11 cores for a 10 GiB library, estimated). Selection and inspection are one person's volume, so modern CPUs handle them. Raised to the user.
 
-여기서 나오는 것: `blind-shelf`의 쓰는 쪽(고정된 명단의 작은 방)은 프로토콜이 모임을 준다는 뜻이라 위와 어긋난다. 야생에서 쓴 집을 숨기는 방법을 다시 세워야 한다.
+## Another perspective: pricing pseudonyms with sequential computation (2026-11-28)
 
-## 야생의 바탕 (구상 중, 2026-11-28)
+idea-digger read and summarized `curation/curation.md`, a conversation the user supplied with another AI. The orchestrator assessed it as “the first perspective that breaks the repeated deadlock so far, worth raising as a branch candidate.”
 
-지휘가 세운 안이다. Astra의 반론을 기다리는 중이고, 분기로 열지는 않았다.
+- The source's perspective: the chip's goal is not “faster,” but “no one can get much faster.” A verifiable delay function (VDF), computation that must be sequential, cannot be helped by graphics hardware. If everyone uses ordinary devices, only an attacker with a custom chip becomes faster. Therefore everyone has a public chip close to physical limits.
+- The source's use: to maintain one pseudonym, perform one hour of sequential computation on the chip each week as rent. One chip can maintain 168 pseudonyms. It expires if stopped, so work cannot be stockpiled.
+- Difference from our conclusion: our yardstick was whether existing devices could do the work; when integrated graphics could, the chip's case weakened. In this perspective, ordinary devices being unable to do it is precisely why the chip is needed.
+- Relationship to user requirements: the structure supplies the reason every user needs a chip. More accounts become disadvantageous through computation, not communication or rules. Identity has a cost without a phone number or real name.
+- The orchestrator discarded this early, excluding time locks as “deliberately slowed computation” and communicating that as though it were the user's intent. The user never said that.
+- Weaknesses seen by the orchestrator: the source gives no evidence for “a dedicated chip is tens of times faster.” Fairness holds only if nobody can get a faster chip, but how far ahead a chip on a more advanced process would be is unknown. Proving the work belongs to “this week” requires an unpredictable shared reference, an added mechanism in the wild. The anonymous rate-limit proof used by the source proves “I am on the roster,” conflicting with “do not provide groups.”
+- Simpler form added by the orchestrator (not investigated): instead of weekly rent, continuously accumulate sequential work per pseudonym. The accumulated amount is the pseudonym's age. Several pseudonyms on one chip divide their ages. No shared clock or roster is necessary. Boxes forward posts from older pseudonyms first.
+- Astra's objection (2026-11-28) and orchestrator's judgment: recommend not opening a branch; the user decides.
+  - Accepted: dividing computation does not reduce total voice. If forwarding share is proportional to accumulated work, the combined share of two pseudonyms equals that of one. The disadvantage is determined not by computation but by how much the receiving box forwards from whom when congested.
+  - Accepted: a cheaper structure is already in the foundation. If a receiving box sets a forwarding share per known neighbor, multiplying pseudonyms over the same connection does not increase the share. It costs no computation. Its protection covers gains from pseudonym count alone on the same connection.
+  - Accepted: prioritizing age reduces the voice of someone forced to change pseudonyms after an identifying clue leaks, and favors buyers of aged keys.
+  - Ratios (sources supplied by Astra, original not checked by the orchestrator): in 1024-bit repeated squaring, FPGA is about 18–20 times the processor (rough, ratio of published speeds). Chia's custom chip is about four times the fastest non-custom configuration at the time (manufacturer report). Neither number establishes proximity to physical limits.
+  - Revisit if the user wants “a new pseudonym must wait before gaining a voice” for its own sake. That would be a new branch because the workload and chip operations differ from blind-shelf.
+  - Astra's observation: integrated graphics achieving “about two thirds of storage speed” is an estimate of a section excluding reading, expansion, and folding. The next comparison is time and joules for the same complete lookup.
 
-- 박스는 현실에서 아는 사람의 박스하고만 직접 연결한다. 그 밖의 모든 것은 아는 사람을 거쳐 건너 건너 오간다.
-- 낯선 사람은 내 박스에 닿을 길이 없어서 내 인터넷 주소를 볼 수 없다. 최소한이 연결의 모양에서 나온다.
-- 가명은 열쇠다. 게시, 고치기, 지우기가 같은 서명으로 퍼진다.
-- 각 박스는 건너온 것을 직접 보고 고른다. 옮길 만하지 않은 것은 옮기지 않으므로 스팸은 나온 곳 근처에서 죽는다.
-- 큰 내용은 열어 볼 때 건너 건너 받아 온다. 원하면 눈 가리고 꺼낸다.
-- 계정이 많을수록 불리한 까닭: 한 박스의 가명들은 같은 연결에서 나와 서로 묶인다. 가명마다 따로 고르므로 연산을 나눠 쓴다.
-- 지휘가 본 약점: 바탕 자체는 연산이 거의 없다. 칩이 하는 일은 고르기라서 익명성을 만든다고 말하기 어렵다. 이미 있는 방식이다(Freenet의 darknet 방식 등).
-- Astra의 반론 (2026-11-28). 바탕으로는 적합하다고 했다. 받아들인 것:
-  - 이 구조가 주는 것은 "낯선 사람에게 내 인터넷 주소를 건네지 않는다"까지다. 사진 속 단서, 다른 곳에서 쓰던 가명, 아는 사람의 입으로는 여전히 샌다.
-  - 가명의 열쇠와 아는 사람과의 연결 열쇠를 따로 둔다. 사진과 영상도 반드시 같은 길로 받는다. 하나라도 직접 받으면 거기서 깨진다.
-  - "계정이 많을수록 불리하다"는 지휘의 주장은 성립하지 않는다. 같은 연결로 남의 글도 건너오므로 묶이지 않고, 쓰지 않는 가명을 더 만드는 데는 값이 들지 않는다. Astra의 대안: 받는 쪽이 연결마다 옮겨 줄 몫을 정한다. 가명을 늘려도 그 연결의 몫은 늘지 않으니, 여러 가명을 다 키우려면 몫을 나눠 써야 한다.
-  - 지우기: 낯선 사람이 서명된 원본을 저장해 두었다면 박스를 뜯지 않아도 그 가명이 썼음을 보일 수 있다. 가능한 약속은 "고치거나 지운 것을 전달받은 정상 박스는 최신 상태를 보여 준다"까지다. 사용자에게 알릴 것.
-  - 고르기는 익명성을 더해 주지 않는다.
-- Astra가 낸 새 자리: **내보내기 전에 내 박스가 신원 단서를 찾아 주는 일.** 서명하기 전에 사진의 위치 정보를 지우고, 송장의 이름과 주소, 배경의 명찰 같은 것을 찾아 표시한다. 영상은 프레임을 많이 볼수록 덜 놓친다. 연산을 더 쓰면 낯선 사람에게 넘어가는 신원 단서가 실제로 줄어든다. 지휘가 덧붙인 것: 글의 말투로 사람을 알아보는 것도 같은 자리다(내보내기 전에 말투를 살피거나 바꾸는 일).
-- 고르기의 CPU 견적 (측정: Core Ultra 9 185H, ONNX Runtime 1.32, 모든 코어, 가장 빠른 구성. 원본은 `work/견적/고르기/results_cpu.jsonl`):
-  - 글 한 편을 벡터로: 작은 모델 초당 약 370편, 중간 모델 약 130편.
-  - 사진 한 장(224~256 화소)을 벡터로: 작은 모델 초당 약 95장, 중간 모델 약 20장.
-  - 글 한 편을 작은 언어 모델(매개변수 5억)로 스팸 판단: 초당 약 7~18편.
-  - 판정: 한 사람이 살펴볼 양으로는 범용 프로세서가 넉넉하다. 고르기는 이 CPU에서 칩이 꼭 필요한 일이 아니다.
-- 내보내기 전 살피기의 CPU 견적 (측정: 같은 기기, 모든 코어, 작은 공개 모델, 1920x1080 한 장. 원본은 `work/견적/살피기/보고.md`):
-  - 글자 있는 곳 찾기 193 ms, 얼굴 찾기 17 ms, 찾은 글자 20곳 읽기 22 ms. 한 장에 약 0.23초(어림: 합).
-  - 영상 1분을 장면마다 다 살피면 약 7분, 1초에 한 장만 살피면 약 14초(어림).
-  - 사진 해독과 뒤처리 시간은 빠졌다. 더 정확한 큰 모델은 재지 않았다.
-  - 판정: 사진은 범용 프로세서로 넉넉하다. 영상도 장면을 솎아 보면 넉넉하다. 장면마다 큰 모델로 볼 때만 무겁다.
-- 세 견적을 모은 판정 (2026-11-28): 이 바탕에서 범용 프로세서가 뚜렷이 못 따라가는 일은 "서재를 원래 크기로 둔 채 눈 가리고 내주기" 하나다(10 GiB 서재에 코어 약 11개, 추정). 고르기와 살피기는 한 사람 몫의 양이라 요즘 CPU가 감당한다. 사용자에게 올림.
+## Awaiting user decisions
 
-## 다른 시각: 순차 연산으로 가명에 값을 매기기 (2026-11-28)
+- Curve (recommendation: Curve25519 family)
+- Numerical pass lines
+- Whether there is a low-power baseline device
+- Meaning of “anyone”
+- Whether to start a simpler branch than envelope shuffling from a blank slate
 
-사용자가 넣은 `curation/curation.md`(다른 AI와의 대화)를 idea-digger가 읽고 정리했다. 지휘의 평가는 "지금까지의 되풀이된 막힘을 깨는 첫 시각이고, 분기 후보로 올릴 값어치가 있다"이다.
+## Check at first connection (Apporto)
 
-- 자료의 시각: 칩의 목표를 "더 빠르게"가 아니라 "누구도 크게 더 빨라질 수 없게"로 잡는다. 순차로만 할 수 있는 연산(검증 가능한 지연 함수, VDF)은 그래픽 장치가 돕지 못한다. 모두가 흔한 장치로 돌리면 전용 칩을 만든 공격자만 빨라진다. 그래서 물리 한계에 가까운 공개된 칩을 모두가 갖는다.
-- 자료의 쓰임: 가명 하나를 유지하려면 칩으로 매주 한 시간의 순차 연산을 낸다(월세). 칩 한 대가 유지할 수 있는 가명은 168개다. 멈추면 만료되므로 쌓아 둘 수 없다.
-- 우리 결론과 다른 점: 우리의 잣대는 "이미 있는 장치가 그 일을 해내는가"였고, 내장 그래픽이 해내자 칩의 근거가 약해졌다. 이 시각에서는 흔한 장치가 그 일을 못 하는 것이 곧 칩이 필요한 까닭이다.
-- 사용자의 요건과 닿는 곳: 모든 이용자에게 칩이 있어야 하는 까닭이 구조에서 나온다. 계정이 많을수록 불리해지는 성질이 통신이나 규칙이 아니라 연산에서 나온다. 전화번호나 실명 없이 신원에 값을 매긴다.
-- 지휘가 일찍 버렸던 것이다. 시간 잠금을 "일부러 느리게 만든 연산"이라며 뺐고, 그것을 사용자의 뜻처럼 Astra에게 전했다. 사용자가 그렇게 말한 적은 없다.
-- 지휘가 보는 약점: 자료의 "전용 칩이 수십 배 빠르다"에는 근거가 없다. 공정함은 아무도 더 빠른 칩을 갖지 못할 때만 성립하는데, 더 앞선 공정으로 만든 칩이 얼마나 앞서는지 모른다. "이번 주 몫"임을 보이려면 미리 알 수 없는 공용 기준이 필요한데 야생에서는 그것이 덧붙인 장치가 된다. 자료가 함께 쓰는 익명 한도 증명은 "명단 안에 내가 있다"는 증명이라 "모임을 주지 않는다"와 어긋난다.
-- 지휘가 덧붙인 더 단순한 꼴(따져 보지 않음): 주마다 내는 월세 대신 가명마다 순차 연산을 쉬지 않고 쌓는다. 쌓인 양이 그 가명의 나이다. 한 칩으로 가명을 여럿 굴리면 나이를 나눠 먹는다. 공용 시계도 명단도 필요 없다. 박스는 나이 든 가명의 글을 먼저 옮겨 준다.
-- Astra의 반론(2026-11-28)과 지휘의 판단: 분기로 열지 않는 쪽을 추천한다. 결정은 사용자가 한다.
-  - 받아들임: 연산을 나눠 쓴다고 총발언권이 줄지 않는다. 옮겨 주는 몫이 쌓인 연산에 비례하면 가명 둘의 몫을 합친 것은 하나일 때와 같다. 불리함을 정하는 것은 연산이 아니라 받는 박스가 붐빌 때 누구의 글을 얼마나 옮기느냐다.
-  - 받아들임: 더 싼 구조가 바탕에 이미 있다. 받는 박스가 아는 이웃마다 옮겨 줄 몫을 정하면, 같은 연결로 가명을 아무리 늘려도 얻는 몫이 늘지 않는다. 연산이 들지 않는다. 지키는 범위는 같은 연결에서 가명 수만으로 얻는 이득까지다.
-  - 받아들임: 나이 우선은 신원 단서가 드러나 가명을 바꿔야 하는 사람의 발언권을 깎고, 묵힌 열쇠를 산 사람을 우대한다.
-  - 배수(Astra가 든 출처, 지휘는 원문을 확인하지 않음): 1024비트 반복 제곱에서 FPGA가 프로세서의 약 18~20배(어림, 공개 속도를 나눈 값). Chia의 전용 칩은 당시 가장 빠른 비전용 구성의 약 4배(제작사 보고). 물리 한계에 얼마나 가까운지는 어느 수치에서도 나오지 않는다.
-  - 다시 볼 조건: 사용자가 "새 가명이 발언권을 얻기까지 반드시 시간이 흘러야 한다"를 그 자체로 원할 때. 그때는 새 분기다(워크로드와 칩의 연산이 blind-shelf와 다르다).
-  - Astra의 지적: 내장 그래픽의 "저장 장치 속도의 약 2/3"는 읽기, 펼치기, 접기를 뺀 구간의 어림이다. 같은 조회 한 건을 끝까지 잰 시간과 줄(J)이 다음 비교다.
+- Synthesis and simulation tools and versions installed on ECEE CAD Desktop
+- GPU type on ECEE GPU Desktop
+- How to obtain the repository and retrieve result files
+- Browser tools available to the browser worker
 
-## 결정 대기 (사용자)
+## Environment
 
-- 곡선 (추천: Curve25519 계열)
-- 합격선 숫자
-- 저전력 기준 기기의 유무
-- "누구나"의 뜻
-- 봉투 섞기보다 단순한 분기를 백지에서 시작할지
+- Local environment is Windows. Icarus Verilog 12, Python 3.14, and cargo 1.99 are installed. The gate runs with these alone.
+- Ubuntu 24.04 is installed in WSL but is not used. Use it if a check arises that Icarus cannot handle.
 
-## 첫 접속 때 확인할 것 (Apporto)
+## Recast candidates
 
-- ECEE CAD Desktop에 깔린 합성, 시뮬레이션 도구와 버전
-- ECEE GPU Desktop의 GPU 종류
-- 저장소를 받는 방법과 결과 파일을 꺼내는 방법
-- 브라우저 일꾼이 쓸 수 있는 브라우저 도구
-
-## 환경
-
-- 로컬은 Windows다. Icarus Verilog 12, Python 3.14, cargo 1.99가 있다. 게이트는 이것만으로 돈다.
-- WSL에 Ubuntu 24.04가 깔려 있지만 쓰지 않는다. Icarus로 부족한 검사가 생기면 그때 쓴다.
-
-## 리캐스트 후보
-
-없음.
+None.

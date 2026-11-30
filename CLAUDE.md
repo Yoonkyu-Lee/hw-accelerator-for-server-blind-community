@@ -1,3 +1,3 @@
-이 저장소의 작업 지침은 `AGENTS.md`에 있다.
+The working instructions for this repository are in `AGENTS.md`.
 
 @AGENTS.md

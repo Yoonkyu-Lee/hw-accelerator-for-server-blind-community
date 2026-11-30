@@ -1,50 +1,51 @@
 # Hearsay
 
-서버 없는 익명 커뮤니티와, 그것을 돌리는 전용 가속기 칩.
+A serverless anonymous community and a dedicated accelerator chip to run it.
 
-커뮤니티 안에서는 가명으로 자리를 잡을 수 있지만, 그 가명이 현실의 집으로 이어지지 않아야 한다. 이것을 이루는 방법은 하나가 아니어서, 아이디어마다 분기를 따로 두고 함께 기른다.
+People can establish pseudonymous identities within the community, but those pseudonyms must not lead back to their real homes. There is more than one way to achieve this, so we develop separate idea branches together.
 
-## 약속
+## Promises
 
-모든 분기가 지킨다.
+Every branch keeps these promises.
 
-1. **낯선 사람은 내 현실의 신원을 알아낼 수 없다.** 커뮤니티 안에서는 같은 가명으로 알아볼 수 있지만, 일면식도 없는 사람이 그 가명에서 현실의 나에게 닿을 수 없다.
-2. **서버가 없다.** 모든 역할을 참여하는 박스가 맡는다.
-3. **회선보다 연산에 기댄다.** 인터넷이 느린 곳에서도 쓸 수 있어야 한다. 느리면 영상이 흐려지거나 끊길 수는 있어도 글과 댓글은 된다. 회선 사용량의 상한을 숫자로 정해 두지는 않는다.
-4. **믿지 않고 검증한다.** 박스는 받은 것을 직접 검증한다.
-5. **칩은 참조 모델과 비트까지 같다.**
-6. **숫자에는 표시가 붙는다.** 측정, 추정, 어림을 구분한다. 가속기가 필요하다는 주장은 측정으로만 한다.
-7. **가속기는 범용 프로세서로는 몹시 비효율적인 일을 맡는다.** 익명성을 지키는 일과 자격을 증명하는 일이 그 대상이다. 범용 프로세서로 아예 불가능해야 한다는 뜻은 아니다.
-8. **무엇을 받아 갔는지 내주는 집도 모른다.** 규칙이 아니라 구조로 지킨다.
+1. **Strangers cannot discover my real-world identity.** People in the community can recognize the same pseudonym, but someone who has never met me cannot follow it back to me in the real world.
+2. **There is no server.** Participating boxes take on every role.
+3. **Rely on computation rather than bandwidth.** It must be usable where the internet is slow. Video may become blurry or break up when connections are slow, but posts and comments work. No numerical upper limit on bandwidth has been fixed.
+4. **Verify rather than trust.** Each box verifies what it receives itself.
+5. **The chip matches the reference model bit for bit.**
+6. **Numbers are labeled.** Distinguish measured, estimated, and rough values. Claims that an accelerator is needed must be based on measurements.
+7. **The accelerator handles work that is extremely inefficient on general-purpose processors.** Protecting anonymity and proving eligibility are the targets. This does not mean the work must be impossible on a general-purpose processor.
+8. **Even the home serving the data does not know what was fetched.** The structure enforces this, not a rule.
 
-Hearsay는 게시물 규격이 있는 플랫폼이 아니라 바탕이다. 그 위에 게시판이든 파일 나눔이든 방송국이든 누구나 지을 수 있다.
+Hearsay is a foundation, not a platform with a fixed post format. Anyone can build a forum, file sharing service, or broadcasting station on top of it.
 
-하지 않는 것: 실사용 수준의 보안 구현, 실제 통신 프로그램, 화면.
+Out of scope: production-grade security implementations, real communication programs, and user interfaces.
 
-## 아이디어 분기
+## Idea branches
 
-지금 보는 분기만 `ideas/<이름>/`에 있고, 낡은 분기는 `ideas/archive/`로 옮겨 둔다. 분기끼리는 아무것도 나눠 쓰지 않는다. 분기의 의도와 판정은 그 폴더의 `INTENT.md`에 있다.
+Only branches currently under consideration live in `ideas/<name>/`; older branches are moved to `ideas/archive/`. Branches share nothing. Each folder's `INTENT.md` records its intent and verdict.
 
-| 분기 | 한 줄 | 상태 |
+| Branch | In one line | Status |
 |---|---|---|
-| `dig` 연산력으로 파는 발굴 | 내 기기가 내 기준으로 원본을 직접 깊게 읽어 남이 골라 주지 않은 것을 건진다. 칩은 손에 드는 기기(태블릿) 안에서 그 깊이를 올린다 | 살아 있음. 두 번째 시도(`TASK.md`)를 2026-11-29에 시작했다. 워크로드의 값은 측정으로 섰고, 칩이 필요하다는 주장은 서지 않았다(기대 사양에 못 미치고 노트북의 내장 그래픽보다 느리다. 막는 것은 메모리다). `report/attempt3-deep-reading-report.md`, `report/final-talk-notes.md` |
-| `sift` 고르는 칩 | 받아 둘 때 저장한 토큰 벡터를 훑어 위 몇 건을 고른다. 글을 읽지 않고 고른다. `dig`의 판정에서 갈라졌다 | 닫음. 첫 관문에서 프로세서로 넉넉했다(글 십만 건에 물음 하나 0.07초, 측정). 칩은 쓰지 않았다 |
+| `dig`: discovery powered by computation | My device reads original sources deeply against my own criteria and finds things no one else selected for me. A chip in a handheld device (tablet) increases the depth. | Active. The second attempt (`TASK.md`) started on 2026-11-29. Measurements established the value of the workload, but the claim that a chip is needed did not hold: it falls short of the target specification and is slower than a laptop's integrated graphics; memory is the bottleneck. `report/attempt3-deep-reading-report.md`, `report/final-talk-notes.md` |
+| `sift`: selection chip | Scans token vectors saved at ingestion to select the top few items, without reading the text. It branched from the `dig` verdict. | Closed. A processor was sufficient at the first gate (measured: 0.07 seconds per query over 100,000 documents). No chip was written. |
 
-옮겨 둔 분기(`ideas/archive/`): `blind-shelf`(눈 가린 서재, 프로토콜과 칩은 섰으나 칩이 필요하다는 주장이 합격선에 못 미쳤다), `blind-host`(눈먼 봉사 박스, 후보로만 적었다), `encounter`(만남의 맞대기, 첫 관문에서 닫았다), `envelope-shuffle`(봉투 섞기), `blind-fetch`(가린 열람). 판정과 다시 열 조건은 저마다의 `INTENT.md`에 있다.
+Archived branches (`ideas/archive/`): `blind-shelf` (blind library; the protocol and chip worked, but the claim that a chip was needed fell short of the pass line), `blind-host` (blind serving box; recorded only as a candidate), `encounter` (meeting face to face; closed at the first gate), `envelope-shuffle` (envelope shuffling), and `blind-fetch` (private retrieval). Each branch's `INTENT.md` records its verdict and reopening conditions.
 
-## 관문 (`dig`)
+## Gates (`dig`)
 
-| 관문 | 통과 기준 | 상태 |
+| Gate | Pass line | Status |
 |---|---|---|
-| 깊게 볼수록 더 건지는가 | 계기를 점검한 뒤 적은 합격선 | 통과. 중간 크기의 모형으로 상위 100건을 다시 읽으면 네 자료 가운데 둘에서 품질이 29%와 35% 올랐고(측정), 넷 모두에서 작은 모형보다 더 건졌다. 작은 모형은 값싼 방식보다 오히려 못한 자료가 셋이다 |
-| 무엇이 시간과 전력을 먹는가 | 워크로드를 갈라 재고 목표 기기의 기대 사양을 숫자로 적는다 | 쟀다. 읽을 것은 22층 인코더(1억 5천만 매개변수), 운용점은 256토큰 30건(100건과 통계로 같고 연산은 3.4분의 1, 측정). 더 작은 모형과 가운데 층에서 후보 버리기는 합격선에 못 미쳐 닫았다. 처음 적은 기대 사양(2 W에서 초당 100쌍)에는 못 미친다(초당 1.8쌍쯤, 추정) |
-| 칩 | 모듈이 정답 모델과 비트까지 같다. 합성 숫자가 있다 | 진행 중. 층 하나가 목표 모형의 실제 가중치로 정답과 비트까지 같다(측정). 22층을 도는 바깥 고리와 새 폭의 합성은 하는 중이다. 가지 `w/dig-rtl`, 검수 뒤 합친다 |
-| 해상도의 지도 | 원본 크기와 기기 등급마다 같은 전력과 기다림에서 얻는 것 | 값을 채웠다. 잰 사이클과 메모리 접근으로 쌓은 추정으로 칩은 30건에 16~17초와 18~28 J, 노트북의 내장 그래픽은 0.86초와 9.9~39 J(측정, 참고값). 같은 2 W를 걸면 노트북의 장치는 예산 밖이고 칩은 느리게 돈다. 예산을 풀면 내장 그래픽이 모든 칸에서 같거나 낫다 |
+| Does deeper reading find more? | Pass line written after checking the motivation | Passed. Reranking the top 100 with a medium-sized model improved quality by 29% and 35% on two of four datasets (measured), and found more than a small model on all four. The small model did worse than cheap retrieval on three datasets. |
+| What consumes time and power? | Measure the workload in parts and state numerical target-device specifications | Measured. The reader is a 22-layer encoder (150 million parameters); the operating point is 30 candidates of 256 tokens (statistically equivalent to 100 candidates with 1/3.4 of the computation, measured). A smaller model and dropping candidates at an intermediate layer fell short of the pass line and were closed. It falls short of the original target specification (100 pairs per second at 2 W): about 1.8 pairs per second, estimated. |
+| Chip | Modules match the golden model bit for bit. Synthesis numbers exist. | In progress. One layer matches the golden model bit for bit using the target model's actual weights (measured). The outer loop through all 22 layers and synthesis at the new width are in progress. Branch `w/dig-rtl`; merge after review. |
+| Resolution map | What is obtained at the same power and wait across source sizes and device classes | Filled in. Estimates built from measured cycles and memory accesses give the chip 16–17 seconds and 18–28 J for 30 candidates; a laptop's integrated graphics took 0.86 seconds and 9.9–39 J (measured, reference values). At the same 2 W limit, the laptop device is outside the budget and the chip runs slowly. Without the budget, integrated graphics is equal or better in every cell. |
 
-첫 시도의 산출물은 `report/`에 `1차-`로 시작하는 이름으로 있다. 갈림과 결정은 `DECISIONS.md`에 건마다 적었다.
+The first attempt's deliverables are in `report/` under names beginning with `attempt2-`. Branch points and decisions are recorded individually in `DECISIONS.md`.
 
-## 정해 주셔야 할 것
+## Decisions needed
 
-- 과제(`TASK.md`)를 진행하는 동안에는 지휘가 정하고 `DECISIONS.md`에 적는다. 끝난 뒤 판정과 함께 여기에 올린다.
+- While the assignment (`TASK.md`) is underway, the orchestrator decides and records decisions in `DECISIONS.md`. Afterward, the verdict will be brought here.
 
-전체 검사는 `python tools/check.py`로 돌린다.
+Run the full checks with `python tools/check.py`.
+The repository's working instructions are in `AGENTS.md`.
