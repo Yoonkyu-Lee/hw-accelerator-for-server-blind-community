@@ -1,43 +1,43 @@
-# 가린 열람 (blind-fetch)
+# Private retrieval (blind-fetch)
 
-모든 박스가 자기가 고른 글을 기억하고, 이웃이 그 기억에 질의하면 무엇을 물었는지 모르는 채로 답한다.
+Every box stores posts it selected. When a neighbor queries that memory, it answers without knowing what was asked.
 
-- **갈라진 곳**: 처음의 설계다.
-- **판정**: 닫힘. 가정용 회선에서는 회선이 먼저 막혀서 가속기가 필요하지 않다. 코드는 쓰지 않았다.
+- **Branch point:** the original design.
+- **Verdict:** closed. Home bandwidth bottlenecks first, so no accelerator is needed. No code was written.
 
-## 지키는 것
+## What is protected
 
-- 무엇을 찾고 읽는지 숨긴다. 질의가 암호문이고 응답하는 박스는 기억 전체를 훑는다.
-- 어느 박스에도 열람 기록이 남지 않는다.
+- What is searched for and read is hidden: queries are ciphertext and the responding box scans all memory.
+- No box retains a reading history.
 
-## 고유의 특징으로 받아들이는 것
+## Accepted intrinsic features
 
-- 전역 사실이 없다. 각자 자기 반경에서 받은 것만 안다.
-- 글은 휘발된다. 기억이 클수록 응답 비용이 커서 박스가 스스로 잊는다.
-- 조회수가 없다. 글을 내준 박스도 무엇이 읽혔는지 모른다.
+- No global facts: each box knows only what it received within its radius.
+- Posts are ephemeral. Larger memory costs more to answer, so boxes forget on their own.
+- No view counts. Even the serving box does not know what was read.
 
-## 워크로드와 칩의 일
+## Workload and chip work
 
-- 워크로드는 가린 탐색과 가린 열람이다. 암호화된 벡터와 기억 전체의 행렬 곱이다.
-- 칩의 일은 기억을 한 번 훑는 동안 여러 질의를 동시에 곱하고 더하는 것이다.
+- Workload: private search and private retrieval, matrix multiplication of encrypted vectors against all memory.
+- Chip work: multiply and add multiple queries concurrently during one scan of memory.
 
-## 닫은 까닭
+## Reasons for closure
 
-- 통신량은 기억 크기의 제곱근에, 연산량은 기억 크기에 비례한다. 월 300 GB 상향 예산에서 남는 연산은 프로세서 코어 하나의 2~13%다. (추정: 논문의 측정값으로 환산했다. YPIR, USENIX Security 2024)
-- 짧은 글은 동네의 새 글을 전부 받아 박스 안에서 고르면 된다. 읽기는 그것만으로 숨겨진다.
-- 새 글을 어느 박스가 처음 내놓았는지는 숨기지 못한다. 목표는 글 쓰는 사람을 지키는 것이다.
-- 한 번 훑고 여러 질의를 처리하는 기법은 기존 연구에 이미 있다.
+- Communication scales with the square root of memory size, computation with memory size. At a 300 GB/month uplink budget, remaining computation is 2–13% of one processor core (estimated from published measurements: YPIR, USENIX Security 2024).
+- For short text, fetch all new neighborhood posts and select within the box. That alone hides reading.
+- The box first publishing a new post cannot be hidden. The goal is to protect authors.
+- Prior work already processes multiple queries in one scan.
 
-## 다시 열 조건
+## Reopening conditions
 
-- 질의가 작고 연산이 무거운 가린 열람 방식을 쓴다. 회선은 통과하고 연산이 모자라게 된다. (확인하지 않은 생각이다)
-- 회선이 넉넉한 환경만을 대상으로 한다.
-- 전부 받을 수 없는 큰 기억에 한두 번만 묻는 쓰임(멀리 탐험하기)이 중심이 된다.
+- Use a private retrieval method with small queries and heavy computation, passing bandwidth while computation falls short. This idea is unverified.
+- Target only environments with ample bandwidth.
+- Center the use case of one or two queries to memory too large to fetch completely, for distant exploration.
 
-## 덧붙인 장치
+## Added mechanisms
 
-1. 경유 (네트워크 주소를 가리려고)
-2. 상호 봉사 (질의 폭주와 무임승차를 막으려고)
-3. 일정 박동 (통신량과 시각으로 박스를 찾는 것을 막으려고)
+1. Relaying, to hide network addresses.
+2. Mutual service, to prevent query flooding and free riding.
+3. Fixed heartbeat, to prevent locating boxes by traffic volume and timing.
 
-셋째를 더한 뒤에 회선이 감당하지 못한다는 것이 드러났다.
+After adding the third, the network was found unable to support it.

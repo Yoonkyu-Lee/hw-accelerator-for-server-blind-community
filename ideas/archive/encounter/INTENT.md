@@ -1,93 +1,93 @@
-# 만남의 맞대기 (encounter)
+# Encounter matching (encounter)
 
-따로 자란 두 기록이 만났을 때, 박스가 둘 사이의 이어짐을 상대가 아직 답할 수 있는 동안에 찾아낸다. 익명성은 이 분기의 일이 아니다.
+When two independently grown records meet, a box finds connections between them while the other person can still answer. Anonymity is not this branch's job.
 
-- **갈라진 곳**: 사용자가 과제문의 의식 3(현실의 신원을 특정할 수 없어야 한다)을 빼고 생각해 보자고 한 데서(2026-11-29). 익명성은 프로토콜로 얻는 성질이라는 것이 앞의 토론에서 나왔으므로(`DECISIONS.md` 58~60), 익명성 말고 다른 성질에서 개인의 가속기가 쓸모 있는 자리를 Astra와 세 차례 따졌다(`DECISIONS.md` 61~63).
-- **판정**: 닫음(2026-11-29). 다시 잰 첫 관문에서도 미리 적은 합격선(두 자료 모두에서 1.5배)에 못 미쳤다. 한 자료에서만 넘었다. 아래 "다시 잰 결과". 여기서 얻은 것은 과제문 `TASK.md`의 두 번째 시도(연산력 기반 정보 발굴)로 넘긴다. 다시 열 조건: 계기를 먼저 점검한 실험에서, 종류가 다른 관계 둘 이상에 대해 깊은 방식이 값싼 방식을 넘는다.
+- **Branch point:** the user asked to remove assignment principle 3, requiring real-world identity not be identifiable, and reconsider (2026-11-29). Earlier discussion found anonymity to be a property obtained through protocol (`DECISIONS.md` 58–60), so Astra and the orchestrator discussed three times where a personal accelerator could help another property (`DECISIONS.md` 61–63).
+- **Verdict:** closed (2026-11-29). Even the remeasured first gate missed the prewritten pass line requiring 1.5× on both datasets, passing on one only. See “Remeasurement” below. Transfer what was learned to the second attempt in `TASK.md`, computation-powered information discovery. Reopen if, in an experiment with an instrument checked first, the deep method exceeds cheap retrieval for at least two different relationship types.
 
-## 이 분기에 닿은 판단의 배경
+## Background to this branch
 
-익명성 쪽에서 세 번 무너지며 배운 것을 조건으로 놓고 시작했다. 무거운 일은 내가 쓰는 것이 아니라 내 박스를 지나가는 남의 것에 붙어야 한다. 미리 해 둘 수 없어야 한다. 연산을 건너뛰는 쪽이 이득을 보지 않아야 한다.
+Start with lessons from three failures on anonymity: heavy work must attach to others' content passing through my box rather than my own use; it must not be possible to precompute; skipping computation must not be advantageous.
 
-토론에서 부서진 것:
+Propositions broken during discussion:
 
-| 지휘의 명제 | 부순 것 |
+| Orchestrator's proposition | What broke it |
 |---|---|
-| 회선이 좁으면 생성 모형으로 줄여 넘겨야 한다 | 제목과 해시만 건네고 원문은 찾아가서 받으면 된다 |
-| 박스는 받은 것을 다시 말해서만 넘긴다(전해 들은 말의 규칙) | 원본을 그대로 넘기는 쪽이 싸고 좋다. 막으려면 증명이 든다 |
-| 규칙이 모형을 고정하면 모형이 회로가 된다 | 같은 입력에 같은 결과면 남의 결과를 복사하면 된다 |
-| 전역 색인이 없으면 맞대는 일이 박스마다 되풀이된다 | 발견은 근거와 함께 복사된다. 처음 맞댄 박스는 발견자일 뿐이다 |
-| 사람이 볼 다섯은 모든 쌍의 최상위여야 한다 | 사람이 바라는 것은 지금 물어볼 만한 질문이다. 첫 좋은 것을 바로 보이고 그 답으로 좁혀도 된다 |
+| A narrow link requires compression with a generative model | Send only title and hash, then fetch the original from its source |
+| A box forwards only by restating what it receives, the hearsay rule | Forwarding the original is cheaper and better; preventing it needs proof |
+| A rule fixing the model makes the model a circuit | If the same input yields the same result, copy another's result |
+| Without a global index, every box repeats matching | Discoveries are copied with evidence; the first matching box is merely the discoverer |
+| The five items a person sees must be the overall top five pairs | People want questions worth asking now; show the first good item immediately and narrow using its answer |
 
-남은 것:
+What remained:
 
-1. **"다시 말해야 건너간다"가 아니라 "다음 집에 가야만 생기는 말이 있다."** 원본은 복사해도 된다. 복사만으로는 그 동네의 기록과의 이어짐이 생기지 않는다. 연산을 했다는 증명이 필요 없다.
-2. **마감은 규칙이 아니라 "되물을 수 있을 때"에서 온다.** 박스가 두 사진의 간판을 맞춰 놓았을 때 사진을 가져온 사람이 아직 곁에 있으면 물어볼 수 있다. 그 답은 어느 색인에도 없고 전부 복사해도 생기지 않는다. 익명성 쪽에서 우리를 무너뜨린 "프로세서로도 된다, 늦을 뿐이다"가 여기서는 "늦으면 물어볼 사람이 가고 없다"가 된다.
-3. **"늦으면 좁다"는 정당하다.** 과제문의 의식 2(더 좋은 사양이 이점을 준다)에는 반드시 실패하는 마감이 필요 없다. 다만 재는 때는 사람이 기록을 여는 때다. 느린 박스가 그 전에 따라잡으면 차이는 없다.
+1. **Not “it crosses only if restated,” but “some things can only be said after reaching the next home.”** Originals may be copied; copying alone does not create connections to that neighborhood's records. Proof of computation is unnecessary.
+2. **The deadline comes from when follow-up is possible, not a rule.** If a box matches signs in two photos while the person who brought a photo is still nearby, one can ask. The answer is in no index and cannot arise from copying everything. “A processor can do it too, only slower,” which defeated anonymity designs, becomes “too late and the person is gone.”
+3. **“Slower means narrower” is legitimate.** Assignment principle 2, better specifications give an advantage, does not require a deadline that must fail. But measure when a person opens the record. If a slower box catches up beforehand, there is no difference.
 
-## 지키는 것
+## What is protected
 
-- 운영자와 플랫폼이 없다. 이어짐을 찾는 일은 두 기록이 모인 박스가 한다.
-- 발견에는 양쪽의 근거 자리가 붙는다. 다음 사람이 해석의 차이와 사실의 오류를 가릴 수 있다. 없는 것을 지어내는 것은 특징이 아니라 오류다.
+- No operator or platform. The box where both records meet finds connections.
+- Each discovery includes evidence locations on both sides, allowing the next person to distinguish interpretive differences from factual errors. Inventing absent things is an error, not a feature.
 
-## 고유의 특징으로 받아들이는 것
+## Accepted intrinsic features
 
-- 만나지 않은 두 동네 사이에는 아무리 빠른 칩도 이어짐을 만들지 못한다. 닿는 범위는 만남이 정하고, 칩은 한 번의 만남에서 건지는 것을 정한다.
-- 좋은 박스를 가진 사람이 더 많이 건진다. 건진 것은 양쪽 기록에 남아 이웃에게도 돌아가지만, 빠른 박스의 해석이 더 널리 퍼지는 것은 막지 못한다.
-- 익명성을 지키지 않는다.
+- No chip, however fast, can connect two neighborhoods that never meet. Encounters determine reach; the chip determines what is found in each encounter.
+- A person with a better box finds more. Discoveries remain in both records and reach neighbors, but faster boxes' interpretations spreading more widely cannot be prevented.
+- Anonymity is not protected.
 
-## 워크로드와 칩의 일
+## Workload and chip work
 
-- 워크로드: 내 기록과 상대의 기록 사이에서, 값싼 벡터의 닮음으로는 안 잡히는 관계(같은 일의 다른 증언, 반박, 사진 속 같은 간판)를 찾아 상대가 답할 수 있는 동안에 띄운다.
-- 칩의 일은 아직 정하지 않는다. 가지치기가 잘 되면 남는 일이 "서재 전체를 흘려 읽기"가 아니라 "흩어진 소수 후보의 낱말 단위 벡터를 가져오기"일 수 있고, 그러면 칩을 정하는 것은 곱셈기 수가 아니라 메모리의 배치다. `blind-shelf`의 흘림 줄 뼈대를 잇는지는 측정 뒤에 정한다.
-- 잣대: 같은 만남, 같은 검토 시간, 같은 에너지에서 사람이 근거를 확인하고 남긴 서로 다른 새 이어짐의 수. 그리고 첫 쓸 만한 후보가 뜰 때까지의 시간.
+- Workload: find relationships between my and the other person's records missed by cheap vector similarity, such as different testimony about the same event, rebuttals, or the same sign in photographs, and display them while the other person can answer.
+- Chip work is not yet chosen. Effective pruning might leave “fetch token-level vectors of a few scattered candidates” instead of “stream the entire library”; memory layout, not multiplier count, would then determine the chip. Decide after measurement whether to continue the `blind-shelf` streaming-lane skeleton.
+- Metrics: number of distinct new connections a person verifies against evidence and retains under the same encounter, review time, and energy; and time to first useful candidate.
 
-## 실험의 차례 (칩보다 먼저)
+## Experiment order (before the chip)
 
-1. **좋은 쌍이 있는가.** 공개 자료 SciFact에서 한쪽은 주장 여럿, 다른 쪽은 논문 초록 여럿으로 묶고, 만남 전체에 검토 예산 다섯 건을 준다. 값싼 순위, 낱말 단위 벡터의 늦은 상호작용, 쌍을 함께 읽는 모형을 견줘 깊은 방식만 건진 반박에서 값싼 방식만 건진 것을 뺀다. 이득이 없으면 닫는다.
-2. **제때 보이는가.** 작은 두 서재는 모든 쌍을 채점해 가지치기가 놓친 것을 본다. 큰 서재는 후보 예산을 늘리며 첫 쓸 만한 후보까지의 시간과 시점마다 건진 수를 잰다. 값싼 결과를 먼저 띄우고 뒤에서 다시 매기는 방식도 넣는다. 가지치기의 기준선은 이미 있는 구현(PLAID 등)이다.
-3. **어디가 느린가.** 이득이 남은 방식만 프로세서, 내장 그래픽, 신경망 장치에서 만남 한 번 전체로 잰다(색인 주고받기, 후보 만들기, 벡터 읽기, 장치로 옮기기, 채점, 첫 표시). 그 뒤에 쌍당 시간을 가른다.
+1. **Are there good pairs?** In public SciFact data, group several claims on one side and paper abstracts on the other, with five reviews for the whole encounter. Compare cheap ranking, token-vector late interaction, and a pair-reading model. Subtract rebuttals found only by the cheap method from those found only by deep methods. Close if there is no gain.
+2. **Are they shown in time?** Score all pairs in two small libraries to find what pruning missed. In large libraries, increase candidate budgets and measure time to first useful candidate and number found over time. Include showing cheap results first and reranking in the background. Pruning baselines use existing implementations such as PLAID.
+3. **What is slow?** For methods retaining a gain, measure the whole encounter on processor, integrated graphics, and neural device: index exchange, candidate generation, vector reads, device transfer, scoring, and first display. Then split per-pair time.
 
-합격선은 재기 전에 `TODO.md`에 숫자로 적는다.
+Write numerical pass lines in `TODO.md` before measurement.
 
-## 첫 실험의 결과 (측정: Core Ultra 9 185H, 공개 자료 SciFact, 원본은 `work/견적/만남/`)
+## First experiment (measured: Core Ultra 9 185H, public SciFact data; source `work/견적/만남/`)
 
-합격선은 재기 전에 정했다. 만남마다 다섯 쌍을 고를 때 깊은 방식이 건진 정답 이어짐이 값싼 방식의 1.5배 이상.
+The prewritten pass line: when choosing five pairs per encounter, deep methods find at least 1.5× as many correct connections as cheap retrieval.
 
-| 방식 | 건진 정답 (만남 50개, 250자리) | 값싼 쪽 대비 |
+| Method | Correct answers found (50 encounters, 250 slots) | Relative to cheap |
 |---|---|---|
-| 값싼 방식 (벡터 하나의 닮음) | 245 | 1.00 |
-| 쌍을 함께 읽는 모형 | 244 | 0.99 |
-| 낱말 단위 벡터의 늦은 상호작용 | 197 | 0.76 |
-| 반박과 지지를 가리는 모형 | 58 | 0.22 |
+| Cheap retrieval (single-vector similarity) | 245 | 1.00 |
+| Pair-reading model | 244 | 0.99 |
+| Token-vector late interaction | 197 | 0.76 |
+| Model distinguishing rebuttal and support | 58 | 0.22 |
 
-- **합격선에 못 미쳤다.**
-- **그러나 이 실험은 가릴 수 없는 짜임이었다.** 값싼 방식이 250자리 가운데 245자리를 이미 정답으로 채워서 1.5배는 처음부터 닿을 수 없었다. 지휘가 만남마다 정답 쌍을 너무 많이 넣었고, SciFact의 주장은 초록을 보고 쓴 문장이라 말이 겹쳐 벡터의 닮음에 유리하다. 깊은 방식이 쓸모없다는 증거도, 쓸모 있다는 증거도 아니다.
-- 쌍을 함께 읽는 모형과 값싼 방식은 건진 수가 같지만 서로 다른 쌍을 건졌다(한쪽만 건진 것이 142와 143, 둘 다 건진 것이 102).
-- 쌍당 시간(프로세서): 쌍을 함께 읽는 모형 7.8 ms, 늦은 상호작용 약 0.08 ms, 반박을 가리는 모형 47.7 ms.
+- **Missed the pass line.**
+- **But this design could not discriminate.** Cheap retrieval already filled 245 of 250 slots correctly, making 1.5× unreachable from the outset. The orchestrator put too many correct pairs in each encounter, and SciFact claims were written from abstracts, so wording overlap favored vector similarity. This is evidence neither that deep methods are useful nor that they are useless.
+- The pair-reading and cheap methods found equal counts but different pairs: 142 and 143 unique to each, 102 found by both.
+- Processor time per pair: pair-reading model 7.8 ms, late interaction about 0.08 ms, rebuttal model 47.7 ms.
 
-## 다시 잰 결과 (측정: 같은 노트북, 원본은 `work/견적/만남2/`)
+## Remeasurement (measured: same laptop; source `work/견적/만남2/`)
 
-바꾼 것은 둘이다. 만남마다 쌍 만 개 가운데 정답을 3쌍으로 드물게 하고 헷갈릴 만한 것을 섞었다. 말이 겹치지 않는 자료(주장과 반론을 짝지은 ArguAna)를 한 조건 더했다. 합격선과 무효 조건은 다시 재기 전에 적었다(`DECISIONS.md` 65).
+Two changes: only three correct pairs among 10,000 per encounter, mixed with confusing alternatives; and a second condition, ArguAna claim–counterargument pairs without wording overlap. Pass line and invalidity condition were written before remeasurement (`DECISIONS.md` 65).
 
-| 자료 | 값싼 방식이 건진 정답 | 두 항목을 함께 읽는 모형 | 배수 | 함께 읽는 쪽이 같거나 많은 만남 | 판정 |
+| Dataset | Correct answers, cheap | Pair-reading model | Ratio | Encounters with pair-reading equal or better | Verdict |
 |---|---|---|---|---|---|
-| SciFact | 150 가운데 37 | 63 | 1.70 | 50 가운데 48 | 넘음 |
-| ArguAna | 150 가운데 1 | 1 | 1.00 | 50 가운데 49 | 못 넘음 |
+| SciFact | 37 of 150 | 63 | 1.70 | 48 of 50 | Passed |
+| ArguAna | 1 of 150 | 1 | 1.00 | 49 of 50 | Failed |
 
-- **합격선(두 자료 모두)에 못 미쳤다.** 미리 적은 대로 분기를 닫는다.
-- SciFact에서는 깊게 읽는 쪽이 뚜렷이 더 건졌다. 값싼 방식만 건진 것이 4, 함께 읽는 모형만 건진 것이 32, 둘 다 건진 것이 36이다.
-- ArguAna에서는 두 방식 모두 바닥에 붙었다. 정답은 값싼 후보의 상위 10개 안에 98% 들어 있었는데, 만남 전체에서 다섯을 고를 때 어느 방식도 그것을 위로 올리지 못했다. 쓴 모형이 "반론"이라는 관계를 배운 적이 없다. 이번에는 계기가 반대쪽(바닥)으로 망가졌고, 무효 조건은 천장만 적어 두었다.
-- 늦은 상호작용은 SciFact에서 값싼 방식보다 나빴다(23 대 37).
-- 쌍 하나를 함께 읽는 시간은 프로세서로 21~45 ms다. 만남 하나(상위 10개씩 다시 매김)에 8~12초다.
+- **Missed the pass line requiring both datasets to pass.** Close as prewritten.
+- On SciFact, deep reading found clearly more: four found only cheaply, 32 only by the pair-reading model, and 36 by both.
+- On ArguAna, both methods hit the floor. Correct answers were in the cheap candidate top 10 in 98% of cases, but neither method promoted them when selecting five across the encounter. The model had never learned the counterargument relationship. This time the instrument broke at the floor; the invalidity condition had covered only the ceiling.
+- Late interaction was worse than cheap retrieval on SciFact (23 versus 37).
+- Processor time for one pair read jointly is 21–45 ms. One encounter reranking the top 10 each takes 8–12 seconds.
 
-## 알려진 약점
+## Known weaknesses
 
-- 되물을 수 있는 만남이 얼마나 흔한지 모른다. 드물면 좋은 기능일 수는 있어도 늘 켜 둔 전용 칩의 근거는 약하다. 작은 현장 관찰이 따로 필요하다.
-- 값싼 검색이 물어볼 만한 것을 이미 충분히 잘 고르면 깊은 맞대기도 칩도 필요 없다.
-- 휴대폰의 신경망 장치가 대화의 속도로 이 일을 하면 새 칩의 몫은 에너지와 값이다.
-- SciFact는 근거가 맞는지는 가려 주지만 "되물어서 새 답을 얻는 값"은 재지 못한다.
+- It is unknown how common encounters permitting follow-up are. If rare, this could be a useful feature but weak justification for an always-on dedicated chip. Small field observation is needed separately.
+- If cheap retrieval already selects enough things worth asking, neither deep matching nor a chip is needed.
+- If a phone NPU does this at conversation speed, only energy and cost remain for a new chip.
+- SciFact distinguishes correct evidence but cannot measure the value of getting a new answer by follow-up.
 
-## 덧붙인 장치
+## Added mechanisms
 
-없음.
+None.

@@ -1,61 +1,61 @@
-# 눈먼 봉사 박스 (blind-host)
+# Blind serving box (blind-host)
 
-가속기는 모든 이용자의 박스가 아니라, 남에게 큰 자료를 내주는 박스에 둔다. 그 박스는 누가 무엇을 찾고 받아 갔는지 모른다.
+Put the accelerator not in every user's box but in a box serving large amounts of data to others. That box does not know who searched for and fetched what.
 
-- **갈라진 곳**: `blind-shelf`의 판정(칩이 필요하다는 주장이 서지 않았다)과, 그 뒤 Astra와 한 이론 토론 다섯 차례(`DECISIONS.md` 58~60)에서. 의도가 달라져서 새 분기다. `blind-shelf`는 모든 박스에 칩을 두었고 이 분기는 봉사하는 박스에만 둔다.
-- **판정**: 후보(2026-11-29). 코드가 없다. 아래 두 관문을 지나기 전에는 칩을 만들지 않는다.
+- **Branch point:** the `blind-shelf` verdict that the chip-need claim failed, and five subsequent theoretical discussions with Astra (`DECISIONS.md` 58–60). Intent changes, so this is a new branch: `blind-shelf` put chips in all boxes; this branch puts them only in serving boxes.
+- **Verdict:** candidate (2026-11-29). No code. Build no chip before passing the two gates below.
 
-## 이 분기에 닿은 판단의 배경
+## Background to this branch
 
-같은 주제로 세 번 무너졌다. 까닭을 묶으면 이렇다.
+Three attempts on the same topic failed, for these combined reasons:
 
-| 시도 | 가속하려던 것 | 무너진 까닭 |
+| Attempt | What was to be accelerated | Why it failed |
 |---|---|---|
-| 앞선 프로젝트 | 익명 자격 증명의 검증(스팸 홍수) | 연결 한도라는 프로토콜이 홍수를 막았다 |
-| `blind-shelf` | 눈 가린 찾기와 받기 | 통째로 받기와 다른 계열의 방식이 더 쌌다. 칩은 조회 한 건의 절반만 맡았고 노트북과 견줬다 |
-| 조사 | 칩이 신원의 뿌리, 증명의 생성 | 이미 있는 보안 칩의 일이고 제조사가 운영자가 된다. 증명 생성은 노트북으로 0.4~1.2초다(측정) |
+| Previous project | Anonymous-credential verification during a spam flood | A connection-limit protocol stopped the flood |
+| `blind-shelf` | Blind search and retrieval | Fetch-all and another family of methods were cheaper. The chip handled only half a lookup and was compared with a laptop |
+| Research | Chip as identity root, proof generation | Existing security chips do this and make the manufacturer an operator. Proof generation takes 0.4–1.2 seconds on a laptop (measured) |
 
-토론에서 남은 것은 셋이다.
+Three things remained from discussion:
 
-1. 작성자를 숨길 때의 하한은 연산이 아니라 송신에 걸린다. 후보가 k집이면 k집이 모두 보내야 한다. 작성자 쪽에는 가속기의 자리가 없다.
-2. 준비(복사본, 미리 나눈 열쇠, 힌트)와 관계(아는 사람 사이의 줄)가 무거운 연산을 대부분 지운다. 지워지지 않는 것은 **일을 맡은 쪽이 곧 숨길 상대**일 때다. 눈 가린 조회, 두 모임의 비공개 명단 대조, 집계가 그런 일이다.
-3. 그 일은 한 사람이 일으킨 사건의 수가 아니라 **보관하는 박스에 모이는 요청의 수**에 붙는다. 독자 한 명은 복사본의 값을 회수할 만큼 자주 오지 않는데, 보관하는 박스는 여러 독자의 요청을 합치면 계속 바쁜 구간이 있을 수 있다. 그 구간이 이 분기의 자리다.
+1. The lower bound for hiding an author depends on sending, not computation. If k homes are candidates, all k must send. There is no accelerator role on the author's side.
+2. Preparation (copies, pre-shared keys, hints) and relationships (links between acquaintances) eliminate most heavy computation. What remains is when **the party performing the work is also the party from whom it must be hidden**: blind lookup, private matching of two groups' rosters, and aggregation.
+3. The work scales not with one person's events but with **requests accumulating at the custodian box**. One reader may visit too rarely to repay a copy, but a custodian aggregating many readers' requests may stay busy. That region is this branch's opportunity.
 
-사용자가 따로 말한 노선("명목상 운영자가 있되 이용자의 활동에 절대적으로 눈먼 것")이 같은 곳에 닿는다. 처음 문장의 "Server-Blind"가 본래 뜻(서버가 있되 못 본다)으로 돌아온다.
+The user's separately stated direction, “a nominal operator absolutely blind to user activity,” reaches the same place. “Server-Blind” in the opening title returns to its original meaning: a server exists but cannot see.
 
-## 지키는 것
+## What is protected
 
-- 봉사하는 박스는 독자가 그 서재에서 무엇을 찾았는지, 무엇을 받아 갔는지 모른다. 암호의 가정으로 성립한다.
-- 봉사하는 박스에 특권이 없다. 누구나 그런 박스가 될 수 있고, 독자는 여러 박스 가운데 고를 수 있다.
+- A serving box does not know what a reader searched for or fetched from its library. This holds under cryptographic assumptions.
+- Serving boxes have no privilege. Anyone can become one, and readers can choose among boxes.
 
-## 고유의 특징으로 받아들이는 것
+## Accepted intrinsic features
 
-- 누가 어느 봉사 박스에 찾아오는지는 보인다. 숨기는 것은 그 안에서의 선택뿐이다. 희귀한 주제만 다루는 박스에 찾아가면 방문만으로 관심사가 드러난다.
-- 낯선 사람이 내 현실의 신원을 알 수 없다는 약속은 이 분기가 지키지 않는다. 그것은 연결의 모양(아는 사람끼리만 잇기)이나 다른 수단의 몫이다.
-- 칩은 "모든 이용자"가 아니라 "봉사하려는 이용자"가 산다.
-- 제목의 "On-Device"가 맞지 않게 된다.
+- Who visits which serving box is visible. Only the selection inside it is hidden. Visiting a box on a rare topic exposes interest through the visit alone.
+- This branch does not protect the promise that strangers cannot discover my real-world identity. That belongs to the connection structure, such as links only among acquaintances, or another means.
+- The chip is bought by users wishing to serve, not all users.
+- “On-Device” in the title no longer fits.
 
-## 워크로드와 칩의 일
+## Workload and chip work
 
-- 워크로드는 `blind-shelf`와 같다. 눈 가린 찾기와 받기다. 다른 것은 셋이다. 칩이 조회 한 건의 흐름 전체(펼치기, 훑기, 접기, 싸기)를 맡는다. 견주는 상대가 노트북이 아니라 늘 켜 두는 저전력 기기다. 잣대가 응답 시간이 아니라 박스 전체의 건당 에너지와 마감을 지킨 요청의 비율이다.
-- 데이터센터용 선행(IVE: 질의 128개 묶음, 고대역 메모리, 수백 W)이 있다. 이 분기가 보는 것은 그 아래다. 집이나 동아리가 돌리는 박스, 수 W, 저장 장치에서 흘려 읽기, 작은 묶음, 자주 바뀌는 자료.
-- `blind-shelf`의 정답 모델과 흘림 줄 RTL을 쓰려면 복사해 온다. 분기끼리 나눠 쓰지 않는다.
+- The workload is the same as `blind-shelf`: blind search and retrieval. Three differences: the chip handles the whole lookup flow (expand, scan, fold, pack); the comparator is an always-on low-power device, not a laptop; and metrics are whole-box energy per request and fraction meeting deadlines, not response time.
+- There is data-center prior work (IVE: batches of 128 queries, high-bandwidth memory, hundreds of watts). This branch looks below it: home or club boxes, a few watts, streaming from storage, small batches, frequently changing data.
+- Copy the `blind-shelf` golden model and streaming RTL if needed. Branches do not share code.
 
-## 관문 (칩보다 먼저)
+## Gates (before the chip)
 
-실제 서재 하나의 이용 기록을 재생한다. 필요한 것은 서재 크기, 실제로 바뀐 바이트, 독자마다의 방문과 조회 수, 요청이 도착한 시각이다.
+Replay one real library's usage trace. Required: library size, bytes actually changed, each reader's visits and lookups, and request arrival times.
 
-1. **복사를 이기는가.** 독자마다 "첫 복사와 그 뒤의 증분 동기화"의 바이트를 눈 가린 조회의 바이트(처음 준비, 갱신, 질의와 응답)와 견준다. 찾기라면 "색인만 복제하고 본문만 눈 가리고 받기"도 넣는다. 복사가 이기면 분기를 닫는다.
-2. **실리콘이 메울 차이가 있는가.** 저전력 기기에서 가장 싼 범용 구현(다른 계열의 PIR 포함)이 마감을 맞추는지 재고, 암호 계산을 0초로 둔 이상적인 칩이 맞추는지 본다. 범용 기기가 이미 맞추거나 이상적인 칩도 못 맞추면 닫는다. 두 경계 사이에 실제 요청이 남아야 칩을 만든다.
+1. **Does it beat copying?** Compare bytes per reader for first copy plus incremental synchronization against blind lookup including initial setup, updates, queries, and responses. For search, also include replicating only the index and blindly retrieving bodies. Close if copying wins.
+2. **Is there a gap for silicon to fill?** Measure whether the cheapest general implementation on a low-power device, including other PIR families, meets deadlines; test whether an ideal chip with zero-time cryptographic computation meets them. Close if the general device already succeeds or even the ideal chip fails. Actual requests must remain between the two bounds before building a chip.
 
-합격선은 재기 전에 `TODO.md`에 숫자로 적는다.
+Write numerical pass lines in `TODO.md` before measuring.
 
-## 알려진 약점
+## Known weaknesses
 
-- 누가 언제 무엇을 읽었는지는 본래 공개되지 않는 자료다. 공개된 이용 기록을 못 구하면 읽는 쪽을 발표된 분포로 흉내 내야 하고, 그 흉내가 결과를 정하게 된다. `blind-shelf`의 쓸모지도가 가졌던 약점이다.
-- 자료가 "통째로 받기에는 크고 데이터센터에 두기에는 작은" 구간이 실제로 있는지 모른다.
-- 다른 계열의 PIR(SimplePIR, YPIR)이 저전력 프로세서에서 얼마나 빠른지 잰 적이 없다. 같은 노트북에서는 코어 하나로 서재 1 GiB에 약 0.07초였다(예비 측정).
+- Who read what and when is not normally public. If public usage traces cannot be obtained, simulate readers from published distributions, and that simulation will determine the result. This was a weakness of the `blind-shelf` usefulness map.
+- It is unknown whether a real region exists where data is “too large to fetch entirely but too small for a data center.”
+- Other PIR families, SimplePIR and YPIR, have not been measured on low-power processors. On the same laptop, one core took about 0.07 seconds for a 1 GiB library (preliminary measured).
 
-## 덧붙인 장치
+## Added mechanisms
 
-없음.
+None.

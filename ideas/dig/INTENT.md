@@ -1,59 +1,59 @@
-# 연산력으로 파는 발굴 (dig)
+# Discovery powered by computation (dig)
 
-내 기기가 내 기준으로 원본을 직접 깊게 읽어, 남이 골라 주지 않은 것을 건진다. 연산을 더 쓸수록 같은 정보에서 더 건진다. 이것을 정보의 해상도라 부른다. 칩은 손에 드는 기기 안에서 그 해상도를 올린다.
+My device directly and deeply reads original sources against my criteria, finding things no one else selected for me. More computation extracts more from the same information. This is information resolution. A chip inside a handheld device increases that resolution.
 
-- **갈라진 곳**: 같은 주제의 세 번의 실패(`DECISIONS.md` 1~57)와 Astra와의 두 토론(58~63), 닫은 `encounter`의 첫 관문(64~67)에서. 사용자가 주제를 "연산력 기반 정보 발굴"로 정하고 과제문 `TASK.md`를 두 번째 시도의 판으로 고쳤다(68). 익명성을 목표에서 내린 것이 앞의 분기들과 다르다.
-- **판정**: 워크로드는 섰고 칩의 주장은 서지 않았다(2026-11-30, `DECISIONS.md` 128). 깊게 읽으면 더 건진다는 것은 측정으로 섰다(첫 관문 통과). 칩은 모듈 열둘과 층 하나가 정답과 비트까지 같으나, 미리 적은 기대 사양(2 W에서 초당 100쌍)에 못 미치고(초당 1.8쌍쯤, 추정) 노트북의 내장 그래픽보다 느리며 에너지로도 낫다고 할 수 없다. 막는 것은 메모리다. 숫자는 `report/attempt3-deep-reading-report.md`. 다시 볼 조건: 활성값을 칩 안에서 돌려 쓰는 고리의 차례(타일)와 줄의 수를 다시 잡은 설계가 바닥셈으로 내장 그래픽의 증분 에너지보다 뚜렷이 작다.
+- **Branch point:** three failures on the same topic (`DECISIONS.md` 1–57), two discussions with Astra (58–63), and the first gate of the closed `encounter` branch (64–67). The user chose “computation-powered information discovery” and revised assignment `TASK.md` for the second attempt (68). Unlike preceding branches, anonymity is no longer a goal.
+- **Verdict:** the workload held, but the chip claim did not (2026-11-30, `DECISIONS.md` 128). Measurement established that deeper reading finds more; the first gate passed. Twelve chip modules and one layer match the golden model bit for bit, but the chip misses the prewritten expected specification of 100 pairs/s at 2 W (about 1.8 pairs/s, estimated), is slower than laptop integrated graphics, and cannot be claimed better on energy. Memory is the bottleneck. Numbers: `report/attempt3-deep-reading-report.md`. Revisit if a design with revised tiling order for on-chip activation reuse and revised lane count has bottom-up estimated energy clearly below the incremental energy of integrated graphics.
 
-## 지키는 것
+## What is protected
 
-- 무엇을 찾는지, 무엇을 읽었는지, 내 기준이 무엇인지는 내 기기 밖으로 나가지 않는다. 발굴을 기기 안에서 하기 때문에 구조에서 나온다. 남의 기기나 서버에 발굴을 맡기는 최적화는 하지 않는다.
-- 좋은 하드웨어는 발언권을 주지 않는다. 같은 정보에서 더 건지게 할 뿐이다. 읽기와 쓰기에는 가속기가 필요 없다.
-- 발굴한 것에는 원문의 자리가 붙는다. 없는 것을 지어내는 것은 특징이 아니라 오류다.
+- What I search for, what I read, and my criteria never leave my device. This follows structurally from on-device discovery. Do not optimize by outsourcing discovery to another device or server.
+- Better hardware does not confer a greater voice. It only extracts more from the same information. Reading and writing require no accelerator.
+- Discoveries include the source locations. Inventing things that are absent is an error, not a feature.
 
-## 고유의 특징으로 받아들이는 것
+## Accepted intrinsic features
 
-- 사양이 다르면 같은 원본에서 얻는 것이 다르다. 이것이 목표다.
-- 내 기기의 작은 모형은 서버의 큰 모형보다 한 건을 덜 잘 읽는다. 대신 많이, 내 기준으로, 한도 없이 읽는다. 어느 쪽이 더 건지는지는 재서 적는다.
-- 원본은 기기에 받아 둔 것까지다. 받아 두지 않은 것은 발굴하지 못한다.
-- 익명성은 지키지 않는다.
+- Different specifications extract different amounts from the same sources. This is the goal.
+- A small on-device model reads an individual item less well than a large server model, but reads many, against my criteria, without a limit. Measure and report which finds more.
+- Sources are limited to what has been stored on the device. Unstored material cannot be discovered.
+- Anonymity is not protected.
 
-## 목표 기기와 기대 사양
+## Target device and expected specification
 
-- 목표 기기는 태블릿 체급이다. 까닭: 긴 글을 읽고 조사하는 쓰임과 맞고, 스마트폰보다 전력 여유가 있어 해상도의 차이를 보이기 쉽다.
-- 전력 예산과 이용자가 기대하는 깊이(몇 건을 얼마 안에 깊게 읽는가)는 워크로드를 갈라 잰 뒤 숫자로 적는다. 견주는 상대는 같은 체급의 범용 프로세서와 같은 체급에 지금 들어 있는 신경망 장치다.
-- 데스크톱의 그래픽 장치로 된다는 것은 반박이 아니라 목표 사양의 근거다.
+- Target a tablet-class device: it suits reading and researching long documents and has more power headroom than a smartphone, making resolution differences easier to show.
+- Write numerical power budget and expected depth, how many candidates are deeply read in how long, after measuring workload components. Compare a general-purpose processor and neural device currently in the same class.
+- A desktop graphics device accomplishing it is evidence for the target specification, not a refutation.
 
-## 워크로드와 칩의 일
+## Workload and chip work
 
-- 워크로드는 넷으로 가른다. 글을 벡터로 바꾸기, 색인 훑기, 질의와 글을 함께 깊게 읽기, 작은 언어 모형으로 읽기. 무엇이 시간과 전력을 먹는지 재기 전에는 칩의 일을 정하지 않는다.
-- 앞선 견적(닫은 `encounter`): 깊게 읽기는 쌍 하나에 노트북의 프로세서로 21~45 ms다(측정).
+- Split the workload into four: embedding text, scanning an index, deeply reading a query and document together, and reading with a small language model. Do not choose chip work before measuring what consumes time and power.
+- Earlier estimate (closed `encounter`): deep reading takes 21–45 ms per pair on a laptop processor (measured).
 
-## 관문 (칩보다 먼저, 차례대로)
+## Gates (in order, before the chip)
 
-1. **깊게 볼수록 더 건지는가.** 계기부터 점검한다(값싼 방식이 천장에도 바닥에도 붙지 않는 자료인가). 자료 둘 이상, 관계의 종류 둘 이상. 합격선은 계기를 점검한 뒤, 결과를 보기 전에 `TODO.md`에 적는다.
-2. **무엇이 시간과 전력을 먹는가.** 워크로드를 갈라 재고 목표 기기의 기대 사양을 숫자로 적는다.
-3. **칩.** 정답 모델, 정답과 비트까지 같은 RTL, 합성. 같은 체급의 장치와 같은 경계에서 견준다.
-4. **해상도의 지도.** 원본 크기 셋, 기기 등급 셋 이상에서 같은 전력과 기다림에 얻는 것이 어떻게 달라지는가. 칩에 불리한 칸을 빼지 않는다.
+1. **Does deeper reading find more?** Check the instrument first: data where cheap retrieval is neither at ceiling nor floor. At least two datasets and two relationship types. Record pass lines in `TODO.md` after checking the instrument and before results.
+2. **What consumes time and power?** Measure workload parts and write numerical target-device specifications.
+3. **Chip.** Golden model, bit-exact RTL, synthesis. Compare same-class devices at the same boundary.
+4. **Resolution map.** How do outcomes at the same power and wait differ across three source sizes and at least three device classes? Do not omit cells unfavorable to the chip.
 
-## 첫 관문의 결과 (측정: Core Ultra 9 185H, 물음 100개씩, 원본은 `work/측정/dig/2026-11-29-첫관문/`)
+## First-gate results (measured: Core Ultra 9 185H, 100 queries each, source `work/측정/dig/2026-11-29-첫관문/`)
 
-합격선과 판정에 쓰는 구성은 깊은 방식의 결과를 보기 전에 적었다(`TODO.md`, `DECISIONS.md` 78). 품질은 nDCG@10이다. 입력은 256토큰에서 잘랐다.
+Pass lines and verdict configuration were written before seeing deep-method results (`TODO.md`, `DECISIONS.md` 78). Quality is nDCG@10. Inputs were truncated at 256 tokens.
 
-| 자료 | 관계 | 값싼 방식 | 작은 모형으로 100건 | 중간 모형으로 100건 | 중간 대 값싼 | 중간 대 작은 |
+| Dataset | Relationship | Cheap retrieval | Small model, 100 | Medium model, 100 | Medium vs. cheap | Medium vs. small |
 |---|---|---|---|---|---|---|
-| fiqa | 물음과 답 | 0.343 | 0.326 | 0.441 | +28.7% | +0.114 |
-| webmasters | 같은 물음 찾기 | 0.415 | 0.373 | 0.452 | +8.9% | +0.079 |
-| scifact | 주장의 근거 | 0.738 | 0.695 | 0.761 | +3.0% | +0.066 |
-| arguana | 주장과 반론 | 0.454 | 0.472 | 0.613 | +34.9% | +0.141 |
+| fiqa | Question and answer | 0.343 | 0.326 | 0.441 | +28.7% | +0.114 |
+| webmasters | Find same question | 0.415 | 0.373 | 0.452 | +8.9% | +0.079 |
+| scifact | Evidence for a claim | 0.738 | 0.695 | 0.761 | +3.0% | +0.066 |
+| arguana | Claim and counterargument | 0.454 | 0.472 | 0.613 | +34.9% | +0.141 |
 
-- **통과.** (가) 중간 모형이 값싼 방식보다 상대 10% 이상 높고 95% 구간이 0을 넘는 자료가 둘(fiqa, arguana, 관계가 다르다). (나) 중간 모형이 작은 모형보다 높고 구간이 0을 넘는 자료가 넷 모두.
-- **작은 모형(2천만 매개변수)은 값싼 방식보다 못한 자료가 셋이다.** 깊게 읽는 것 자체가 아니라 충분히 큰 모형으로 읽는 것이 값을 한다. 칩은 중간 모형(1억 5천만 매개변수, 22층)을 읽어야 한다.
-- 중간 모형은 읽는 후보를 10건에서 100건으로 늘릴수록 올랐다(fiqa 0.384 → 0.428 → 0.441, arguana 0.565 → 0.583 → 0.613). 작은 모형은 늘릴수록 내려갔다.
-- 불리하다고 알려진 자료(arguana)에서 중간 모형이 가장 크게 올랐다. 선행 보고와 다르다. 물음이 긴 글이라 256토큰에서 96%가 잘린 채로 잰 값이다.
-- 큰 모형(5억 7천만)은 물음 30개로만 쟀고 중간 모형보다 낫지 않았다(fiqa에서 30건 기준 0.373 대 0.384).
-- 중간 모형의 쌍당 시간은 실험 중 프로세서로 28~38 ms였다(다른 일과 겹쳐 잰 참고값).
+- **Passed.** (a) On two datasets, fiqa and arguana with different relationships, the medium model is at least 10% higher relative to cheap retrieval and the 95% interval exceeds zero. (b) The medium model exceeds the small model with the interval above zero on all four.
+- **The small 20-million-parameter model is worse than cheap retrieval on three datasets.** Value comes from reading with a sufficiently large model, not deep reading itself. The chip must read the medium model (150 million parameters, 22 layers).
+- The medium model improved as candidates increased from 10 to 100 (fiqa 0.384 → 0.428 → 0.441, arguana 0.565 → 0.583 → 0.613). The small model declined with more candidates.
+- The medium model improved most on arguana, known to be unfavorable, contrary to earlier reports. Queries are long text; 96% were truncated at 256 tokens in this measurement.
+- The large 570-million-parameter model was measured on only 30 queries and was no better than the medium model (fiqa, 30 candidates: 0.373 versus 0.384).
+- Medium-model pair time on processor during the experiment was 28–38 ms (reference values measured concurrently with other work).
 
-## 덧붙인 장치
+## Added mechanisms
 
-- **토큰마다의 밀기**(`DECISIONS.md` 122): 사상에 들어가는 값을 토큰마다 최댓값에 맞춰 0~9자리 밀어 8비트로 줄이고, 내적 뒤에 되민다. 막으려는 것: 중간 모형이 8비트 활성값에서 무너져 곱의 95%가 16×8이 되는 것. 이 장치로 곱의 84%가 8×8로 돌아온다(어림, 품질은 세 합격선을 넘음, 측정). 곱셈기는 늘지 않는다.
+- **Per-token shifting** (`DECISIONS.md` 122): shift projection inputs 0–9 positions based on each token's maximum to reduce them to 8 bits, then shift back after the dot product. Prevents the medium model collapsing with 8-bit activations, which otherwise makes 95% of multiplications 16×8. This returns 84% of multiplications to 8×8 (rough; quality passed three pass lines, measured). No extra multiplier.

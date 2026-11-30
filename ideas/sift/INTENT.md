@@ -1,46 +1,46 @@
-# 고르는 칩 (sift)
+# Selection chip (sift)
 
-글마다 받아 둘 때 저장해 둔 토큰 벡터를 훑어 물음과 견주고 위 몇 건을 고른다. 칩은 글을 읽지 않고 고른다.
+Scan token vectors stored for each document at ingestion, compare them to a query, and select the top few. The chip selects without reading text.
 
-- **갈라진 곳**: `dig`의 판정(`DECISIONS.md` 128)과 거기서 잰 두 가지에서. 받아 둘 때 만든 토큰 벡터만으로 자료 넷 가운데 셋에서 깊게 읽기 100건보다 높았다(측정, 118). 그리고 `dig`의 칩을 막은 것은 연산이 아니라 자료의 이동이었다(127). 워크로드가 달라지므로 새 분기다. 제안서가 RTL 후보로 적어 둔 "흐르는 위 k건 고르기"가 이것이다.
-- **판정**: 닫음(2026-11-30, `DECISIONS.md` 135). 첫 관문에서 닫았다. 프로세서로 넉넉하다. 칩은 쓰지 않았고, 남은 코드는 프로세서의 기준선(`bench/`)뿐이다. 다시 열 조건: 색인이 메모리에 들지 않는 크기(수 GB 이상)에서, 저장 장치를 읽는 값까지 넣은 같은 경계로, 품질을 지키는 걸러내기까지 쓴 프로세서보다 바닥셈의 칩이 5배 이상 낫다.
+- **Branch point:** the `dig` verdict (`DECISIONS.md` 128) and two findings there. Ingestion-time token vectors alone exceeded 100 deep reads on three of four datasets (measured, 118). Data movement, not computation, bottlenecked the `dig` chip (127). The workload changes, so this is a new branch. It is the proposal's RTL candidate “streaming top-k selection.”
+- **Verdict:** closed (2026-11-30, `DECISIONS.md` 135) at the first gate. A processor is sufficient. No chip was written; remaining code is the processor baseline (`bench/`). Reopen if, for an index too large to fit in memory (several GB or more), a bottom-up chip estimate is at least 5× better at the same boundary including storage reads than a processor using quality-preserving filtering.
 
-## 첫 관문의 결과 (측정: Core Ultra 9 185H, 물음 하나 32토큰, 글 십만 건의 int8 토큰 벡터 2.44 GB, 원본은 `work/측정/sift/`)
+## First-gate results (measured: Core Ultra 9 185H, one 32-token query, 2.44 GB of int8 token vectors for 100,000 documents; source `work/측정/sift/`)
 
-| 프로세서의 구현 | 색인이 메모리에 있을 때 | 판정의 선(0.3초, 증분 3 J) |
+| Processor implementation | Index in memory | Verdict line (0.3 seconds, 3 J incremental) |
 |---|---|---|
-| numpy와 BLAS, 22스레드 | 0.83초, 증분 14.6 J | 넘는다 |
-| 벡터 명령(AVX-VNNI)으로 손으로 짠 커널, 22스레드 | 0.068~0.081초, 증분 1.5~2.6 J | **넘지 않는다** |
+| numpy and BLAS, 22 threads | 0.83 seconds, 14.6 J incremental | Exceeds |
+| Hand-written vector-instruction kernel (AVX-VNNI), 22 threads | 0.068–0.081 seconds, 1.5–2.6 J incremental | **Does not exceed** |
 
-- 처음 잰 구현만으로는 선을 넘었다. 기준선을 가장 유리하게 다시 짜니 10~12배 빨라져 선 밑으로 내려갔다. 그 커널은 메모리의 대역에 닿아 있다(실효 30~41 GB/s, 스레드를 8에서 22로 늘려도 조금만 빨라진다).
-- 파일에서 처음 읽으면 1.4~2.1초다. 그 가운데 1.3~2.0초가 저장 장치 읽기이고 계산은 0.06~0.07초다. 막는 것은 저장 장치이고, 칩은 저장 장치를 빠르게 하지 못한다.
-- 바닥셈(추정, 회로를 쓰기 전에 접근 횟수로 쌓음): 칩의 에너지의 47~62%가 색인을 읽는 값이고 곱과 누산은 8~24%다. 읽기는 프로세서도 똑같이 치른다. 칩은 새 커널보다 3.1~9.3배 느리고, 에너지는 DRAM의 읽기가 싸다고 놓으면 6.1~6.9배, 비싸다고 놓으면 2.7~2.9배 적다(5배의 선에 걸친다).
-- 값싼 걸러내기(글의 평균 벡터로 위 천 건)는 품질이 무너져(scifact 0.779에서 0.705, arguana 0.435에서 0.226) 같은 품질의 길이 아니었다. 품질을 지키는 걸러내기는 재지 않았다. 그것이 되면 프로세서가 더 유리해진다.
-- 선에 가까운 곳(판정을 바꾸지는 않지만 그대로 적는다): 증분이 아니라 패키지 전체로 보면 물음 하나에 3.9~4.0 J로 3 J를 넘는다. 긴 물음(256토큰)은 십만 건에서 0.45~0.51초로 0.3초를 넘는다(측정). 판정에 쓴 구성은 재기 전에 정한 32토큰의 물음과 증분 에너지다. 긴 물음이 흔한 쓰임(글로 글을 찾기)이라면 이 판정은 다시 봐야 한다.
-- 재지 못한 것: 조용한 때의 에너지(쉬는 전력이 11~46 W로 흔들렸다), 삼십만 건의 처음 읽기, 물음의 인코딩.
+- The first measured implementation exceeded the line. Rebuilding the most favorable baseline made it 10–12× faster, below the line. The kernel reaches memory bandwidth (effective 30–41 GB/s; increasing threads from 8 to 22 speeds it up only slightly).
+- The first file read takes 1.4–2.1 seconds, of which storage reading takes 1.3–2.0 seconds and computation 0.06–0.07 seconds. Storage is the bottleneck; the chip does not make storage faster.
+- Bottom-up estimate built from access counts before circuitry: 47–62% of chip energy is index reading, and multiply-and-accumulate 8–24%. The processor also pays the read cost. The chip is 3.1–9.3× slower than the new kernel, using 6.1–6.9× less energy with cheap DRAM reads or 2.7–2.9× less with expensive reads; this straddles the 5× line.
+- Cheap filtering (top 1,000 by document mean vector) collapsed quality, scifact 0.779 to 0.705 and arguana 0.435 to 0.226, so it was not a same-quality path. Quality-preserving filtering was not measured; if feasible it favors the processor further.
+- Near the line, reported unchanged though it does not alter the verdict: package-total rather than incremental energy is 3.9–4.0 J/query, above 3 J. A long 256-token query takes 0.45–0.51 seconds for 100,000 documents, above 0.3 seconds (measured). The verdict configuration, 32-token query and incremental energy, was fixed before measurement. Reconsider if long queries, such as finding text with text, are common.
+- Unmeasured: quiet energy (idle power fluctuated 11–46 W), first read for 300,000 documents, query encoding.
 
-## 지키는 것
+## What is protected
 
-- 무엇을 찾는지와 무엇을 읽었는지는 기기 밖으로 나가지 않는다(`dig`와 같다).
-- 고른 것에는 원문의 자리가 붙는다.
+- What is searched for and read does not leave the device, as in `dig`.
+- Each selection includes its source location.
 
-## 고유의 특징으로 받아들이는 것
+## Accepted intrinsic features
 
-- 품질은 받아 둘 때 쓴 인코더가 정한다. 이 칩은 그 품질을 올리지 않고, 고르는 값만 줄인다.
-- 관계가 어려운 물음(반론 찾기)에서는 이 방식이 진다(측정, 118~120). 그때는 소수의 깊게 읽기가 따로 필요하고 그것은 이 분기의 일이 아니다.
-- 색인이 메모리에 다 들어가는 크기에서는 프로세서가 이길 수 있다. 그 크기가 어디인지가 첫 관문의 물음이다.
+- Quality is determined by the ingestion encoder. This chip does not improve quality; it only reduces selection cost.
+- This method loses on difficult relationships such as finding counterarguments (measured, 118–120). A few separate deep reads are then necessary and are outside this branch.
+- A processor can win when the index fits in memory. Where that size boundary lies is the first gate's question.
 
-## 워크로드와 칩의 일
+## Workload and chip work
 
-- 워크로드: 물음의 토큰 벡터(수십 개)와 글 N건의 저장된 토큰 벡터(글마다 수백 개, int8)의 MaxSim, 그리고 위 k건 고르기.
-- 칩의 일은 첫 관문과 바닥셈 뒤에 정한다.
+- Workload: MaxSim between query token vectors (dozens) and stored token vectors for N documents (hundreds per document, int8), then top-k selection.
+- Decide chip work after the first gate and bottom-up estimate.
 
-## 관문 (차례대로, 칩보다 먼저)
+## Gates (in order, before the chip)
 
-1. **프로세서가 이미 넉넉한가.** 가장 잘 짠 프로세서 구현으로 같은 일의 시간과 에너지와 읽는 바이트를 잰다. 합격선은 `TODO.md`에 먼저 적는다.
-2. **바닥셈.** 회로를 쓰기 전에 읽고 쓰는 바이트와 비교 횟수로 칩의 에너지를 쌓는다.
-3. **칩.** 정답 모델, 비트까지 같은 RTL, 합성.
+1. **Is the processor already sufficient?** Measure time, energy, and bytes read for the same work on the best processor implementation. Write the pass line in `TODO.md` first.
+2. **Bottom-up estimate.** Before writing circuitry, build chip energy from bytes read and written and comparison count.
+3. **Chip.** Golden model, bit-exact RTL, synthesis.
 
-## 덧붙인 장치
+## Added mechanisms
 
-없음.
+None.

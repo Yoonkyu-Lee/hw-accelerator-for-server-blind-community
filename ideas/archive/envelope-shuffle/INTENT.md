@@ -1,43 +1,43 @@
-# 봉투 섞기 (envelope-shuffle)
+# Envelope shuffle (envelope-shuffle)
 
-모든 박스가 라운드마다 같은 크기의 봉투를 하나씩 내고, 박스들이 묶음을 섞은 뒤 함께 연다.
+Every box submits one envelope of the same size each round; boxes shuffle the batch and open it together.
 
-- **갈라진 곳**: `blind-fetch`의 평가. "읽기가 아니라 게시를 숨겨야 한다"는 Astra의 반론에서 백지로 시작했다.
-- **판정**: 살아 있음. 관문 "한 라운드" 전이다.
+- **Branch point:** evaluation of `blind-fetch`. Started from a blank slate after Astra's objection that posting, not reading, needed to be hidden.
+- **Verdict:** active, before the “one round” gate.
 
-## 지키는 것
+## What is protected
 
-- 어느 집이 그 글을 냈는지 숨긴다. 조건은 둘이다. 섞는 박스 중 하나가 정직하고, 그 글을 썼을 수 있는 정직한 집이 둘 이상 남아야 한다. 나머지 집이 전부 짜면 소거법으로 드러난다.
-- 쓰는 박스, 읽는 박스, 쉬는 박스가 밖에서 똑같이 보인다.
-- 무엇을 읽는지 숨긴다. 공개된 글을 전부 받아 박스 안에서 고르기 때문이다.
+- Hide which home submitted a post, subject to two conditions: one shuffling box is honest, and at least two honest homes that could have authored it remain. If all other homes collude, elimination reveals it.
+- Writing, reading, and idle boxes look identical from outside.
+- Hide what is read, because all public posts are fetched and selected within the box.
 
-## 고유의 특징으로 받아들이는 것
+## Accepted intrinsic features
 
-메우려 하지 않는다. 이 분기의 성격이다.
+Do not try to fill these holes; they define the branch.
 
-- 글은 라운드 단위로만 올라간다. 즉시 게시가 없다.
-- 가명이 글을 올린 시각은 라운드 단위로 보인다.
-- 그 집이 Hearsay에 참여한다는 사실은 보인다.
-- 익명성의 단위는 글을 처음 낸 동네다. 다른 동네로 퍼져도 후보는 늘지 않는다.
-- 박스는 늘 켜져 있어야 한다.
+- Posts appear only per round, not immediately.
+- The time a pseudonym posted is visible at round granularity.
+- A home's participation in Hearsay is visible.
+- The anonymity unit is the neighborhood that first posted the text. Spreading to other neighborhoods does not increase the candidate set.
+- Boxes must always remain on.
 
-## 워크로드와 칩의 일
+## Workload and chip work
 
-- 워크로드는 한 라운드다. 봉투 만들기, 섞기와 증명, 증명 검증, 함께 열기.
-- 칩의 일은 곡선 위의 다중 스칼라 곱이다. 섞기 증명을 만들고 검증하는 데 든다.
-- 가릴 주장은 이것이다. "상향 평균 50 kbps의 회선에서, 가속기가 있는 박스는 범용 프로세서만 있는 박스보다 더 많은 동네를 직접 검증하며 유지한다." 아직 재지 않았다.
+- Workload: one round—create envelopes, shuffle and prove, verify proofs, and jointly open.
+- Chip work: elliptic-curve multiscalar multiplication, needed to create and verify shuffle proofs.
+- Claim to test: “On a connection averaging 50 kbps uplink, an accelerated box directly verifies and maintains more neighborhoods than a box with only a general-purpose processor.” Not yet measured.
 
-## 덧붙인 장치
+## Added mechanisms
 
-구멍을 메우려고 더한 것을 적는다. 이 목록이 길어지면 새 분기를 백지에서 시작할 신호다.
+Record additions that close holes. A long list signals a new branch from a blank slate.
 
-1. 보증 몫 (한 사람이 박스를 여러 대 돌려 군중과 섞는 자리를 채우는 것을 막으려고)
-2. 단골이 모였을 때만 글을 넣는 규칙 (여러 라운드를 겹쳐 봐서 가명을 좁히는 것을 막으려고)
-3. 늦춰서 공개하기, 선택 기능 (박스가 자주 꺼지는 이용자를 위해)
-4. 함께 여는 열쇠를 여러 자리로 나누기 (한 박스가 혼자 열지 못하게)
-5. 동네 안에서 명단과 입력 목록에 동의하는 절차 (동네가 두 결과로 갈라지지 않게)
-6. 섞는 자리를 뽑는 공동 난수 (뽑기를 조작하지 못하게)
+1. Assurance shares, to prevent one person filling crowd and shuffling seats with many boxes.
+2. Admit posts only when regular participants gather, to prevent narrowing pseudonyms by comparing rounds.
+3. Optional delayed disclosure, for users whose boxes often go offline.
+4. Split the joint-opening key among seats, so one box cannot open alone.
+5. Neighborhood agreement on roster and input list, to prevent two conflicting results.
+6. Shared randomness for choosing shuffling seats, to prevent manipulating the draw.
 
-지금 여섯이다. 4, 5, 6은 아직 방식을 정하지 않았다.
+There are six. Methods for 4, 5, and 6 are undecided.
 
-Astra와 따져 본 결과, 이 여섯은 목표에 본질적인 것이 아니다. 동네를 작고 고정된 명단으로 두고 전원이 냈을 때만 라운드를 열면 2, 3, 4, 6이 사라지고 1과 5는 훨씬 작아진다. 뿌리는 "훼방이나 이탈이 있어도 끝내 게시할 것인가, 작성자를 지키려고 게시를 포기할 수 있는가"의 선택이다. 이 분기는 앞쪽을 골라서 장치가 붙었다.
+After discussion with Astra, these six are not essential to the goal. A small fixed roster with rounds opening only when everyone submits removes 2, 3, 4, and 6 and greatly reduces 1 and 5. The root choice is whether to ensure eventual posting despite disruption or departures, or give up posting to protect authors. This branch chose the former, leading to added mechanisms.
