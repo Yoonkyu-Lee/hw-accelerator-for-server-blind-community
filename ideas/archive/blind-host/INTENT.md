@@ -48,7 +48,7 @@ Replay one real library's usage trace. Required: library size, bytes actually ch
 1. **Does it beat copying?** Compare bytes per reader for first copy plus incremental synchronization against blind lookup including initial setup, updates, queries, and responses. For search, also include replicating only the index and blindly retrieving bodies. Close if copying wins.
 2. **Is there a gap for silicon to fill?** Measure whether the cheapest general implementation on a low-power device, including other PIR families, meets deadlines; test whether an ideal chip with zero-time cryptographic computation meets them. Close if the general device already succeeds or even the ideal chip fails. Actual requests must remain between the two bounds before building a chip.
 
-Write numerical pass lines in `TODO.md` before measuring.
+Write numerical pass lines in the working notes before measuring.
 
 ## Known weaknesses
 

@@ -4,3 +4,6 @@ __pycache__/
 target/
 # 사용자가 넣어 둔 참고 자료. 저장소에는 올리지 않는다.
 curation/
+/AGENTS.md
+/CLAUDE.md
+/남은일.md

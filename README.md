@@ -48,4 +48,3 @@ The first attempt's deliverables are in `report/` under names beginning with `at
 - While the assignment (`TASK.md`) is underway, the orchestrator decides and records decisions in `DECISIONS.md`. Afterward, the verdict will be brought here.
 
 Run the full checks with `python tools/check.py`.
-The repository's working instructions are in `AGENTS.md`.

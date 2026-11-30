@@ -31,14 +31,14 @@ My device directly and deeply reads original sources against my criteria, findin
 
 ## Gates (in order, before the chip)
 
-1. **Does deeper reading find more?** Check the instrument first: data where cheap retrieval is neither at ceiling nor floor. At least two datasets and two relationship types. Record pass lines in `TODO.md` after checking the instrument and before results.
+1. **Does deeper reading find more?** Check the instrument first: data where cheap retrieval is neither at ceiling nor floor. At least two datasets and two relationship types. Record pass lines in the working notes after checking the instrument and before results.
 2. **What consumes time and power?** Measure workload parts and write numerical target-device specifications.
 3. **Chip.** Golden model, bit-exact RTL, synthesis. Compare same-class devices at the same boundary.
 4. **Resolution map.** How do outcomes at the same power and wait differ across three source sizes and at least three device classes? Do not omit cells unfavorable to the chip.
 
 ## First-gate results (measured: Core Ultra 9 185H, 100 queries each, source `work/측정/dig/2026-11-29-첫관문/`)
 
-Pass lines and verdict configuration were written before seeing deep-method results (`TODO.md`, `DECISIONS.md` 78). Quality is nDCG@10. Inputs were truncated at 256 tokens.
+Pass lines and verdict configuration were written in the working notes before seeing deep-method results (`DECISIONS.md` 78). Quality is nDCG@10. Inputs were truncated at 256 tokens.
 
 | Dataset | Relationship | Cheap retrieval | Small model, 100 | Medium model, 100 | Medium vs. cheap | Medium vs. small |
 |---|---|---|---|---|---|---|

@@ -37,7 +37,7 @@ Scan token vectors stored for each document at ingestion, compare them to a quer
 
 ## Gates (in order, before the chip)
 
-1. **Is the processor already sufficient?** Measure time, energy, and bytes read for the same work on the best processor implementation. Write the pass line in `TODO.md` first.
+1. **Is the processor already sufficient?** Measure time, energy, and bytes read for the same work on the best processor implementation. Write the pass line in the working notes first.
 2. **Bottom-up estimate.** Before writing circuitry, build chip energy from bytes read and written and comparison count.
 3. **Chip.** Golden model, bit-exact RTL, synthesis.
 

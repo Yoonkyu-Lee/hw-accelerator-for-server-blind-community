@@ -48,7 +48,7 @@ What remained:
 2. **Are they shown in time?** Score all pairs in two small libraries to find what pruning missed. In large libraries, increase candidate budgets and measure time to first useful candidate and number found over time. Include showing cheap results first and reranking in the background. Pruning baselines use existing implementations such as PLAID.
 3. **What is slow?** For methods retaining a gain, measure the whole encounter on processor, integrated graphics, and neural device: index exchange, candidate generation, vector reads, device transfer, scoring, and first display. Then split per-pair time.
 
-Write numerical pass lines in `TODO.md` before measurement.
+Write numerical pass lines in the working notes before measurement.
 
 ## First experiment (measured: Core Ultra 9 185H, public SciFact data; source `work/견적/만남/`)
 

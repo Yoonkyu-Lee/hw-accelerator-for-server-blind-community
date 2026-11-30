@@ -13,7 +13,7 @@ IDEAS = ROOT / "ideas"
 SIM = ROOT / "work" / "sim"
 
 # 루트 문서는 과제문과 결정 기록을 포함해 이름으로 고정한다.
-ROOT_DOCS = {"README.md", "AGENTS.md", "CLAUDE.md", "TODO.md", "TASK.md", "DECISIONS.md"}
+ROOT_DOCS = {"README.md", "TASK.md", "DECISIONS.md"}
 INTENT = "INTENT.md"
 # 모음 폴더와 모음 파일은 개념이 아니므로 만들지 않는다.
 CATCHALL = {"common", "utils", "util", "helpers", "shared", "misc", "lib"}
@@ -67,7 +67,7 @@ def layout():
         if CATCHALL & {part.lower() for part in rel.with_suffix("").parts}:
             bad.append(f"{rel}: catch-all name (use a concept name)")
         if idea and idea[1][0] == "rtl" and len(idea[1]) > 2:
-            bad.append(f"{rel}: directory below rtl/ (explain in AGENTS.md and update this check)")
+            bad.append(f"{rel}: directory below rtl/ (explain the reason and update this check)")
         # 격리: 한 아이디어의 코드가 다른 아이디어의 경로를 가리키면 안 된다. 필요하면 복사한다.
         if idea and p.suffix in CODE:
             text = p.read_text(encoding="utf-8", errors="replace")
