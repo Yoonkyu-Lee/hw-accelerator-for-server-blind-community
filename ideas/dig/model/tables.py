@@ -1,8 +1,8 @@
-"""비선형 함수의 공개 수식으로 만든 정수 표. 간격은 1/16이다.
+"""Integer tables from published nonlinear formulas. Spacing is 1/16.
 
-GELU 정의 https://arxiv.org/abs/1606.08415
-정수 변환기 비선형 연산의 본보기 https://proceedings.mlr.press/v139/kim21d.html
-exp는 U8의 최대 255, GELU의 양쪽 꼬리와 tanh는 Q12다.
+GELU definition https://arxiv.org/abs/1606.08415
+Example of integer transformer nonlinearities https://proceedings.mlr.press/v139/kim21d.html
+exp uses the u8 maximum of 255. The GELU tails and tanh use Q12.
 """
 
 EXP_U8 = (

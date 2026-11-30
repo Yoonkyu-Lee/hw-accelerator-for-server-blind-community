@@ -1,4 +1,4 @@
-"""선택 검증 경로. numpy 정수 배열로 같은 연산을 하고 품질 도구에서만 빠른 정수 내적을 끼운다."""
+"""Optional validation path. Use NumPy integer arrays and swap in a fast integer dot product only for quality evaluation."""
 from math import isqrt
 
 import numpy as np
@@ -13,7 +13,7 @@ from params import (
 )
 from tables import EXP_U8
 
-# Q8의 모든 유효한 간격을 순수 정수 보간으로 채웠다. 그 뒤에는 전부 0이다.
+# Fill every valid Q8 interval with pure integer interpolation. All entries past that range are zero.
 _EXP_LIMIT = (len(EXP_U8)-1) << (LOGIT_FRAC-LUT_FRAC)
 _EXP = np.array([lookup(EXP_U8,i,LOGIT_FRAC) for i in range(_EXP_LIMIT+1)], dtype=np.uint8)
 _DYNAMIC_LIMITS = ACT_MAX << np.arange(MODERN_DYNAMIC_MAX_SHIFT+1,dtype=np.int64)
@@ -34,10 +34,10 @@ def narrow(x, low, high, dtype):
 def checked(x, low, high, dtype):
     d = np.asarray(x)
     if not d.size or d.dtype.kind not in "iu":
-        raise ValueError("정수 배열이 아니다")
+        raise ValueError("expected an integer array")
     width = np.iinfo(d.dtype)
     if (low > width.min and int(d.min()) < low) or (high < width.max and int(d.max()) > high):
-        raise ValueError("배열이 지정한 정수 폭 밖이다")
+        raise ValueError("array values exceed the specified integer width")
     return d.astype(dtype, copy=False)
 
 
@@ -46,12 +46,12 @@ def i8(x):
 
 
 def numpy_dot(a, b):
-    """두 s8 행렬의 내적. 지원하는 내적 크기에서 s32에 정확하다."""
+    """Dot product of two s8 matrices. The supported dimensions fit exactly in s32."""
     return a.astype(np.int32) @ b.astype(np.int32)
 
 
 def fp64_dot():
-    """검증 내적. s8 최악 합인 내적 폭×128²는 s32 범위라 FP64의 2**53보다 작다."""
+    """Validation dot product. The worst s8 sum, width × 128², fits in s32 and is below the FP64 limit of 2**53."""
     weights = {}
 
     def dot(a,b):
@@ -71,7 +71,7 @@ def fp64_dot():
 
 
 class NumpyOps:
-    """순수 numpy 내적이나 같은 비트의 행렬 커널을 공유하는 배열 경로."""
+    """Array path with either a direct NumPy dot product or a bit-exact GEMM kernel."""
 
     def __init__(self, dot=numpy_dot):
         self.dot = dot
@@ -82,7 +82,7 @@ class NumpyOps:
         if (x.ndim not in (2,3) or w.ndim != 2 or x.shape[-1] != w.shape[-1]
                 or bias is not None and b.shape != (w.shape[0],)
                 or w.shape[-1] > ACC_MAX // (ACT_MIN*ACT_MIN)):
-            raise ValueError("정수 사상의 크기나 편향이 맞지 않는다")
+            raise ValueError("integer projection dimensions or bias do not match")
         return narrow(self.dot(x,w.T).astype(np.int64)+b,ACC_MIN,ACC_MAX,np.int32)
 
     def linear(self, x, coeff):
@@ -90,7 +90,7 @@ class NumpyOps:
         acc = self.linear_acc(x,w,b).astype(np.int64)
         m = checked(m,0,ACC_MAX,np.int64)
         if m.shape != (acc.shape[-1],):
-            raise ValueError("출력별 배율 수가 다르다")
+            raise ValueError("scale count does not match output count")
         return narrow(round_shift(acc*m,MULT_FRAC),ACT_MIN,ACT_MAX,np.int8)
 
     @staticmethod
@@ -101,10 +101,10 @@ class NumpyOps:
         if (x.ndim not in (1,2) or not x.size or x.shape != t.shape or x.shape[-1] > len(position)
                 or x.dtype.kind not in "iu" or t.dtype.kind not in "iu"
                 or x.min() < 0 or x.max() >= len(word) or t.min() < 0 or t.max() >= len(segment)):
-            raise ValueError("임베딩 입력의 길이나 번호가 맞지 않는다")
+            raise ValueError("invalid embedding input length or IDs")
         m = checked(m,0,ACC_MAX,np.int64)
         if m.shape != (3,):
-            raise ValueError("임베딩 배율 수가 다르다")
+            raise ValueError("embedding scale count does not match")
         a = word[x].astype(np.int64)*int(m[0])
         b = position[:x.shape[-1]].astype(np.int64)*int(m[1])
         c = segment[t].astype(np.int64)*int(m[2])
@@ -115,7 +115,7 @@ class NumpyOps:
         x = checked(a,RESIDUAL_MIN,RESIDUAL_MAX,np.int16) if wide else i8(a)
         y = i8(b)
         if x.shape != y.shape:
-            raise ValueError("잔차 크기가 다르다")
+            raise ValueError("residual shapes do not match")
         m,n = checked(multipliers,0,ACC_MAX,np.int64)
         return narrow(round_shift(x.astype(np.int64)*m+y.astype(np.int64)*n,MULT_FRAC),
                       RESIDUAL_MIN,RESIDUAL_MAX,np.int16)
@@ -130,7 +130,7 @@ class NumpyOps:
         bias = 0 if beta is None else checked(beta,-lim,lim-1,np.int64)
         if (width > MODERN_HIDDEN or gamma.shape != (width,) or beta is not None and bias.shape != (width,)
                 or type(eps) is not int or not 1 <= eps <= ACC_MAX):
-            raise ValueError("층 정규화의 폭이나 계수가 맞지 않는다")
+            raise ValueError("layer normalization width or coefficients do not match")
         sums = t.sum(axis=-1,keepdims=True)
         var = width*(t*t).sum(axis=-1,keepdims=True) - sums*sums + eps
         roots = np.fromiter((isqrt(int(v) << (2*NORM_ROOT_FRAC)) for v in var.flat),
@@ -145,7 +145,7 @@ class NumpyOps:
     def gelu(x, table):
         table = i8(table)
         if table.shape != (ACT_MAX-ACT_MIN+1,):
-            raise ValueError("활성 표의 크기가 다르다")
+            raise ValueError("activation table has the wrong size")
         return table[i8(x).astype(np.int16)-ACT_MIN]
 
     tanh = gelu
@@ -157,7 +157,7 @@ class NumpyOps:
     def attention(self, q, k, v, heads, logit_multiplier, context_multiplier, valid, *, radius=None):
         a,b,c = (i8(x) for x in (q,k,v))
         if a.ndim not in (2,3) or a.ndim != b.ndim or b.shape != c.shape:
-            raise ValueError("주의의 질의·키·값 차원이 맞지 않는다")
+            raise ValueError("attention query, key, and value dimensions do not match")
         single = a.ndim == 2
         if single:
             a,b,c = (x[None,...] for x in (a,b,c))
@@ -169,14 +169,14 @@ class NumpyOps:
         if (b.shape != (batches,keys,width) or not queries <= keys <= POSITIONS
                 or heads <= 0 or width > MODERN_HIDDEN or width % heads
                 or m.dtype != np.bool_ or m.shape != (batches,keys) or not m.any(axis=-1).all()):
-            raise ValueError("주의 헤드, 입력 차원 또는 마스크가 맞지 않는다")
+            raise ValueError("invalid attention heads, input dimensions, or mask")
         a,b,c = (x.reshape(batches,x.shape[1],heads,width//heads).transpose(0,2,1,3) for x in (a,b,c))
         def scales(m):
             if type(m) is int and 0 <= m <= ACC_MAX:
                 return m
             h = checked(m,0,ACC_MAX,np.int64)
             if h.shape != (heads,):
-                raise ValueError("주의 배율 수가 헤드 수와 다르다")
+                raise ValueError("attention scale count does not match head count")
             return h[None,:,None,None]
 
         score_mul,mix_mul = (scales(m) for m in (logit_multiplier,context_multiplier))
@@ -187,12 +187,12 @@ class NumpyOps:
             distance = np.abs(np.arange(queries)[:,None] - np.arange(keys))
             keep = keep & (distance <= radius)
         largest = np.where(keep,logits,ACC_MIN).max(axis=-1,keepdims=True)
-        # 유효 위치의 차는 음이 아니며 s32 양 끝의 차도 u32에 들어간다.
+        # Valid differences are nonnegative. Even the difference between the s32 extremes fits in u32.
         delta = np.subtract(largest,logits,dtype=np.uint32,casting="unsafe")
         np.minimum(delta,_EXP_LIMIT,out=delta)
         exp = _EXP[delta]
         np.copyto(exp,0,where=~keep)
-        # 부호 있는 내적 커널을 사용하되 U8 가중치의 원점을 정확히 복원한다.
+        # Use a signed dot-product kernel and restore the u8 weight zero point exactly.
         shifted = (exp ^ 128).view(np.int8)
         acc = self.dot(shifted,c).astype(np.int64) + 128*c.sum(axis=-2,keepdims=True)
         denom = np.maximum(1,exp.sum(axis=-1,keepdims=True,dtype=np.int64))
@@ -232,7 +232,7 @@ class NumpyOps:
         keep = np.asarray(valid)
         if (keep.dtype != np.bool_ or keep.shape != data.shape[:-1] or data.shape[-2]>POSITIONS
                 or not keep.any(axis=-1).all()):
-            raise ValueError("평균에 넣을 토큰 마스크가 맞지 않는다")
+            raise ValueError("token mask does not match the mean input")
         total = (data*keep[...,None]).sum(axis=-2,keepdims=True)
         count = keep.sum(axis=-1,keepdims=True)[...,None]
         inverse = round_div(multiplier<<MEAN_RECIP_FRAC,count)
@@ -250,7 +250,7 @@ class NumpyOps:
         return round_div(data,1 << shifts).astype(np.int8),shifts
 
     def linear16(self, x, coeff, wide=True, *, input_shift=0):
-        """s48 사상. s16 입력은 부호 상위 바이트와 원점을 옮긴 하위 바이트를 정확히 합친다."""
+        """An s48 projection. Combine the signed high byte and rebased low byte of each s16 input exactly."""
         w,b,m = coeff
         wt=i8(w).T
         x=np.asarray(x)
@@ -304,7 +304,7 @@ class NumpyOps:
 
     @staticmethod
     def attention16(q,k,v,heads,logit_gain,valid,table,radius, *, narrow_qkv=False):
-        """s48 두 내적의 절댓값 합은 2**53 미만이라 FP64로도 정수와 일치한다."""
+        """The sum of absolute values of the two s48 dot products is below 2**53, so FP64 agrees with integer arithmetic."""
         shift = MODERN_NARROW_SHIFT if narrow_qkv else 0
         if narrow_qkv:
             q,k,v = (NumpyOps.narrow_activation(z) for z in (q,k,v))
@@ -320,7 +320,7 @@ class NumpyOps:
             ix=np.arange(length)
             keep=keep & (np.abs(ix[:,None]-ix)<=radius)
         peak=np.where(keep,raw,-(1<<47)).max(axis=-1,keepdims=True)
-        # 지운 값과 전부 지운 행은 거리의 곱셈에도 넣지 않는다.
+        # Exclude masked entries and fully masked rows from the distance multiplication.
         dist=np.where(keep,peak-raw,0)
         scaled=round_shift(dist*np.asarray(logit_gain,dtype=np.int64)[None,:,None,None],WIDE_LOGIT_FRAC-2*shift)
         delta=np.minimum(scaled,65535)

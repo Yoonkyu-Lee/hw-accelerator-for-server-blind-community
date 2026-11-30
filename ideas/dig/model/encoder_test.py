@@ -1,4 +1,4 @@
-"""작은 고정 시드 층과 모형 전체의 점수, 선택 배열 경로를 대조한다."""
+"""Check fixed-seed layers, full model scores, and the optional array implementation."""
 import os
 import random
 import unittest
@@ -86,8 +86,8 @@ class EncoderTest(unittest.TestCase):
         self.assertEqual(integer.attention(rows[:1], *args),
                          integer.attention(rows, *args)[:1])
 
-    @unittest.skipUnless(os.environ.get("DIG_MINILM_BUNDLE"), "공개 가중치 대조는 DIG_MINILM_BUNDLE을 지정해 실행한다")
-    @unittest.skipIf(NumpyOps is None, "선택 numpy 미설치")
+    @unittest.skipUnless(os.environ.get("DIG_MINILM_BUNDLE"), "Set DIG_MINILM_BUNDLE to compare with the published weights")
+    @unittest.skipIf(NumpyOps is None, "Optional NumPy is unavailable")
     def test_public_minilm_same_bits_with_cls_shortcut(self):
         import numpy as np
 
@@ -114,7 +114,7 @@ class EncoderTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             unpack_rows(bytes(8),[1],"i4")
 
-    @unittest.skipIf(NumpyOps is None,"선택 numpy 미설치")
+    @unittest.skipIf(NumpyOps is None,"Optional NumPy is unavailable")
     def test_numpy_agrees_through_layer_and_padded_batches(self):
         m, ops = network(), NumpyOps()
         ids,types,valid = [0,1,2,3],[0,0,1,1],[True,True,True,False]

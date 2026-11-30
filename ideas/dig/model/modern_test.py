@@ -1,4 +1,4 @@
-"""가까운 키 경계와 회전, ModernBERT 전체 차례의 순수 정수·FP64 내적 일치를 대조한다."""
+"""Check local attention boundaries and rotation, and compare pure integer and FP64 dot products for full ModernBERT."""
 import unittest
 
 import integer
@@ -62,7 +62,7 @@ class ModernBertTest(unittest.TestCase):
         self.assertEqual(base,modern.score([0,1,3],[True,True,False],w))
         self.assertNotEqual(base,modern.score([0,2,3],[True,True,False],w))
 
-    @unittest.skipIf(NumpyOps is None,"선택 NumPy 미설치")
+    @unittest.skipIf(NumpyOps is None,"Optional NumPy is unavailable")
     def test_tiny_score_with_exact_fp64_dots_matches_pure_integer(self):
         w = network()
         ids,mask = [[0,1,2],[0,2,3]],[[True,True,False],[True,True,True]]
