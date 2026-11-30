@@ -53,7 +53,7 @@ module linear #(
     assign tree = ((prod[0] + prod[1]) + (prod[2] + prod[3])) + ((prod[4] + prod[5]) + (prod[6] + prod[7]))
                 + (((prod[8] + prod[9]) + (prod[10] + prod[11])) + ((prod[12] + prod[13]) + (prod[14] + prod[15])));
     logic signed [TW-1:0] sum_q;
-    logic [3:0] s0_q, sh1_q, sh2_q;          // 채널의 밀기: 받은 채널, 1단에 든 묶음의 채널, 누산이 끝난 채널
+    logic [3:0] s0_q, sh2_q;                // 채널의 밀기: 받은 채널, 편향을 더하는 채널(다음 채널은 빨라야 마지막 묶음 다음 클록에 오므로 한 클록 늦추면 된다)
     logic signed [47:0] bias_q;
     logic        [39:0] mult_q, m3_q;
     logic               v1_q, first1_q, last1_q, fin2_q, v4_q, v5_q;
@@ -61,8 +61,7 @@ module linear #(
         sum_q    <= tree;
         first1_q <= start;
         if (start) s0_q <= shift;
-        sh1_q    <= start ? shift : s0_q;
-        if (v1_q & last1_q) sh2_q <= sh1_q;
+        sh2_q    <= s0_q;
         last1_q  <= last;
     end
 
