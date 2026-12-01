@@ -1,4 +1,4 @@
-"""정수 채점기의 층별 산수, 두 길이의 사양 한도와 지도 비용표 연결을 확인한다."""
+"""Check per-layer integer scorer counts, sizing limits at two lengths, and resolution map cost exports."""
 import csv
 from decimal import Decimal
 from pathlib import Path
@@ -21,7 +21,7 @@ class ChipSizingTest(unittest.TestCase):
         cls.values = {name: entry[0] for name, entry in cls.entries.items()}
 
     def test_last_layer_only_scores_one_query_but_projects_all_keys_and_values(self):
-        # MiniLM 256토큰 연산 세기에서 끝 층에 생략 가능한 행을 직접 빼 본다(어림).
+        # Independently subtract rows omitted in the last layer from the MiniLM 256-token operation count (rough).
         rows = workload(256)
         last = rows[-2]
         self.assertEqual(last["query_rows"], 1)
@@ -67,7 +67,7 @@ class ChipSizingTest(unittest.TestCase):
     def test_binary_search_matches_all_points_on_a_small_feasible_grid(self):
         values = dict(self.values, lane_um2=Decimal("1000000"), scratch_um2_byte=Decimal("1"))
         area = Decimal("5.5")
-        # 128토큰이 전력을 먼저 넘는 경우까지 양쪽 길이를 견준다.
+        # Compare both lengths, including the case where 128 tokens exceed power first.
         target = [point(length, 3, 2, values) for length in MAP_LENGTHS]
         budget = sum(row["watts"] for row in target)/2
         self.assertGreater(target[0]["watts"], budget)
@@ -83,10 +83,10 @@ class ChipSizingTest(unittest.TestCase):
         self.assertTrue(all(row["watts"] <= budget for row in chosen))
 
     def test_bad_clock_cannot_produce_a_grade(self):
-        entries = dict(self.entries, critical_ns=(Decimal(5), ROUGH, "시험 가정"))
+        entries = dict(self.entries, critical_ns=(Decimal(5), ROUGH, "test assumption"))
         for row in choose(entries):
             self.assertEqual(row["kind"], UNKNOWN)
-            self.assertIn("클록 주기", row["source"])
+            self.assertIn("clock period", row["source"])
 
     def test_missing_and_trial_exports_load_in_resolution_map(self):
         devices = load_devices(HERE/"devices.csv")
@@ -100,7 +100,7 @@ class ChipSizingTest(unittest.TestCase):
                 if trial:
                     cmd.append("--trial")
                 proc = subprocess.run(cmd, capture_output=True, encoding="utf-8", check=True)
-                self.assertIn("어림", proc.stdout.splitlines()[0])
+                self.assertIn("rough", proc.stdout.splitlines()[0])
                 exported = load_costs(out/"costs.csv", devices)
                 self.assertEqual(exported.keys(), original.keys() | keys)
                 for key in original.keys() - keys:
@@ -111,7 +111,7 @@ class ChipSizingTest(unittest.TestCase):
                         self.assertIn(ROUGH, exported[key][2])
                     else:
                         self.assertEqual(exported[key][:2],(None,None))
-                        self.assertIn("입력 대기",exported[key][2])
+                        self.assertIn("inputs pending",exported[key][2])
                 with (out/"process.csv").open(encoding="utf-8", newline="") as stream:
                     row, = csv.DictReader(stream)
                 self.assertEqual(row["kind"], ROUGH)
