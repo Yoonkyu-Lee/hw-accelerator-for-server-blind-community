@@ -1,139 +1,144 @@
-# 숲: 쓸모 있는 결과 하나에 드는 에너지를 한 자릿수 넘게 줄이는 길
+# The big picture: reducing energy per useful result by more than an order of magnitude
 
-조사일 2026-11-29. 표시: **논문 수치**(PDF 본문이나 표를 직접 읽음), **초록 수준**(초록, 모델 카드, 검색 요약만 봄), **2차 출처**, **내가 계산**(논문 표의 수를 내가 평균내거나 나눈 값), **어림**(가정을 적은 계산), **내 기억**(확인 못 함), **못 찾음**. 이 노트북에서 돌린 것은 없다.
+Survey date: 2026-11-29. Labels: **paper figure** (I read the PDF text or table), **abstract only** (abstract, model card, or search summary), **secondary source**, **my calculation** (averaged or divided figures from a paper's table), **rough** (calculation with stated assumptions), **from memory** (unverified), and **not found**. Nothing was run on this laptop.
 
-## 0. 먼저 읽을 것 (결론)
+## 0. Read this first (conclusions)
 
-1. **열 배 넘는 줄임은 회로의 잎(셋째 인수)이 아니라 첫째와 둘째 인수에서 나온다.** 공개 모델만 바꿔도 쌍 하나의 연산량이 3.7~5배(어림), 읽는 쌍 수가 1.5~3.3배, 입력 길이가 2배 줄 수 있고, 이 셋은 재학습 없이 곱해진다. 합치면 낙관 약 30배, 비관 약 4배다(어림). 회로 쪽(4비트 가중치, 값 재사용, 비트 희소)은 낙관 약 4배, 비관 약 1.5배다.
-2. **가장 눈에 띄는 한 줄**: 공개된 70M 재순위기(`mxbai-rerank-xsmall`, 층 안 가중치는 약 22M으로 내 기억)가 **BEIR 8개 자료 평균 50.27로 monoT5-3B(51.36)에 1.1점 못 미친다**(논문 표를 내가 평균냄). 우리 지금 모형(1억 5천만, 22층)보다 훨씬 싼 것이 같은 품질대에 있다는 뜻이다. 반면 우리가 쟀던 MiniLM-L6급은 BM25(43.42)에 가깝거나 아래다. **작은 모형의 품질은 크기가 아니라 훈련 방식에 달렸다.**
-3. **"획기적"이라고 알려진 것들은 대부분 조건이 좁다**(6절). BitNet의 71.4배는 산술 에너지 추정이고 인코더용 모형이 없으며, MADDNESS와 LUT-NN은 재학습이 필요하고, 메모리 안 계산 칩의 26~39 TOPS/W는 매크로 값이다. 시스템까지 재면 한 자릿수 배 줄어든다.
+1. **Savings above tenfold come from the first and second factors, rather than the low-level circuitry in the third.** A swap to public models alone can cut operations per pair by 3.7–5 times (rough). The number of pairs read can fall by 1.5–3.3 times, and input length by 2 times. These three gains multiply without retraining. The combined rough estimate is about 30 times in the optimistic case and 4 times in the pessimistic case. The circuit changes (4-bit weights, value reuse, and bit sparsity) give about 4 times in the optimistic case and 1.5 times in the pessimistic case.
+2. **The most striking result:** the published 70M reranker `mxbai-rerank-xsmall` (about 22M weights within the layers, from memory) **averages 50.27 across 8 BEIR datasets, within 1.1 points of monoT5-3B (51.36)** (my average of a paper table). A much cheaper model than our current 150M, 22-layer model reaches the same range of quality. By comparison, the MiniLM-L6-class model we measured is near or below BM25 (43.42). **A small model's quality depends on how it was trained.**
+3. **Most reported breakthroughs apply under narrow conditions** (section 6). BitNet's 71.4-fold figure is an arithmetic energy estimate, and there is no encoder model. MADDNESS and LUT-NN require retraining. In-memory chips' 26–39 TOPS/W are macro figures. Measuring the whole system can bring that down by nearly an order of magnitude.
 
-## 1. 기준선과 세 인수
+## 1. Baseline and the three factors
 
-- **우리 일**: 후보 100건, 쌍 하나 29.7 GMAC(256토큰, 지휘 수치). 질의 하나에 **2.97 TMAC**. 연산부 1.04~1.4 pJ/MAC이면 **약 3.1~4.2 J**(메모리, DRAM 제외). 메모리를 넣으면 재사용 설계에 따라 2~8배가 더해진다(`메모리.md`).
-- 줄일 곱: (읽는 쌍 수 K) × (쌍 하나의 연산량 C) × (연산 하나의 에너지 E).
+- **Our workload:** 100 candidates, 29.7 GMAC per pair (256 tokens, orchestrator figure). That is **2.97 TMAC** per query. Compute at 1.04–1.4 pJ/MAC takes **about 3.1–4.2 J** (excludes memory and DRAM). Adding memory increases the figure by 2–8 times depending on reuse (`survey-3-memory.md`).
+- The product to reduce is (number of pairs read K) × (operations per pair C) × (energy per operation E).
 
-## 2. 인수 2: 쌍 하나의 연산량 C
+## 2. Factor 2: Operations per pair C
 
-### 2.1 작은 모형으로 같은 품질 (공개 모형, 재학습 없이 가져옴)
+### 2.1 Match quality with a smaller model (public models, without retraining)
 
-BEIR 8개 자료(Covid, NFCorpus, Touché, DBPedia, SciFact, Signal, News, Robust04)의 nDCG@10 평균. [How Good are LLM-based Rerankers?(arXiv 2508.16757)](https://arxiv.org/abs/2508.16757) 표에서 **내가 평균**(BM25 상위 100개 재순위, 논문 수치). BM25는 43.42([RankGPT 표 1](https://arxiv.org/abs/2304.09542)).
+Mean nDCG@10 on 8 BEIR datasets (Covid, NFCorpus, Touché, DBPedia, SciFact, Signal, News, Robust04). **I averaged** the table in [How Good are LLM-based Rerankers? (arXiv 2508.16757)](https://arxiv.org/abs/2508.16757) (reranking BM25's top 100, paper figures). BM25 scores 43.42 ([RankGPT, Table 1](https://arxiv.org/abs/2304.09542)).
 
-| 모형 | 매개변수 | BEIR-8 평균 | BM25 대비 | 쌍 하나의 연산량(256토큰, 어림) | 표시 |
+| Model | Parameters | BEIR-8 mean | Versus BM25 | Operations per pair (256 tokens, rough) | Label |
 |---|---|---|---|---|---|
-| monoT5 | 3B | **51.36** | +7.9 | 약 1,500 GMAC(2×3B÷2×256) | 논문 수치 |
-| mxbai-rerank-large | 435M(내 기억) | 52.67 | +9.2 | 못 구함 | 내가 계산 |
-| mxbai-rerank-base | 184M | 50.81 | +7.4 | 약 22 GMAC(DeBERTa-v3-base 12×768, 내 기억) | 내가 계산 |
-| **mxbai-rerank-xsmall** | **70.8M** | **50.27** | **+6.8** | **약 6~8 GMAC**(DeBERTa-v3-xsmall 12×384, 층 안 약 22M은 내 기억. 상대 위치 비용을 넣으면 위쪽) | 내가 계산 |
-| monoT5 | 220M | 48.41 | +5.0 | 약 22 GMAC(어림) | 내가 계산 |
-| jina-reranker-v1-tiny / turbo | 33M / 38M | 47.87 / 47.22 | +4.4 / +3.8 | 층 수 **못 확인** | 내가 계산, 제조사 카드는 BEIR 17개에서 48.54 / 49.60 |
-| FlashRank MiniLM(L-12로 추정, 표에서 이름 흩어짐) | 33M | 46.41 | +3.0 | 약 6 GMAC | 내가 계산 |
-| bge-reranker-base | 278M | 44.48 | +1.1 | 약 22 GMAC | 내가 계산(Covid 67.5, Robust04 42.9로 낮음) |
-| FlashRank TinyBERT(L-2) | 약 4M(내 기억) | 42.24 | **−1.2(BM25보다 낮음)** | 약 0.4 GMAC | 내가 계산 |
-| 우리 지금 모형 | 약 150M, 22층 | 이 표에 없음 | - | **29.7 GMAC** | 지휘 수치 |
-| ColBERT v2(늦은 상호작용) | 110M | 46.85 | +3.4 | 쌍 하나는 MaxSim만 약 1 MMAC(질의 32토큰 × 글 256토큰 × 128차원), 글 인코딩은 미리 | 내가 계산 |
+| monoT5 | 3B | **51.36** | +7.9 | About 1,500 GMAC (2×3B/2×256) | Paper figure |
+| mxbai-rerank-large | 435M (from memory) | 52.67 | +9.2 | Not found | My calculation |
+| mxbai-rerank-base | 184M | 50.81 | +7.4 | About 22 GMAC (DeBERTa-v3-base 12×768, from memory) | My calculation |
+| **mxbai-rerank-xsmall** | **70.8M** | **50.27** | **+6.8** | **About 6–8 GMAC** (DeBERTa-v3-xsmall 12×384, about 22M within layers from memory. Including relative positions puts it near the upper end) | My calculation |
+| monoT5 | 220M | 48.41 | +5.0 | About 22 GMAC (rough) | My calculation |
+| jina-reranker-v1-tiny / turbo | 33M / 38M | 47.87 / 47.22 | +4.4 / +3.8 | Layer counts **unverified** | My calculation. Manufacturer cards give 48.54 / 49.60 on 17 BEIR datasets |
+| FlashRank MiniLM (likely L-12, name is split in the table) | 33M | 46.41 | +3.0 | About 6 GMAC | My calculation |
+| bge-reranker-base | 278M | 44.48 | +1.1 | About 22 GMAC | My calculation (low on Covid at 67.5 and Robust04 at 42.9) |
+| FlashRank TinyBERT (L-2) | About 4M (from memory) | 42.24 | **−1.2 (below BM25)** | About 0.4 GMAC | My calculation |
+| Our current model | About 150M, 22 layers | Absent from this table | - | **29.7 GMAC** | Orchestrator figure |
+| ColBERT v2 (late interaction) | 110M | 46.85 | +3.4 | About 1 MMAC per pair for MaxSim alone (32 query tokens × 256 document tokens × 128 dimensions). Document encoding is done in advance | My calculation |
 
-- 같은 논문이 보인 다른 점: **BM25 대비 같은 +7~8점인데 연산은 약 250배(monoT5-3B 대 xsmall) 차이**가 난다. 모형 선택이 연산의 가장 큰 손잡이다.
-- **자료에 따라 순위가 뒤집힌다**: bge-reranker-base는 Covid 67.5(BM25 59.5 대비 +8)인데 Robust04 42.9(BM25 40.7 대비 +2.2)이고 jina turbo는 News 42.8, Robust04 44.2다. 우리 자료(SciFact 등)에서 따로 재야 한다.
-- **기준선 차이**: mixedbread 카드는 xsmall이 11개 BEIR 자료에서 43.9, base가 46.9, large가 48.8이라고 한다. 같은 모형이 다른 논문(표 위)에서는 8개 자료 평균이 50.27이다. **자료 묶음이 달라서 값이 다르다. 모형끼리의 순서만 쓸 것.**
+- Another result in the same paper. **For roughly the same 7–8 point gain over BM25, compute differs by about 250 times (monoT5-3B versus xsmall).** Model choice has the largest effect on compute.
+- **Rankings change by dataset.** bge-reranker-base scores 67.5 on Covid (+8 versus BM25 at 59.5) and 42.9 on Robust04 (+2.2 versus BM25 at 40.7). jina turbo scores 42.8 on News and 44.2 on Robust04. We need separate measurements on our datasets (SciFact and others).
+- **Different baselines.** The mixedbread cards give 43.9 for xsmall, 46.9 for base, and 48.8 for large on 11 BEIR datasets. In the other paper above, the same xsmall model averages 50.27 on 8 datasets. **The dataset sets differ, so the figures differ. Use only the relative order of the models.**
 
-### 2.2 토큰을 줄이는 길
-| 기법 | 보고한 배수와 기준선 | 품질 손실 | 재학습 | 실제 칩/우리 일에 맞나 | 출처, 표시 |
+### 2.2 Ways to reduce tokens
+
+| Method | Reported factor and baseline | Quality loss | Retraining | Silicon and fit for us | Source and label |
 |---|---|---|---|---|---|
-| **입력 절단**(256→128토큰) | 연산 약 1.8~2배(층 안 가중치 연산은 길이에 선형, 어텐션은 제곱) | 글 앞부분에 정답 근거가 있는지에 달림. **측정 필요** | 필요 없음 | 우리 일에 맞음(짧은 글) | 내가 계산(어림) |
-| PoWER-BERT(토큰 벡터 연달아 제거) | GLUE에서 최대 **4.5배**(K80 GPU, 배치 128, 벽시계), ALBERT에서 6.8배, 손실 1% 미만 | 1% 미만 | **필요**(제거 정도를 학습) | GPU 시간 값. 재순위 입력은 짧고 밀집해 토큰 희소성의 이득이 작다는 PRISM의 서술이 있음 | [arXiv 2001.08950](https://arxiv.org/abs/2001.08950)(초록 수준) |
-| LTP, ToMe(토큰 가지치기, 병합) | **못 찾음**(검색에서 수치가 안 나옴) | - | - | - | 못 찾음 |
+| **Input truncation** (256 → 128 tokens) | About 1.8–2 times less compute (within-layer weight operations scale linearly with length, attention scales quadratically) | Depends on whether the start of the document holds the evidence. **Measurement needed** | None | Fits our workload (short documents) | My calculation (rough) |
+| PoWER-BERT (progressively removes token vectors) | Up to **4.5 times** on GLUE (K80 GPU, batch 128, wall clock), 6.8 times with ALBERT, less than 1% loss | Less than 1% | **Required** (learns how much to remove) | GPU timings. PRISM says reranking inputs are short and dense, leaving little gain from token sparsity | [arXiv 2001.08950](https://arxiv.org/abs/2001.08950) (abstract only) |
+| LTP, ToMe (token pruning and merging) | **Not found** (search gave no figures) | - | - | - | Not found |
 
-### 2.3 층을 일찍 빠져나오기, 후보를 층 중간에서 버리기
-| 기법 | 보고한 배수 | 품질 손실 | 재학습 | 우리 일에 맞나 | 출처, 표시 |
+### 2.3 Exit layers early or drop candidates between layers
+
+| Method | Reported gain | Quality loss | Retraining | Fit for our workload | Source and label |
 |---|---|---|---|---|---|
-| DeeBERT | 추론 시간 약 **40%** 절약(1.7배) | 작음 | 필요(출구 분류기) | 분류용이라 점수 매기기에 그대로 안 맞음 | [ACL 2020](https://arxiv.org/abs/2004.12993)(초록 수준) |
-| PABEE | ALBERT에서 2.0배(2차 요약) | - | 필요 | 같음 | 2차 출처 |
-| FastBERT | **못 확인**("1~12배"는 내 기억) | - | - | - | 못 확인 |
-| EdgeBERT | 에너지 7배(조기 종료 없는 추론 대비) | 1% 안팎 | 필요 | 문장 단위. 우리 일은 후보 묶음 | [arXiv 2011.14203](https://arxiv.org/abs/2011.14203) |
-| **후보를 층 중간에서 버리기(PRISM)** | 지연 최대 89.2% | 정밀도 유지 | 없음 | **우리 6층 모형에서 닫힘**(결정 79: 40% 넘게 아끼면 상위 10건이 6.6건만 겹침). 깊은 모형의 이득이 작은 모형에 안 옮겨짐 | [arXiv 2510.15620](https://arxiv.org/abs/2510.15620) |
-| Cascade Transformer | **37%**의 연산 절감, 정확도 거의 그대로(질문 답 문장 선택 두 자료) | 거의 없음 | 필요 | 후보를 층에서 버림. 우리에게 가장 가까운 선행 | [ACL 2020, arXiv 2005.02534](https://arxiv.org/abs/2005.02534)(초록) |
+| DeeBERT | About **40%** less inference time (1.7 times) | Small | Required (exit classifiers) | Built for classification, so it does not transfer directly to scoring | [ACL 2020](https://arxiv.org/abs/2004.12993) (abstract only) |
+| PABEE | 2.0 times with ALBERT (secondary summary) | - | Required | Same | Secondary source |
+| FastBERT | **Unverified** (“1–12 times” from memory) | - | - | - | Unverified |
+| EdgeBERT | 7 times lower energy than inference without early exit | About 1% | Required | Works per sentence. Our workload uses candidate batches | [arXiv 2011.14203](https://arxiv.org/abs/2011.14203) |
+| **Dropping candidates between layers (PRISM)** | Latency improvement up to 89.2% | Preserves precision | None | **Closed on our 6-layer model** (Decision 79: saving over 40% leaves only 6.6 of the top 10 in common). Gains from a deep model did not transfer to the small one | [arXiv 2510.15620](https://arxiv.org/abs/2510.15620) |
+| Cascade Transformer | **37%** less compute with nearly unchanged accuracy (two answer-sentence selection datasets) | Almost none | Required | Drops candidates between layers. Closest prior work for us | [ACL 2020, arXiv 2005.02534](https://arxiv.org/abs/2005.02534) (abstract) |
 
-### 2.4 글 쪽 계산을 미리 해 두기
-| 기법 | 보고한 배수 | 품질 | 재학습 | 우리 일에 맞나 | 출처 |
+### 2.4 Precompute work on the document side
+
+| Method | Reported gain | Quality | Retraining | Fit for our workload | Source |
 |---|---|---|---|---|---|
-| **늦은 상호작용(ColBERT v2)** | 쌍당 연산이 약 1 MMAC로 교차 인코더의 **수천분의 1**(내가 계산). 품질 BEIR-8 평균 46.85 | xsmall(50.27) 대비 **−3.4점**, BM25 대비 +3.4점 | 공개 가중치 있음(재학습 없이 가져옴) | **저장**: 글마다 256토큰 × 128차원 × 1바이트 = 약 32 KB(8비트), 2비트 잔차 압축으로 약 4 KB(PLAID, 어림). 글 10만 건이면 0.4~3.2 GB | BEIR(ColBERT +2.5%, 18개 중 9개), 위 표. [PLAID](https://arxiv.org/abs/2205.09707) |
-| PreTTR(문서 쪽 하위층 미리 계산) | 재순위 단계 최대 **42배**, 저장 압축 95~97.5% | P@20 비슷 | **필요**(어텐션 마스크로 모형을 고쳐 학습) | 공개 모형이 없어 못 씀 | [arXiv 2004.14255](https://arxiv.org/abs/2004.14255)(초록 수준) |
+| **Late interaction (ColBERT v2)** | About 1 MMAC per pair, **a few thousandths of cross-encoder compute or less** (my calculation). BEIR-8 mean quality 46.85 | **−3.4 points** versus xsmall (50.27), +3.4 versus BM25 | Public weights available, no retraining to adopt them | **Storage:** 256 tokens × 128 dimensions × 1 byte = about 32 KB per document (8 bits), or about 4 KB with 2-bit residual compression (PLAID, rough). For 100,000 documents, 0.4–3.2 GB | BEIR (ColBERT +2.5%, 9 of 18), table above, [PLAID](https://arxiv.org/abs/2205.09707) |
+| PreTTR (precompute lower layers on the document side) | Up to **42 times** in reranking, storage compression 95–97.5% | Similar P@20 | **Required** (changes the model with an attention mask and trains it) | No public model to use | [arXiv 2004.14255](https://arxiv.org/abs/2004.14255) (abstract only) |
 
-### 2.5 곱셈을 표 찾기로
-| 기법 | 보고한 배수 | 품질 | 재학습 | 변환기에 쓴 보고 | 출처 |
+### 2.5 Replace multiplication with lookup
+
+| Method | Reported gain | Quality | Retraining | Reports on transformers | Source |
 |---|---|---|---|---|---|
-| **MADDNESS**("곱하지 않고 행렬 곱") | 기존 근사 행렬 곱보다 속도-품질이 최대 10배 좋고 정확한 곱보다 "자주 100배" 빠름(2차 요약) | 일반 행렬에서는 정확한 곱에 가까움. 다른 연구는 **신경망 추론의 정확도가 크게 떨어진다**고 보고("Look-ups are not (yet) all you need") | 가중치 안다는 전제로 오프라인 | **변환기 보고 못 찾음** | [arXiv 2106.10860](https://arxiv.org/abs/2106.10860), [arXiv 2207.05808](https://arxiv.org/abs/2207.05808) |
-| **Stella Nera**(MADDNESS 가속기) | **161 TOp/s/W @0.55 V**, 기존 행렬 곱 가속기의 25배(초록). 정확도 CIFAR-10 92.5% | 미세조정으로 회복 | 필요(미분 가능한 근사) | CNN(CIFAR-10)만 | [arXiv 2311.10207](https://arxiv.org/abs/2311.10207)(초록 수준) |
-| **LUT-NN**(MobiCom 2023) | FLOPs **최대 16배**, 모형 크기 7배, 지연 최대 6.8배, 전력 41.7% 절감(최종판 초록). BERT에서 지연 최대 7배, 크기 7배(v1 초록) | 원본과 비슷하다고 주장(v1은 5% 미만 차이) | **필요**(센트로이드 학습) | GLUE의 BERT 포함 | [arXiv 2302.03213](https://arxiv.org/abs/2302.03213)(초록 수준) |
+| **MADDNESS** (“multiplying matrices without multiplying”) | Up to 10 times better speed-quality trade-off than prior approximate matrix multiplication, and “often 100 times” faster than exact multiplication (secondary summary) | Close to exact for general matrices. A separate study reports **a large drop in neural inference accuracy** (“Look-ups are not (yet) all you need”) | Offline, assuming weights are known | **No transformer report found** | [arXiv 2106.10860](https://arxiv.org/abs/2106.10860), [arXiv 2207.05808](https://arxiv.org/abs/2207.05808) |
+| **Stella Nera** (MADDNESS accelerator) | **161 TOp/s/W at 0.55 V**, 25 times an existing matrix multiplication accelerator (abstract). CIFAR-10 accuracy 92.5% | Recovered by fine-tuning | Required (differentiable approximation) | CNN (CIFAR-10) only | [arXiv 2311.10207](https://arxiv.org/abs/2311.10207) (abstract only) |
+| **LUT-NN** (MobiCom 2023) | **Up to 16 times** fewer FLOPs, 7 times smaller model, up to 6.8 times less latency, and 41.7% less power (final abstract). BERT latency up to 7 times lower and size 7 times smaller (v1 abstract) | Claims similar to original (v1 gives less than 5% difference) | **Required** (learns centroids) | Includes BERT on GLUE | [arXiv 2302.03213](https://arxiv.org/abs/2302.03213) (abstract only) |
 
-## 3. 인수 3: 연산 하나의 에너지 E
+## 3. Factor 3: Energy per operation E
 
-| 기법 | 보고한 배수와 기준선 | 품질 | 재학습 | 실제 칩인가 | 우리 일에 맞나 | 출처, 표시 |
+| Method | Reported gain and baseline | Quality | Retraining | Silicon or estimate | Fit for our workload | Source and label |
 |---|---|---|---|---|---|---|
-| **4비트 가중치 + 8비트 활성**(벡터마다 크기 조절, VS-Quant) | 8비트 기준선 대비 **면적 26%** 절감, 4비트 둘다는 에너지 24% 절감(ResNet50). BERT-base와 large에서 SQuAD **거의 원본 정확도** | 거의 없음(W4A8) | **필요 없음**("without requiring retraining") | 가속기 설계 변형의 추정 | **맞음**(공개 모형을 그대로 양자화) | [MLSys 2021, arXiv 2102.04503](https://arxiv.org/abs/2102.04503)(초록 수준) |
-| NVIDIA 5 nm 시제품 | 4비트, BERT에서 **1,711 추론/초/W**(0.58 mJ/추론), 정확도 손실 0.7%. 벤치마크 층 95.6 TOPS/W @0.46 V, 명목 전압 38.7 TOPS/W | 0.7% | 미세조정 가능성(초록에 없음) | **시제품 실리콘** | BERT 크기와 입력은 초록에 없음 | [VLSI 2022](https://research.nvidia.com/publication/2022-06_17-956-topsw-deep-learning-inference-accelerator-vector-scaled-4-bit)(논문 수치) |
-| 비트를 차례로 흘리기, 정밀도에 맞춰 시간 줄이기(**Stripes**) | DaDianNao 대비 성능 **1.30~4.51배**, 에너지도 이득 | 없음(정밀도는 층마다 정함) | 정밀도 조사 필요 | 시뮬레이션 | 16비트 기준선. 8비트 기준선에서는 이득이 작음 | [Stripes](https://people.ece.ubc.ca/aamodt/papers/stripes-final.pdf)(초록 수준) |
-| **0인 비트를 건너뛰기(Bit-Pragmatic)** | DaDianNao 대비 **2.6~3.1배**(arXiv판), 에너지 **1.48배**, 면적 1.35배. MICRO판은 4.31배, 에너지 1.70배, 면적 1.68배. **8비트에서도 이득이 남는다고 서술**. 본문에서 값의 필수 비트 비율은 16비트 고정소수점에서 최대 12.7%, 8비트 양자화에서 최대 38.4% | 없음 | 없음 | 시뮬레이션과 합성 | 8비트 값에서는 필수 비트가 평균 3개 안팎이라 **이론 상한 약 2.6배** | [arXiv 1610.06920](https://arxiv.org/abs/1610.06920)(본문 읽음) |
-| **Laconic**(활성과 가중치 양쪽의 필수 비트만) | 기준선(2K 가중치 선) 대비 128선 구성이 **2.3배** 빠르고 에너지 **2.13배** 좋음, 1K선 구성은 15.4배와 1.95배(합성곱 위주) | 없음 | 없음 | 합성 | 기준선이 다름. 우리 8비트 기준선과 직접 비교 못 함 | [arXiv 1805.04513](https://arxiv.org/abs/1805.04513)(본문 일부) |
-| **Bit Fusion**(비트 단위 조합) | Eyeriss 대비 성능 **3.9배**, 에너지 **5.1배**(같은 면적, 주파수, 공정). Stripes 대비 2.6배와 3.9배(45 nm) | 정밀도에 따라 | 정밀도 조사 | 시뮬레이션과 합성 | 16비트 Eyeriss 기준선. 이미 8비트로 줄인 우리에게는 더 작음 | [arXiv 1712.01507](https://arxiv.org/abs/1712.01507)(검색 요약) |
-| **메모리 안 계산(디지털 SRAM, 8비트)** | **26.1 TOPS/W**(28 nm FD-SOI, CIMple, 0.85 V), **34.1 TOPS/W**(65 nm, 어텐션 점수 매크로, 1.24 mW), **38.9 TOPS/W**(8비트, CIMFormer, A-SSCC 2023), eDRAM DPIM 4.84~19.36 TOPS/W(BERT-large INT8) | 정확도는 8비트 | 필요 없음 | 합성 후 추정과 일부 실리콘(구분 못 읽음) | **매크로 수치.** 완전한 시스템(가중치 적재, 주변)에서 UCSD 아날로그 하이브리드는 **코어 14.8, 시스템 전체 1.65 TOPS/W**로 9배 벌어짐 | [arXiv 2511.12152](https://arxiv.org/abs/2511.12152), [arXiv 2604.15944](https://arxiv.org/abs/2604.15944), [arXiv 2409.04940](https://arxiv.org/abs/2409.04940)(초록 수준) |
-| **삼진 가중치(BitNet b1.58)** | 산술 에너지 **71.4배**(행렬 곱, LLaMA 기준선, 추정). 실측은 bitnet.cpp CPU에서 에너지 **71.9~82.2% 절감**(3.6~5.6배). 2B4T 모형은 추정 0.028 J/토큰 대 FP 기준 0.186~0.258 J | 같은 크기 LLM에서 3B부터 동급이라는 주장 | **처음부터 학습** | 추정, CPU 실측 | **인코더, 재순위용 삼진 모형은 못 찾음.** 공개 모형은 LLM | [BitNet b1.58 2B4T, arXiv 2504.12285](https://arxiv.org/abs/2504.12285)(검색 요약) |
-| 삼진 LLM 가속기 | TENET ASIC이 A100 대비 에너지 **21.1배**, TerEffic FPGA는 8배 | LLM | 삼진 모형 | 시뮬레이션과 FPGA | **디코딩(메모리에 묶임)이라 우리 인코더(연산에 묶임)와 다름**. A100 기준선이 배치 1 디코딩에 약함 | [TENET, arXiv 2509.13765](https://arxiv.org/abs/2509.13765), [TerEffic, arXiv 2502.16473](https://arxiv.org/abs/2502.16473)(초록 수준) |
-| 근사 곱셈기, 로그 수 체계 | Mitchell 곱셈기 에너지 절감 27~88%(32비트 정확 곱셈기 대비), AlexNet 성능 손실 0.2~1% | 작음 | 선택 | 합성 | 8비트 곱셈기는 이미 작아 이득이 2배 미만(어림) | [survey arXiv 2203.08737](https://arxiv.org/abs/2203.08737)(초록 수준) |
-| 문턱 근처 전압 | **못 찾음**(검색에서 수치가 안 나옴). 내 기억: 에너지 수 배 줄고 속도는 5~10배 느려짐 | - | - | - | 못 확인 | 못 찾음 |
+| **4-bit weights + 8-bit activations** (per-vector scaling, VS-Quant) | **26% less area** versus an 8-bit baseline. Both at 4 bits save 24% energy (ResNet50). **Near original accuracy** on SQuAD for BERT-base and large | Almost no loss (W4A8) | **None** (“without requiring retraining”) | Estimate for accelerator design variants | **Fits** (quantize an existing public model) | [MLSys 2021, arXiv 2102.04503](https://arxiv.org/abs/2102.04503) (abstract only) |
+| NVIDIA 5 nm prototype | 4 bits, **1,711 BERT inferences/s/W** (0.58 mJ/inference), 0.7% accuracy loss. Benchmark layer 95.6 TOPS/W at 0.46 V, 38.7 TOPS/W at nominal voltage | 0.7% loss | Possible fine-tuning (absent from abstract) | **Prototype silicon** | Abstract gives neither BERT size nor inputs | [VLSI 2022](https://research.nvidia.com/publication/2022-06_17-956-topsw-deep-learning-inference-accelerator-vector-scaled-4-bit) (paper figures) |
+| Bit-serial computation with time proportional to precision (**Stripes**) | **1.30–4.51 times** DaDianNao's performance, with energy gains too | None (precision set per layer) | Precision study required | Simulation | 16-bit baseline. Gains are smaller with an 8-bit baseline | [Stripes](https://people.ece.ubc.ca/aamodt/papers/stripes-final.pdf) (abstract only) |
+| **Skipping zero bits (Bit-Pragmatic)** | **2.6–3.1 times** performance (arXiv version), **1.48 times** energy improvement, and 1.35 times area versus DaDianNao. MICRO version gives 4.31 times performance, 1.70 times energy improvement, and 1.68 times area. **Reports gains even at 8 bits.** The paper gives up to 12.7% essential bits at 16-bit fixed point and up to 38.4% at 8-bit quantization | None | None | Simulation and synthesis | 8-bit values average about 3 essential bits, for a **theoretical upper bound of about 2.6 times** | [arXiv 1610.06920](https://arxiv.org/abs/1610.06920) (read the paper text) |
+| **Laconic** (only essential bits in activations and weights) | Versus the baseline (2K weight lanes), 128 lanes give **2.3 times** faster and **2.13 times** better energy. 1K lanes give 15.4 times and 1.95 times (mainly convolutions) | None | None | Synthesis | Different baseline. Cannot compare directly with our 8-bit baseline | [arXiv 1805.04513](https://arxiv.org/abs/1805.04513) (part of paper text) |
+| **Bit Fusion** (bit-level composition) | **3.9 times** performance and **5.1 times** energy efficiency versus Eyeriss (same area, clock, and process). 2.6 and 3.9 times versus Stripes (45 nm) | Depends on precision | Precision study | Simulation and synthesis | 16-bit Eyeriss baseline. Gains are smaller for us, already at 8 bits | [arXiv 1712.01507](https://arxiv.org/abs/1712.01507) (search summary) |
+| **In-memory computation (digital SRAM, 8 bits)** | **26.1 TOPS/W** (28 nm FD-SOI, CIMple, 0.85 V), **34.1 TOPS/W** (65 nm attention score macro, 1.24 mW), **38.9 TOPS/W** (8-bit CIMFormer, A-SSCC 2023), and 4.84–19.36 TOPS/W for eDRAM DPIM (BERT-large INT8) | 8-bit accuracy | None | Estimated after synthesis and some silicon (could not read which) | **Macro figures.** For a complete system (weight loading and peripherals), the UCSD analog hybrid gives **14.8 for the core and 1.65 TOPS/W for the full system**, a factor of 9 | [arXiv 2511.12152](https://arxiv.org/abs/2511.12152), [arXiv 2604.15944](https://arxiv.org/abs/2604.15944), [arXiv 2409.04940](https://arxiv.org/abs/2409.04940) (abstract only) |
+| **Ternary weights (BitNet b1.58)** | **71.4 times** lower arithmetic energy (matrix multiplication, LLaMA baseline, estimated). bitnet.cpp CPU measurements show **71.9–82.2% energy savings** (3.6–5.6 times). 2B4T model estimate of 0.028 J/token versus 0.186–0.258 J for the FP baseline | Claims parity with same-size LLMs starting at 3B | **Trains from scratch** | Estimates and CPU measurements | **No ternary encoder or reranker model found.** Public models are LLMs | [BitNet b1.58 2B4T, arXiv 2504.12285](https://arxiv.org/abs/2504.12285) (search summary) |
+| Ternary LLM accelerator | TENET ASIC uses **21.1 times** less energy than A100. TerEffic FPGA uses 8 times less | LLM | Ternary model | Simulation and FPGA | **Decode is memory-bound. Our encoder is compute-bound.** A100 is a weak baseline for batch-1 decoding | [TENET, arXiv 2509.13765](https://arxiv.org/abs/2509.13765), [TerEffic, arXiv 2502.16473](https://arxiv.org/abs/2502.16473) (abstract only) |
+| Approximate multipliers, logarithmic number systems | Mitchell multiplier saves 27–88% energy versus an exact 32-bit multiplier. AlexNet performance loss 0.2–1% | Small | Optional | Synthesis | 8-bit multipliers are already small, with less than a 2-fold gain (rough) | [Survey arXiv 2203.08737](https://arxiv.org/abs/2203.08737) (abstract only) |
+| Near-threshold voltage | **Not found** (search gave no figures). From memory, energy falls severalfold and speed falls 5–10 times | - | - | - | Unverified | Not found |
 
-## 4. 인수 1: 읽어야 하는 쌍의 수 K
+## 4. Factor 1: Number of pairs to read K
 
-| 길 | 보고 | 품질 | 우리 일에 맞나 | 출처 |
+| Approach | Reported result | Quality | Fit for our workload | Source |
 |---|---|---|---|---|
-| 단계 여럿(값싼 → 깊은) | Cascade Transformer가 연산 **37%** 절감(질문 답 문장 선택) | 거의 그대로 | 맞음(후보를 층에서 버림) | [arXiv 2005.02534](https://arxiv.org/abs/2005.02534) |
-| **더 나은 첫 단계(학습된 희소 검색)** | SPLADE v2는 BEIR 평균 **0.470으로 BM25보다 약 4.1점**, SPLADE-v3는 51.7. v3 저자들은 **상위 50개만** 재순위해도 좋은 절충이라 적음. 한 도메인 평가에서는 BM25보다 −0.012 | 자료에 따라 | 맞음(K를 100→50, 30). 우리 임베딩과 BM25 하이브리드로도 가능 | [SPLADE-v3, arXiv 2403.06789](https://arxiv.org/abs/2403.06789)(검색 요약) |
-| 깊이를 늘려도 꺾임 | Elastic: 효과의 90%가 평균 약 100쌍에서(BM25 첫 단계), 강한 첫 단계일수록 더 짧음 | - | **K는 줄이는 방향이 안전** | [Elastic](https://www.elastic.co/search-labs/blog/elastic-semantic-reranker-part-3) |
-| 후보 수 하이브리드 재현율 K=10/30/50 | **직접 수치 못 찾음** | - | 직접 재야 함 | 못 찾음 |
+| Multiple stages (cheap → deep) | Cascade Transformer cuts compute by **37%** (answer-sentence selection) | Nearly unchanged | Fits (drops candidates between layers) | [arXiv 2005.02534](https://arxiv.org/abs/2005.02534) |
+| **Better first stage (learned sparse retrieval)** | SPLADE v2 averages **0.470 on BEIR, about 4.1 points above BM25**, and SPLADE-v3 gives 51.7. The v3 authors say reranking **only the top 50** is a good trade-off. One domain evaluation found −0.012 versus BM25 | Depends on dataset | Fits (reduce K from 100 to 50 or 30). Could also use our embedding and BM25 hybrid | [SPLADE-v3, arXiv 2403.06789](https://arxiv.org/abs/2403.06789) (search summary) |
+| Diminishing returns with depth | Elastic reports 90% of the effect at around 100 pairs on average (BM25 first stage). A stronger first stage needs fewer | - | **Reducing K is the safe direction** | [Elastic](https://www.elastic.co/search-labs/blog/elastic-semantic-reranker-part-3) |
+| Hybrid first-stage recall at K=10/30/50 | **No direct numbers found** | - | Needs measurement | Not found |
 
-## 5. 함께 쓸 수 있는 조합 셋과 어림한 배수
+## 5. Three combinations and rough gains
 
-기준선은 지금 설계(1억 5천만, 22층, 256토큰, K=100, 8비트, 연산부 1.04 pJ/MAC)다. **인수끼리는 곱해지고 같은 인수 안에서는 겹쳐서 곱해지지 않는다**(예: 소형 모형으로 바꾸면서 조기 종료까지 하면 조기 종료 이득은 작아진다).
+The baseline is our current design (150M, 22 layers, 256 tokens, K=100, 8 bits, and compute at 1.04 pJ/MAC). **Separate factors multiply. Improvements within a factor overlap.** For example, moving to a small model at the same time as adding early exits leaves less to gain from early exits.
 
-| 조합 | 인수 | 무엇을 하나 | 낙관 | 비관 | 겹침과 가정 | 재학습 |
+| Combination | Factors | What it does | Optimistic | Pessimistic | Overlap and assumptions | Retraining |
 |---|---|---|---|---|---|---|
-| **A. 모형과 입력 맞추기** | K × C | (1) K를 100→30~50(더 나은 첫 단계 또는 소형 모형으로 먼저 거르고 깊은 모형은 상위만) (2) 쌍 하나를 29.7 GMAC → 6~8 GMAC(공개 소형 재순위기, 3.7~5배) (3) 입력 256→128토큰(1.8~2배) | **약 30배**(3.3 × 5 × 2 = 33) | **약 4배**(1.5 × 2.5 × 1) | (1)의 단계 거르기와 (2)의 모형 교체는 같은 후보 줄임을 둘 다 잡으므로 둘을 따로 곱지 말고 큰 쪽에 작은 쪽을 반 정도만 더함. **품질 손실은 이 어림에 없다**(아래 5절 실험에서 확인) | **없음**(공개 모형) |
-| **B. 8비트 회로 쪽** | E | W4A8(벡터별 크기 조절, 재학습 없이) 곱셈기가 절반 크기, 0인 비트 건너뛰기(8비트 필수 비트 ≤38%), 값 재사용으로 메모리를 연산 아래로 | **약 4배**(W4A8 1.8 × 비트 건너뛰기 2) | **약 1.5배**(24~26% 절감 보고 그대로, 비트 건너뛰기 1.2) | 비트 건너뛰기는 이론 상한 2.6배, 실제 논문이 보인 에너지 이득은 1.5~2.1배(16비트 기준선). **메모리 재사용을 안 하면 이 값이 모두 묻힌다**(`메모리.md`: 메모리가 연산의 2~8배) | **없음**(VS-Quant) |
-| **C. 늦은 상호작용으로 넓게 거른 뒤 깊게** | K × C | 글 1,000건을 ColBERT류 MaxSim(쌍당 약 1 MMAC)으로 먼저 거르고 상위 30건을 소형 교차 인코더(약 6~8 GMAC)로. 질의당 약 1 GMAC + 30 × 7 GMAC = 약 210 GMAC | **약 14배**(2,970 ÷ 210) | **약 3배**(글 인코딩, 저장, 품질 −3.4점 때문에 K를 80으로 둘 때) | 조합 A와 **겹침**(둘 다 K와 C를 건드림). 같이 쓰면 A의 일부만 더해짐. 글 인코딩은 한 번(ColBERT 110M이 글 256토큰을 읽는 데 약 28 GMAC/글), 저장 4~32 KB/글 | **없음**(공개 가중치) |
-| (참고) 메모리 안 계산 | E | 고정 가중치를 SRAM 안에서 곱하기 | **약 15배**(26~39 TOPS/W 대 우리 1.4~1.9 TOPS/W) | **약 3배**(시스템까지 재면 코어 14.8과 전체 1.65 TOPS/W의 9배 벌어짐) | 22M 가중치(8비트 22 MB)를 칩 안에 두기 어렵다. 층마다 가중치를 다시 싣는 비용이 되살아남(DRAM 가중치는 후보를 묶어야 1~3%) | 없음 |
-| (참고) 삼진/LUT류 | E, C | BitNet, LUT-NN, MADDNESS | 한 자릿수~수십 배(주장) | 변환기 재순위에서 **보고 없음** | 재학습이 필요하고 공개 재순위 모형이 없다 | **필요** |
+| **A. Match the model and input to the job** | K × C | (1) Reduce K from 100 to 30–50 (stronger first stage or a small model filters first, with the deep model on the top candidates only). (2) Reduce one pair from 29.7 GMAC to 6–8 GMAC (public small reranker, 3.7–5 times). (3) Shorten input from 256 to 128 tokens (1.8–2 times) | **About 30 times** (3.3 × 5 × 2 = 33) | **About 4 times** (1.5 × 2.5 × 1) | Stage filtering in (1) and model replacement in (2) both capture the same candidate savings. Add only about half the smaller gain to the larger one instead of multiplying them separately. **This rough estimate leaves out quality losses** (check with the experiments referred to below in section 5) | **None** (public models) |
+| **B. 8-bit circuitry** | E | W4A8 (per-vector scaling, no retraining) halves multiplier size. Skip zero bits (8-bit essential bits ≤38%). Reuse values to keep memory energy below compute | **About 4 times** (W4A8 1.8 × bit skipping 2) | **About 1.5 times** (reported 24–26% savings, bit skipping 1.2) | Bit skipping theoretical limit is 2.6 times. Actual reported energy gains are 1.5–2.1 times (16-bit baseline). **Without memory reuse, these gains disappear in the total** (`survey-3-memory.md`: memory uses 2–8 times compute energy) | **None** (VS-Quant) |
+| **C. Broad late-interaction filtering, then deep reading** | K × C | Filter 1,000 documents with ColBERT-style MaxSim (about 1 MMAC per pair), then run a small cross-encoder (about 6–8 GMAC) on the top 30. About 1 GMAC + 30 × 7 GMAC = about 210 GMAC per query | **About 14 times** (2,970 / 210) | **About 3 times** (document encoding, storage, and K=80 due to a 3.4-point quality loss) | **Overlaps** with A (both change K and C). Using both adds only part of A. Encode each document once (ColBERT 110M uses about 28 GMAC per 256-token document). Store 4–32 KB/document | **None** (public weights) |
+| (For reference) In-memory compute | E | Multiply fixed weights inside SRAM | **About 15 times** (26–39 TOPS/W versus our 1.4–1.9 TOPS/W) | **About 3 times** (measuring the system widens the gap ninefold, from 14.8 for the core to 1.65 TOPS/W overall) | Hard to fit 22M weights (22 MB at 8 bits) on chip. The cost of reloading weights each layer returns (DRAM weights are 1–3% only when candidates are batched) | None |
+| (For reference) Ternary and LUT methods | E, C | BitNet, LUT-NN, MADDNESS | Severalfold to tens of times (claims) | **No report** on transformer reranking | Requires retraining and lacks public reranking models | **Required** |
 
-**A와 B의 곱**: 낙관 약 **120배**(30 × 4), 비관 약 **6배**(4 × 1.5). **C를 A 대신 쓰면** 낙관 약 56배, 비관 약 4.5배. **어림이고 품질 손실을 안 넣었다.** 한 자릿수(10배)를 넘기려면 **조합 A가 거의 필수**다. 회로(B)만으로는 어렵다.
+**Product of A and B:** about **120 times** optimistic (30 × 4), about **6 times** pessimistic (4 × 1.5). **Using C in place of A** gives about 56 times optimistic and about 4.5 times pessimistic. **These are rough and exclude quality loss.** Exceeding a factor of ten almost requires **combination A**. Circuits alone (B) are unlikely to reach it.
 
-## 6. 이 노트북과 공개 모형으로 몇 시간 안에 재 볼 수 있는 것 (우리가 바로 낼 견적)
+## 6. Quick estimates we can make within a few hours on this laptop with public models
 
-우리 환경: 우리 4개 자료와 정답 모델, 이미 있는 정수 8비트 정답 모델(원본과 순위 상관 0.983).
-1. **소형 재순위기 비교**(1~2시간): mxbai-rerank-xsmall, jina tiny/turbo, MiniLM-L12, bge-reranker-base를 현재 150M 모형과 같은 후보 100건에서 돌려 nDCG@10과 건진 정답 수, 쌍당 CPU 시간을 한 표로. 조합 A의 핵심 가정(품질 손실)을 직접 확인한다.
-2. **입력 절단**(1시간): 같은 모형에서 256→128→64토큰. 품질 곡선을 얻는다.
-3. **첫 단계 개선**(수십 분): 이미 있는 임베딩과 BM25의 하이브리드(RRF)로 K=10/30/50/100에서 정답 재현율을 재서 K를 줄여도 정답이 후보에 남는지 본다.
-4. **캐스케이드**(2~3시간): xsmall로 100→30 후 큰 모형으로 상위 30. 연산 합과 품질을 같이 본다.
-5. **W4A8 사후 양자화**(2~3시간): 우리 정수 정답 모델의 가중치를 4비트(벡터별 크기)로 바꿔 순위 상관과 상위 10건 겹침을 본다(VS-Quant가 재학습 없이 된다고 보고).
-6. **필수 비트 비율 측정**(수 분~1시간): 정답 모델의 8비트 활성과 가중치에서 1인 비트의 평균 개수를 세어 Pragmatic/Laconic류 이득의 상한을 우리 값으로 얻는다. 가장 싼 확인이다.
-7. **ColBERT v2 MaxSim 선별**(3~4시간, 글 인코딩 시간 포함): 공개 가중치로 후보 1,000→100을 걸러 재현율과 이후 품질을 본다.
-8. **하지 말 것**: MADDNESS, LUT-NN, BitNet, PreTTR은 재학습이나 처음부터 학습이 필요해 며칠이 걸리고 공개 재순위 모형이 없다.
+Our environment has four datasets and a golden model, plus an existing 8-bit integer golden model (rank correlation 0.983 with the original).
 
-## 7. 조심할 것 ("획기적"이지만 재현이 안 됐거나 조건이 좁은 것)
+1. **Compare small rerankers** (1–2 hours). Run mxbai-rerank-xsmall, jina tiny/turbo, MiniLM-L12, and bge-reranker-base on the same 100 candidates as the current 150M model. Put nDCG@10, relevant results found, and CPU time per pair in one table. This directly tests combination A's main assumption about quality loss.
+2. **Truncate input** (1 hour). Use 256 → 128 → 64 tokens for the same model to get a quality curve.
+3. **Improve the first stage** (tens of minutes). Use the existing embeddings and BM25 in a hybrid (RRF). Measure recall at K=10/30/50/100 to see if relevant documents remain when K falls.
+4. **Cascade** (2–3 hours). Use xsmall to go from 100 to 30 candidates, then run the large model on the top 30. Compare total compute and quality.
+5. **W4A8 post-training quantization** (2–3 hours). Change our integer golden model to 4-bit weights with per-vector scaling. Measure rank correlation and top-10 overlap. VS-Quant reports this works without retraining.
+6. **Measure the share of essential bits** (a few minutes to 1 hour). Count average set bits in the golden model's 8-bit activations and weights for an upper bound on Pragmatic- and Laconic-style gains on our values. This is the cheapest check.
+7. **ColBERT v2 MaxSim filtering** (3–4 hours, including document encoding). Use public weights to filter 1,000 candidates to 100. Measure recall and subsequent quality.
+8. **Skip MADDNESS, LUT-NN, BitNet, and PreTTR.** They require retraining or training from scratch, taking days, and offer no public reranking models.
 
-- **BitNet의 71.4배**: 행렬 곱 산술 에너지의 이론 추정이고 LLaMA FP16 기준선이며 시스템 값이 아니다. 같은 보고서군의 실측(CPU)은 3.6~5.6배다. 공개된 것은 LLM(2B4T)이고 **인코더나 재순위 모형이 없다.** 효율 이득은 전용 C++ 구현(bitnet.cpp)에서만 나온다는 모델 카드의 경고가 있다.
-- **MADDNESS**: 일반 행렬에서의 수치("100배")는 2차 요약이고, 후속 연구는 신경망 추론의 정확도가 크게 떨어진다고 보고했다. 변환기 보고를 못 찾았다. Stella Nera의 161 TOp/s/W는 CIFAR-10 CNN이다.
-- **LUT-NN**: 재학습(센트로이드 학습)이 필요하고 "정확도가 비슷하다"는 표현이 판마다 다르다(v1은 5% 미만 차이, 최종판은 "비슷한 수준"). BERT 지연 7배는 v1 초록이다.
-- **PoWER-BERT 4.5배, DeeBERT 40%**: GLUE 짧은 분류 과제의 벽시계 값이다. 재순위 입력은 짧고 밀집해 토큰 희소성의 이득이 작다는 PRISM의 서술이 있다. 재학습이 필요하다.
-- **메모리 안 계산의 TOPS/W**: 매크로의 최고 값(어떤 8비트 층인지, 가중치 적재와 주변 회로 제외). 같은 논문군 안에서 코어 14.8, 시스템 1.65 TOPS/W로 9배 벌어진 예가 있다. NVIDIA의 95.6 TOPS/W는 0.46 V의 4비트 벤치마크 층이고 명목 전압에서는 38.7 TOPS/W다.
-- **비트 건너뛰기 계열**: 판마다 수치가 다르다(Pragmatic arXiv판 2.6~3.1배, MICRO판 4.31배). 기준선이 16비트 DaDianNao이므로 8비트 기준선에서는 작아진다. 필수 비트 38.4%는 8비트 값에서도 평균 3개가 켜져 있다는 뜻이라 이론 상한이 약 2.6배다.
-- **삼진 LLM 가속기의 8~21배**: A100 대비 디코딩(메모리에 묶임) 값이다. 우리의 인코더 일은 연산에 묶여 있어 이 이득이 안 옮겨진다.
-- **소형 재순위기의 점수**: 제조사 카드(자체 평가)와 독립 논문의 값이 같은 모형에서 다르다(xsmall 43.9 대 50.27). **자료 묶음이 다르기 때문**이다.
+## 7. Caution: reported breakthroughs with narrow conditions or no reproduction
 
-## 8. 못 찾은 것, 원문 확인이 필요한 것
+- **BitNet's 71.4 times** is a theoretical estimate of matrix-multiplication energy against LLaMA FP16. It excludes the system. CPU measurements from the same report series are 3.6–5.6 times. The public model is an LLM (2B4T), and **there is no encoder or reranker model**. The model card warns that efficiency gains require the dedicated C++ implementation (bitnet.cpp).
+- **MADDNESS.** The general-matrix figure (“100 times”) is from a secondary summary. Follow-up work reports a large drop in neural inference accuracy. I found no transformer report. Stella Nera's 161 TOp/s/W is for a CIFAR-10 CNN.
+- **LUT-NN.** Requires retraining to learn centroids. The wording about similar accuracy changes by version (v1 less than 5% difference, final version says it is “at a similar level”). BERT latency's 7-fold figure is from the v1 abstract.
+- **PoWER-BERT's 4.5 times and DeeBERT's 40%.** These are wall-clock figures for short GLUE classification tasks. PRISM notes that reranking inputs are short and dense, which limits gains from token sparsity. Retraining is required.
+- **In-memory compute TOPS/W.** These are peak macro figures (the specific 8-bit layer matters, and weight loading and peripherals are excluded). Papers in the same area show a 9-fold gap from 14.8 for the core to 1.65 TOPS/W for the system. NVIDIA's 95.6 TOPS/W is for a 4-bit benchmark layer at 0.46 V. At nominal voltage it gives 38.7 TOPS/W.
+- **Bit skipping.** Figures vary by version (Pragmatic arXiv version 2.6–3.1 times, MICRO version 4.31 times). The baseline is 16-bit DaDianNao, so gains shrink against an 8-bit baseline. At 38.4% essential bits, about 3 bits are set on average even in 8-bit values, giving a theoretical limit of about 2.6 times.
+- **The 8–21 times for ternary LLM accelerators.** These figures are for decoding against A100, a memory-bound workload. Our encoder workload is compute-bound, so the gains do not transfer.
+- **Small reranker scores.** The manufacturer's self-evaluated card and an independent paper give different results for the same model (xsmall 43.9 versus 50.27). **They use different sets of datasets.**
 
-- jina tiny/turbo의 층 수, mxbai-rerank-xsmall의 backbone 크기(내 기억), gte-reranker-modernbert의 BEIR 값.
-- LTP, ToMe, FastBERT의 수치. 문턱 근처 전압의 에너지 이득.
-- 재순위 모형에 삼진/1비트를 적용한 보고(인코더), 변환기에 MADDNESS를 쓴 보고.
-- 후보 수 K별 하이브리드 재현율의 BEIR 수치.
-- VS-Quant가 재순위 모형(교차 인코더)에서도 재학습 없이 되는가(BERT SQuAD만 확인).
-- ColBERT v2 저장 크기의 우리 환경(태블릿) 값과 글 인코딩 에너지.
+## 8. What I did not find or still need to verify in the original
+
+- Layer counts for jina tiny/turbo, backbone size for mxbai-rerank-xsmall (from memory), and BEIR scores for gte-reranker-modernbert.
+- Figures for LTP, ToMe, and FastBERT. Energy gains from near-threshold voltage.
+- Reports of ternary or 1-bit reranking models (encoders), or applying MADDNESS to a transformer.
+- BEIR hybrid retrieval recall by candidate count K.
+- Whether VS-Quant works without retraining on a reranker (cross-encoder). I verified it only for BERT on SQuAD.
+- ColBERT v2 storage size in our tablet environment and the energy to encode documents.

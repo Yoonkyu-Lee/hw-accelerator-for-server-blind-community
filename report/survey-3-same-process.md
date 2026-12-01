@@ -1,107 +1,109 @@
-# 같은 공정대(40~65 nm)의 선행 설계와 그 시절 프로세서
+# Earlier designs on similar process nodes (40–65 nm) and processors from that era
 
-조사일 2026-11-29. 지휘의 요청: 45 nm 시절의 예와 견주어 "5 nm 대 45 nm" 핑계를 없앤다. 표시: **논문 수치**(원문 PDF를 직접 읽음), **초록 수준**(초록이나 검색 요약만), **2차 출처**, **내가 나눔**(논문의 두 수치를 내가 나눠 얻은 값), **어림**(가정을 적은 계산), **지휘 수치**(지휘가 준 우리 칩의 값, 모두 추정), **내 기억**(확인 못 함), **못 찾음**.
+Survey date: 2026-11-29. The orchestrator asked for examples from the 45 nm era so that “5 nm versus 45 nm” would no longer serve as an excuse. Labels: **paper figure** (I read the original PDF), **abstract only** (abstract or search summary), **secondary source**, **my calculation** (division of two figures from the paper), **rough** (calculation with stated assumptions), **orchestrator figure** (a figure for our chip supplied by the orchestrator, always estimated), **from memory** (unverified), and **not found**.
 
-우리 칩(모두 추정: Design Compiler, FreePDK45 `gscl45nm`, 250 MHz, 배치배선 없음, 메모리 제외; 지휘 수치): 내적 모듈(8비트×8비트, 곱셈기 16개, 덧셈 나무, 34비트 누산)이 곱하고 더하기(MAC) 한 번에 **1.04 pJ**(도구의 기본 활동률), 실제 값의 활동률로 약 **1.4 pJ**. 면적 0.033 mm². 곱셈기 하나는 실제 값에서 0.299 mW, 250 MHz에서 한 번에 약 1.2 pJ.
+Our chip figures are all estimated. They came from the orchestrator and use Design Compiler, FreePDK45 `gscl45nm`, and 250 MHz, without placement and routing or memory. The dot-product module uses 16 8-bit × 8-bit multipliers, an adder tree, and a 34-bit accumulator. It uses **1.04 pJ** per multiply–accumulate (MAC) at the tool's default activity and about **1.4 pJ** with activity from actual values. Area is 0.033 mm². One multiplier draws 0.299 mW with actual values, or about 1.2 pJ per multiplication at 250 MHz.
 
-## 0. 먼저 읽을 것
+## 0. Read this first
 
-- **한 줄**: 같은 공정대의 선행 설계와 견주면 우리 칩은 **못한 쪽**이다. 연산부끼리 놓으면 같은 합성 흐름(Design Compiler)으로 40 nm에서 낸 A3의 내적 모듈(0.22~0.24 pJ/MAC)보다 **4~6배 높고**, 곱셈기 하나(1.2 pJ)는 공개된 45 nm급 정확 곱셈기 수치(0.4~0.6 pJ)의 약 2~3배다. 메모리까지 넣은 칩 전체 수치(DianNao 2.15, ELSA 2.7, SpAtten 3.2 pJ/MAC)와는 경계가 달라 우열을 가리지 못한다(우리는 메모리가 빠졌다).
-- 반대로 **그 시절 범용 프로세서보다는 압도적으로 낫다**: 45 nm 데스크톱 프로세서(Nehalem)는 MAC 하나에 수천 pJ, 45 nm 저전력(Atom)은 수백~천 pJ이고 우리 연산부는 1~1.4 pJ이다(어림, 아래 가정). 약 500~3,000배다.
-- 경계 주의: 줄마다 **메모리 포함 여부**, **실제 칩인가 합성인가**, **곱의 비트 폭**, **연산 한 번의 단위**(op = 곱과 덧셈을 따로 셈, MAC = 둘 합)가 다르다. 이 문서의 **pJ/MAC**은 논문이 직접 준 값이 아니면 내가 `전력 ÷ (초당 연산 수 ÷ 2)`로 나눈 값이다. TOPS/W는 `2 / (pJ/MAC)`이다.
+- **In one line:** Our chip compares **poorly** with prior designs on similar nodes. Comparing compute alone, it uses **4–6 times** as much energy as A3's 40 nm dot-product module (0.22–0.24 pJ/MAC), which used the same Design Compiler flow. Our single multiplier (1.2 pJ) uses about 2–3 times as much as published exact multipliers from the 45 nm era (0.4–0.6 pJ). Whole-chip figures that include memory (DianNao 2.15, ELSA 2.7, SpAtten 3.2 pJ/MAC) have a different boundary. Our figure excludes memory, so they do not establish which is better.
+- **Our design is much more efficient than general-purpose processors from that era.** A 45 nm desktop processor (Nehalem) uses thousands of pJ per MAC, a low-power 45 nm processor (Atom) uses hundreds to a thousand pJ, and our compute logic uses 1–1.4 pJ (rough, with assumptions below). The difference is about 500–3,000 times.
+- Check the boundary of each row. Rows differ in **whether memory is included**, **whether figures are from silicon or synthesis**, **multiply width**, and **the unit counted per operation** (an op counts multiplication and addition separately, a MAC counts them together). Where a paper does not give **pJ/MAC** directly, I calculate it as `power / (operations per second / 2)`. TOPS/W is `2 / (pJ/MAC)`.
 
-## 1. 한 표
+## 1. Comparison table
 
-(상단: 같은 공정대의 가속기 → 중단: 우리 칩 → 하단: 그 시절 프로세서. "메모리"는 칩의 온칩 SRAM 포함 여부, 외부 DRAM은 따로 적음.)
+The table starts with accelerators on similar processes, then gives our chip, then processors from the same era. The memory column indicates on-chip SRAM. Off-chip DRAM is listed separately.
 
-| 설계 | 공정, 주파수 | 실제 칩인가 | 곱 비트 폭 | 전력에 메모리 | 처리량 | 연산 하나당 에너지 pJ/MAC | TOPS/W (op=2 MAC) | 출처, 표시 |
+| Design | Process and frequency | Silicon or estimate | Multiply width | Memory in power figure | Throughput | Energy per MAC (pJ) | TOPS/W (2 ops per MAC) | Source and label |
 |---|---|---|---|---|---|---|---|---|
-| **A3 내적 모듈**(HPCA 2020) | TSMC 40 nm, 1 GHz, **Design Compiler로 합성** | 합성 후 추정(축소 시험 칩은 별도로 40nm LP에 제작) | 고정소수점 i=4, f=4 → 약 9비트 | **없음**(모듈만) | 곱셈기 64개, 사이클당 64 MAC 가정 | **0.22**(동적만) ~ **0.24**(정적 포함) (내가 나눔) | 약 **8.2** | [arXiv 2002.10941](https://arxiv.org/abs/2002.10941) 표 I(논문 수치): 동적 14.338 mW, 정적 1.265 mW |
-| A3 전체(내적, 지수, 출력, 후보 선택, SRAM 모두) | 같음 | 합성 후 추정 | 같음 | **있음**(키·값·정렬 SRAM 80 KB) | 못 구함 | 못 구함 | - | 같은 표: 2.082 mm², 동적 98.9 mW + 정적 11.5 mW |
-| **DianNao**(ASPLOS 2014) | TSMC 65 nm GP, 0.98 GHz | **배치배선 뒤 추정**(Synopsys 합성, 배치, PrimeTime 전력) | 16비트 | **온칩 버퍼 포함**, 외부 DRAM 제외 | 452 GOP/s(사이클당 496 연산) | **2.15**(내가 나눔: 485 mW ÷ 226 GMAC/s) | 0.93 | [논문](https://pages.saclay.inria.fr/olivier.temam/files/eval/CDSWWCT14.pdf)(논문 수치): 3.02 mm², 485 mW |
-| DianNao의 곱셈기 하나 | 65 nm | 합성 | 16비트 절단 | 없음 | - | 곱 하나 약 **0.58 pJ**(0.5769 mW ÷ 약 1 GHz, 어림) | - | 같은 논문 표 2: 1,309 µm², 576.9 µW |
-| **Cambricon-X**(MICRO 2016) | 65 nm | 배치배선 뒤 | 16비트 | 온칩 포함 | 최대 544 GOP/s | **3.5**(내가 나눔: 954 mW ÷ 272 GMAC/s, 최대치 기준) | 0.57 | 초록 수준: 6.38 mm², 954 mW, 544 GOP/s |
-| **ShiDianNao**(ISCA 2015) | 65 nm | 배치배선 뒤 | 16비트 | 온칩 SRAM 포함 | **못 확인** | **못 구함**(64 PE × 1 GHz를 가정하면 약 5, 이 가정은 확인 못 함) | - | 초록 수준: 4.86 mm², 320 mW. TCAD 판은 5.94 mm², 336 mW |
-| **Eyeriss**(JSSC 2017) | 65 nm LP, 200 MHz | **실제 칩, 측정** | 16비트 | 온칩 포함(108 KB 글로벌 버퍼 등), DRAM 제외 | AlexNet 합성곱 34.7 fps, 46.2 GOP/s | **12**(내가 나눔: 278 mW ÷ 23.1 GMAC/s) | 0.17 | 278 mW와 34.7 fps는 논문(검색 요약), 46.2 GOP/s는 2차 요약 |
-| **EIE**(ISCA 2016) | **45 nm**, 800 MHz | 합성과 배치배선 뒤 추정 | 활성 16비트, 가중치 4비트 색인 | **온칩 SRAM 포함** | 영이 아닌 가중치만 센 102 GOP/s(밀집 환산 3 TOPS) | **11.5**(내가 나눔: 590 mW ÷ 51.2 GMAC/s). 밀집 환산이면 0.2로 보이나 같은 잣대가 아님 | 0.17(희소 기준) | [arXiv 1602.01528](https://arxiv.org/abs/1602.01528)(논문 수치): 40.8 mm², 590 mW, PE 하나 0.638 mm²와 9.16 mW |
-| **ELSA**(ISCA 2021) | 40 nm, 1 GHz | 합성 후 추정(배치 뒤 이미지) | 고정소수점(5 정수 + 3 소수 등) | **외부 메모리 모듈 포함** | 1.088 TOPS/가속기 | **2.7**(1.49 W ÷ 1.088 TOPS = 1.37 pJ/op, 내가 나눔) | 0.73 | [논문](https://taejunham.github.io/data/elsa_isca21.pdf)(논문 수치): 1.49 W, 2.1 mm²(외부 메모리 포함) |
-| **SpAtten**(HPCA 2021) | TSMC 40 nm(Cadence Genus), FMA는 45 nm 값을 상한으로 | 합성 후 추정 | 고정소수점 혼합(8+4 등) 과 부동소수 소프트맥스 | 로직 1.36 W + SRAM 1.24 W = **2.60 W**(HBM 5.71 W 제외) | **1.61 TFLOPS** | **3.2**(2.60 W ÷ 1.61 TFLOPS = 1.6 pJ/FLOP, 내가 나눔). HBM까지 넣으면 5.2 pJ/FLOP | 0.62 | [arXiv 2012.09852](https://arxiv.org/abs/2012.09852)(논문 수치): 18.71 mm², 총 8.30 W |
-| **UNPU**(ISSCC 2018) | 65 nm, 4×4 mm² | **실제 칩, 측정** | 가중치 1~16비트 가변. 16비트일 때 | 온칩 포함(코어) | 16비트 가중치에서 345.6 GOPS | **0.65**(3.08 TOPS/W의 역수, 내가 나눔) | 3.08 | 초록 수준(2차 요약). 활성 비트 폭과 전력 경계는 못 읽음 |
-| **Thinker**(JSSC 2018) | 65 nm | **실제 칩** | 가중치 최대 16비트 | 못 읽음 | 최대 409.6 GOPS | 1.06~5.09 TOPS/W 구간. 1.06이 16비트라면 **약 1.9**(어림) | 1.06~5.09 | 초록 수준(2차 요약). 어느 점이 몇 비트인지 못 읽음 |
-| **Energon**(TCAD 2022) | **FreePDK45 + Design Compiler**, 1 GHz | 합성 후 추정 | 2·4·16비트 혼합 | 핵심부만(SRAM은 CACTI) | 못 구함 | **못 구함** | - | [arXiv 2110.09310](https://arxiv.org/abs/2110.09310)(논문 수치): 핵심부 0.32 W(edge, 4.20 mm²), 0.89 W(server, 8.62 mm²) |
-| **Sanger**(MICRO 2021) | UMC 55 nm, 500 MHz(2차 설문) | 못 확인 | 못 확인 | 못 확인 | 못 확인 | 못 구함 | - | 원문 못 읽음 |
-| **Horowitz 45 nm 연산별 에너지**(ISSCC 2014) | 45 nm, 0.9 V | 회로 추정 | 32비트 | - | - | 32비트 정수 덧셈 0.1 pJ, 정수 곱셈 3.1 pJ, 부동 곱셈 3.7 pJ, **SRAM 32KB에서 32비트 읽기 5 pJ**, DRAM 640 pJ | - | [EIE 표 I](https://arxiv.org/abs/1602.01528)이 인용(논문 수치). 8비트 곱셈 약 0.2 pJ는 정수 곱셈이 비트 폭의 제곱에 비례한다고 놓은 내 어림(3.1 × 1/16)이고 내 기억과 같다. 그림 원문은 글꼴이 깨져 못 읽음 |
-| **EvoApproxLib 정확 곱셈기**(DATE 2017, MIT) | 공정과 전압은 표에 **명시 없음**(`pdk45` 변형 파일이 있음) | 합성 | 8×8 부호 있는 / 부호 없는 | 없음 | - | 8×8 부호 있음: 729.8 µm², 지연 1.48 ns, **0.425 mW**. 부호 없음 709.6 µm², 1.43 ns, 0.391 mW. 16×16 부호 없음 3,203 µm², 3.11 ns, 2.202 mW. **연산 하나당 에너지는 주파수 가정에 달림**: 1 GHz면 0.43 pJ, 지연=주기면 0.63 pJ(어림) | - | [저장소 meta.json](https://github.com/ehw-fit/evoapproxlib)(저장소에서 확인함, 조건 미확인) |
-| **우리 칩의 내적 모듈** | **FreePDK45, 250 MHz, DC** | 합성 후 추정 | 8×8 | **없음** | 16 MAC/사이클 = 4 GMAC/s | **1.04**(기본 활동률) / **1.4**(실제 값) | 1.92 / 1.43 | 지휘 수치 |
-| 우리 칩, 꼴을 바꾸기 전(줄마다 누산기) | 같음 | 같음 | 같음 | 없음 | - | 2.32 / 3.18 | 0.86 / 0.63 | 지휘 수치 |
-| **Intel Core i7-920**(Nehalem, 2008) | **45 nm**, 2.66 GHz, 4코어 | 실제 칩 | 부동 32비트 SSE | 칩 전체 | 단정밀 이론 최고 약 85 GFLOPS = 42.6 GMAC/s(어림: 4코어 × 2.66 GHz × 사이클당 곱 4 + 덧셈 4) | **약 3,050**(어림: TDP 130 W ÷ 42.6 GMAC/s, TDP는 **내 기억**, 이론 최고 기준이라 실제는 더 큼) | 0.00065 | 칩 사양 확인 못 함(Intel ARK 열기 실패) |
-| **Intel Atom Z520**(Silverthorne, 2008) | **45 nm**, 1.33 GHz | 실제 칩 | 부동 32비트 | 칩 전체 | **상한 가정**: 사이클당 단정밀 4 FLOP이면 5.3 GFLOPS = 2.7 GMAC/s | **약 750**(어림: TDP 2 W ÷ 2.7 GMAC/s) | 0.0027 | TDP 2 W는 Intel ARK(검색 요약). 사이클당 FLOP 수는 **가정** |
-| **Intel Atom N450**(Pineview, 2009 말) | **45 nm**, 1.66 GHz | 실제 칩 | 부동 32비트 | 칩 전체 | 같은 가정으로 6.6 GFLOPS = 3.3 GMAC/s | **약 1,670**(어림: TDP 5.5 W ÷ 3.3 GMAC/s). 칩셋 포함 7 W면 2,100 | 0.0012 | TDP 5.5 W와 7 W는 Intel 발표와 보도(2차) |
-| **Apple A4**(iPad 1세대, 2010) | **Samsung 45 nm급**(A4 위키 infobox, 2차), Cortex-A8 1 GHz | 실제 칩 | 부동 32비트 NEON | 칩 단독 전력은 **공개 안 됨** | NEON 이론 최고 약 0.5~1 GMAC/s(**포럼 글 한 건의 주장**, 2차, 확인 못 함) | 기기 전체 평균 전력 2.5 W를 쓰면 약 2,500~5,000(어림, **칩이 아니라 기기 전체**) | 0.0004~0.0008 | iPad 25 Wh와 10시간은 [Apple 사양](https://support.apple.com/112438)(제조사 수치) |
+| **A3 dot-product module** (HPCA 2020) | TSMC 40 nm, 1 GHz, **synthesized with Design Compiler** | Estimated after synthesis (a separate scaled-down test chip used 40 nm LP) | Fixed point i=4, f=4, about 9 bits | **None** (module only) | 64 multipliers, assumes 64 MACs per cycle | **0.22** (dynamic only) to **0.24** (static included) (my calculation) | About **8.2** | [arXiv 2002.10941](https://arxiv.org/abs/2002.10941), Table I (paper figures): 14.338 mW dynamic, 1.265 mW static |
+| Full A3 (dot product, exponential, output, candidate selection, and SRAM) | Same | Estimated after synthesis | Same | **Yes** (80 KB of key, value, and sorting SRAM) | Not found | Not found | - | Same table: 2.082 mm², 98.9 mW dynamic + 11.5 mW static |
+| **DianNao** (ASPLOS 2014) | TSMC 65 nm GP, 0.98 GHz | **Estimated after placement and routing** (Synopsys synthesis, placement, and PrimeTime power) | 16 bits | **On-chip buffers included**, off-chip DRAM excluded | 452 GOP/s (496 ops per cycle) | **2.15** (my calculation: 485 mW / 226 GMAC/s) | 0.93 | [Paper](https://pages.saclay.inria.fr/olivier.temam/files/eval/CDSWWCT14.pdf) (paper figures): 3.02 mm², 485 mW |
+| One DianNao multiplier | 65 nm | Synthesis | 16-bit truncated | None | - | About **0.58 pJ** per multiplication (0.5769 mW / about 1 GHz, rough) | - | Table 2 of the same paper: 1,309 µm², 576.9 µW |
+| **Cambricon-X** (MICRO 2016) | 65 nm | After placement and routing | 16 bits | On-chip included | Up to 544 GOP/s | **3.5** (my calculation: 954 mW / 272 GMAC/s, peak) | 0.57 | Abstract only: 6.38 mm², 954 mW, 544 GOP/s |
+| **ShiDianNao** (ISCA 2015) | 65 nm | After placement and routing | 16 bits | On-chip SRAM included | **Unverified** | **Not found** (about 5 assuming 64 PEs × 1 GHz; this assumption is unverified) | - | Abstract only: 4.86 mm², 320 mW. The TCAD version gives 5.94 mm² and 336 mW |
+| **Eyeriss** (JSSC 2017) | 65 nm LP, 200 MHz | **Measured silicon** | 16 bits | On-chip included (108 KB global buffer and other memory), DRAM excluded | AlexNet convolutions at 34.7 fps, 46.2 GOP/s | **12** (my calculation: 278 mW / 23.1 GMAC/s) | 0.17 | 278 mW and 34.7 fps from a search summary of the paper; 46.2 GOP/s from a secondary summary |
+| **EIE** (ISCA 2016) | **45 nm**, 800 MHz | Estimated after synthesis, placement, and routing | 16-bit activations, 4-bit weight indices | **On-chip SRAM included** | 102 GOP/s counting only nonzero weights (3 TOPS dense equivalent) | **11.5** (my calculation: 590 mW / 51.2 GMAC/s). Dense equivalent gives 0.2, on a different basis | 0.17 (sparse basis) | [arXiv 1602.01528](https://arxiv.org/abs/1602.01528) (paper figures): 40.8 mm², 590 mW, 0.638 mm² and 9.16 mW per PE |
+| **ELSA** (ISCA 2021) | 40 nm, 1 GHz | Estimated after synthesis (includes a post-placement image) | Fixed point (e.g. 5 integer + 3 fractional bits) | **External memory module included** | 1.088 TOPS per accelerator | **2.7** (1.49 W / 1.088 TOPS = 1.37 pJ/op, my calculation) | 0.73 | [Paper](https://taejunham.github.io/data/elsa_isca21.pdf) (paper figures): 1.49 W, 2.1 mm² (includes external memory) |
+| **SpAtten** (HPCA 2021) | TSMC 40 nm (Cadence Genus), 45 nm FMA figure used as an upper bound | Estimated after synthesis | Mixed fixed point (e.g. 8+4) and floating-point softmax | Logic 1.36 W + SRAM 1.24 W = **2.60 W** (excludes 5.71 W for HBM) | **1.61 TFLOPS** | **3.2** (2.60 W / 1.61 TFLOPS = 1.6 pJ/FLOP, my calculation). Includes HBM at 5.2 pJ/FLOP | 0.62 | [arXiv 2012.09852](https://arxiv.org/abs/2012.09852) (paper figures): 18.71 mm², 8.30 W total |
+| **UNPU** (ISSCC 2018) | 65 nm, 4×4 mm² | **Measured silicon** | Variable weights of 1–16 bits, figures at 16 bits | On-chip included (core) | 345.6 GOPS with 16-bit weights | **0.65** (reciprocal of 3.08 TOPS/W, my calculation) | 3.08 | Abstract only (secondary summary). I could not read the activation width or power boundary |
+| **Thinker** (JSSC 2018) | 65 nm | **Silicon** | Weights up to 16 bits | Could not read | Up to 409.6 GOPS | 1.06–5.09 TOPS/W. If 1.06 is for 16 bits, **about 1.9** (rough) | 1.06–5.09 | Abstract only (secondary summary). I could not read which point corresponds to which width |
+| **Energon** (TCAD 2022) | **FreePDK45 + Design Compiler**, 1 GHz | Estimated after synthesis | Mixed 2, 4, and 16 bits | Core only (SRAM from CACTI) | Not found | **Not found** | - | [arXiv 2110.09310](https://arxiv.org/abs/2110.09310) (paper figures): core 0.32 W (edge, 4.20 mm²), 0.89 W (server, 8.62 mm²) |
+| **Sanger** (MICRO 2021) | UMC 55 nm, 500 MHz (secondary survey) | Unverified | Unverified | Unverified | Unverified | Not found | - | Could not read the original |
+| **Horowitz's energy by operation at 45 nm** (ISSCC 2014) | 45 nm, 0.9 V | Circuit estimate | 32 bits | - | - | 32-bit integer addition 0.1 pJ, integer multiplication 3.1 pJ, floating-point multiplication 3.7 pJ, **32-bit read from 32 KB SRAM 5 pJ**, DRAM 640 pJ | - | Cited in [EIE Table I](https://arxiv.org/abs/1602.01528) (paper figures). About 0.2 pJ for 8-bit multiplication is my rough estimate assuming integer multiplication scales with the square of bit width (3.1 × 1/16). It agrees with my memory. I could not read the original figure because of broken fonts |
+| **EvoApproxLib exact multiplier** (DATE 2017, MIT) | The table **does not specify** the process or voltage (there are `pdk45` variants) | Synthesis | Signed and unsigned 8×8 | None | - | Signed 8×8: 729.8 µm², 1.48 ns delay, **0.425 mW**. Unsigned: 709.6 µm², 1.43 ns, 0.391 mW. Unsigned 16×16: 3,203 µm², 3.11 ns, 2.202 mW. **Energy per operation depends on the assumed frequency:** 0.43 pJ at 1 GHz or 0.63 pJ with period equal to delay (rough) | - | [Repository meta.json](https://github.com/ehw-fit/evoapproxlib) (confirmed in the repository, conditions unverified) |
+| **Our chip's dot-product module** | **FreePDK45, 250 MHz, DC** | Estimated after synthesis | 8×8 | **None** | 16 MACs/cycle = 4 GMAC/s | **1.04** (default activity) / **1.4** (actual values) | 1.92 / 1.43 | Orchestrator figures |
+| Our chip before the redesign (accumulator per lane) | Same | Same | Same | None | - | 2.32 / 3.18 | 0.86 / 0.63 | Orchestrator figures |
+| **Intel Core i7-920** (Nehalem, 2008) | **45 nm**, 2.66 GHz, 4 cores | Silicon | 32-bit floating-point SSE | Whole chip | Theoretical single-precision peak about 85 GFLOPS = 42.6 GMAC/s (rough: 4 cores × 2.66 GHz × (4 multiplies + 4 adds per cycle)) | **About 3,050** (rough: 130 W TDP / 42.6 GMAC/s. TDP is **from memory**. Actual energy per MAC is higher because this uses theoretical peak) | 0.00065 | Chip specifications unverified (Intel ARK did not open) |
+| **Intel Atom Z520** (Silverthorne, 2008) | **45 nm**, 1.33 GHz | Silicon | 32-bit floating point | Whole chip | **Assumed upper bound:** 4 single-precision FLOPs per cycle gives 5.3 GFLOPS = 2.7 GMAC/s | **About 750** (rough: 2 W TDP / 2.7 GMAC/s) | 0.0027 | 2 W TDP from Intel ARK (search summary). FLOPs per cycle are **assumed** |
+| **Intel Atom N450** (late 2009, Pineview) | **45 nm**, 1.66 GHz | Silicon | 32-bit floating point | Whole chip | Same assumption gives 6.6 GFLOPS = 3.3 GMAC/s | **About 1,670** (rough: 5.5 W TDP / 3.3 GMAC/s). 2,100 at 7 W including chipset | 0.0012 | 5.5 W TDP and 7 W from Intel's announcement and news reports (secondary) |
+| **Apple A4** (first-generation iPad, 2010) | **Samsung 45 nm class** (A4 Wikipedia infobox, secondary), Cortex-A8 at 1 GHz | Silicon | 32-bit floating-point NEON | Chip-only power **unpublished** | Theoretical NEON peak about 0.5–1 GMAC/s (**one forum post**, secondary, unverified) | About 2,500–5,000 using 2.5 W average (rough, **whole device figure**) | 0.0004–0.0008 | iPad 25 Wh and 10 hours from [Apple specifications](https://support.apple.com/112438) (manufacturer figures) |
 
-## 2. 한 줄 판정: 같은 공정대의 선행 설계와 견주면
+## 2. Verdict in one line on earlier designs on similar nodes
 
-**연산부끼리는 못한 쪽이다.** 근거 셋.
-1. **같은 합성 흐름(Design Compiler)으로 40 nm에서 낸 A3의 내적 모듈은 MAC 하나에 0.22~0.24 pJ**이고, 우리는 1.04(기본)~1.4(실제 값) pJ이다. **4.3~6.4배 높다.** 우리 쪽이 폭이 더 좁고(8비트 대 9비트 고정소수점) 주파수가 낮은데도 그렇다.
-2. **곱셈기 하나**: 우리 1.2 pJ(250 MHz에서 0.299 mW). EvoApproxLib의 정확한 8×8 곱셈기는 0.39~0.43 mW이고 연산 하나당 0.4~0.6 pJ(주파수 가정에 따라). DianNao의 16×16 곱셈기가 약 0.58 pJ(65 nm)이므로 8×8로 줄이면 약 0.15 pJ(제곱 규칙 어림). **우리 곱셈기가 같은 공정대의 공개 수치보다 2~8배 높다.**
-3. **45 nm의 산술 하한(Horowitz)**: 8비트 곱셈 약 0.2 pJ와 32비트 덧셈 0.1 pJ를 합친 약 0.3 pJ(어림)가 곱하고 더하기의 하한이다. 우리 1.04~1.4는 이 하한의 **3.5~4.7배**다. A3의 0.22~0.24는 이 하한 근처이거나 아래다(9비트 곱셈에 작은 덧셈이므로 가능).
+**Our compute logic fares poorly.** There are three reasons.
 
-**메모리를 넣은 칩 전체 수치와는 우열을 못 가린다.** DianNao 2.15, Cambricon-X 3.5, ELSA 2.7, SpAtten 3.2 pJ/MAC는 온칩 SRAM과 제어를 포함한다. 우리는 메모리가 빠진 1.04~1.4이다. Horowitz의 45 nm 표에서 SRAM 32비트 읽기가 5 pJ이므로(8비트 값을 읽으면 폭이 줄어도 한 번의 읽기가 연산 한 번보다 훨씬 비싸다), 메모리를 넣으면 우리 숫자는 **적어도 DianNao 근처(2~3 pJ/MAC)로 올라갈 가능성이 크다**(어림, 데이터 재사용 정도에 달림).
+1. **A3's 40 nm dot-product module from the same Design Compiler flow uses 0.22–0.24 pJ per MAC.** Ours uses 1.04 (default activity) to 1.4 (actual values) pJ. That is **4.3–6.4 times** higher, despite our narrower width (8 bits versus 9-bit fixed point) and lower clock rate.
+2. **A single multiplier.** Ours uses 1.2 pJ (0.299 mW at 250 MHz). EvoApproxLib's exact 8×8 multipliers draw 0.39–0.43 mW and use 0.4–0.6 pJ per operation, depending on the assumed frequency. DianNao's 16×16 multiplier uses about 0.58 pJ (65 nm). Scaling it down to 8×8 gives about 0.15 pJ (rough, using the square rule). **Our multiplier uses 2–8 times the published figures for similar nodes.**
+3. **The arithmetic lower bound at 45 nm (Horowitz).** An 8-bit multiply at about 0.2 pJ plus a 32-bit add at 0.1 pJ gives a MAC lower bound of about 0.3 pJ (rough). Our 1.04–1.4 is **3.5–4.7 times** that bound. A3's 0.22–0.24 is near or below it, which is possible with a 9-bit multiply and a smaller addition.
 
-**실제 실리콘의 에너지 효율이 좋은 쪽은 UNPU(65 nm, 16비트 가중치에서 0.65 pJ/MAC, 초록 수준)와 A3의 연산부**다. 둘 다 우리보다 낮다. Eyeriss(12 pJ/MAC)와 EIE(11.5)는 우리보다 높지만 합성곱의 재사용과 희소성을 처리하는 구조 비용이 들어 있어 같은 잣대가 아니다.
+**The whole-chip figures that include memory do not establish which design is better.** DianNao (2.15), Cambricon-X (3.5), ELSA (2.7), and SpAtten (3.2 pJ/MAC) include on-chip SRAM and control. Our memory-excluded figure is 1.04–1.4. Horowitz's 45 nm table gives 5 pJ for a 32-bit SRAM read. Even for an 8-bit read, each access costs much more than one arithmetic operation. Adding memory would **likely bring our figure up to at least DianNao's range (2–3 pJ/MAC)** (rough, depending on reuse).
 
-## 3. 못한 만큼, 그 차이의 짐작 (모두 짐작)
+**The most energy-efficient examples are UNPU (65 nm silicon, 0.65 pJ/MAC with 16-bit weights, abstract only) and A3's compute logic.** Both are lower than ours. Eyeriss (12 pJ/MAC) and EIE (11.5) are higher. Their figures include the cost of structures for convolutional reuse and sparsity, so the basis differs.
 
-차이의 출처로 내가 의심하는 것(**근거가 약하다. 전부 짐작이라고 표시**).
-1. **활동률 가정(짐작)**: 도구의 기본 활동률은 입력이 매 사이클 절반씩 토글한다고 놓는다. 이것은 곱셈기 트리의 중간 신호에서 글리치를 과대평가할 수 있다. 그런데 **실제 값으로 하면 오히려 더 높다(1.4 pJ)**는 것이 이상하다. 입력에 0이 많은 모형에서 값이 낮아지지 않고 더 높아졌다면 시험 입력이 임의(활동률이 높은) 값이거나 글리치가 크다는 뜻일 수 있다.
-2. **구조 오버헤드(짐작)**: 우리 모듈은 16 MAC마다 **34비트 누산기와 되돌리기 하나**를 갖는다. A3의 내적 모듈은 곱셈기 64개와 덧셈 나무뿐이라 사이클마다 누산 레지스터가 없다. 곱셈기 수가 적으면(16 대 64) 클록 트리와 레지스터 같은 고정 비용이 MAC 하나에 분담되는 몫이 크다.
-3. **셀 라이브러리(짐작)**: FreePDK45(Nangate 계열 오픈 라이브러리)는 상용 TSMC 40 nm LP보다 셀 에너지가 높을 수 있다. 다만 공정 이름이 45 nm 대 40 nm인 만큼의 1.1~1.3배 정도이고 4~6배를 설명하지 못한다.
-4. **합성 목표(짐작)**: 250 MHz로 합성하면 도구가 면적을 줄이는 쪽으로 작은 셀을 써서 지연이 길어진다. 에너지는 오히려 줄어야 한다. 그러나 **정적 전력**은 4 ns 주기에서 사이클당 몫이 커진다(1 GHz의 4배). FreePDK45의 누설이 큰 만큼 MAC당 0.1~0.3 pJ가 정적에서 올 수 있다. **정적과 동적 비율을 우리 보고에서 확인할 것.**
-5. **비교의 한계(원문 확인함, 2026-11-29)**: A3 원문(arXiv 2002.10941, 5절 D)은 **Chisel로 쓴 설계를 Verilog로 바꿔 Synopsys Design Compiler와 TSMC 40 nm 표준 셀 라이브러리로 1 GHz에 합성**했다고 적고, 표 I의 전력은 **"모든 모듈이 완전히 가동될 때"**의 값이라고 적는다(본문). **전력 계산의 활동률을 어떻게 줬는지(시뮬레이션 활동 파일인지 도구 기본값인지)는 본문에 없다.** 내적 모듈은 면적 0.098 mm², 동적 14.338 mW, 정적 1.265 mW(표 I)이고 14.338 mW ÷ 1 GHz ÷ 곱 64개 = 0.224 pJ/MAC이다(위 표와 같다, 어림). 즉 **같은 도구(Design Compiler)와 같은 종류의 조건(완전 가동, 합성 후 추정)**이므로 도구가 다른 데서 오는 차이는 아니다. 같은 조건으로 우리 모듈을 놓았는지는 지휘의 합성 설정을 봐야 안다.
-6. **레지스터가 비싸다는 같은 논문 안의 증거(원문 확인함)**: A3의 **출력 계산 모듈은 면적 0.062 mm²인데 동적 전력이 50.918 mW로 내적 모듈(14.338 mW)의 3.6배**이고, 저자는 "기본 A3는 에너지 대부분을 **큰 레지스터 구조** 때문에 출력 계산 모듈에서 쓴다"고 적는다(본문 15b). 곱셈기 덧셈 나무보다 **레지스터가 에너지를 지배한다**는 직접 증거이고 우리 모양 선택(누산기를 곱셈기마다 두지 않음, 구조.md 3절)과 같은 방향이다. 우리 34비트 누산기와 되돌리기 레지스터가 16 MAC당 하나라는 것은 구조.md의 4절 계산에서 이미 반영했다.
+## 3. Possible reasons for the gap (all conjecture)
 
-권고(판단): 위 1~4를 가리는 가장 싼 실험은 **우리 곱셈기 하나를 EvoApproxLib의 `mul8s_1KV8`(8×8 부호 있음)과 같은 도구, 같은 라이브러리, 같은 주파수에서 합성해 나란히 재는 것**이다(`pdk45` 변형 파일이 있어 같은 라이브러리를 쓸 수 있다). 두 값이 같은 자릿수면 우리 모듈의 나머지(누산기, 되돌리기)가 문제이고, 크게 다르면 측정 조건이 문제다.
+These are the possible sources of the gap I suspect. **The evidence is weak. Each item is conjecture where indicated.**
 
-## 4. 그 시절 프로세서가 우리 모형을 읽는다면 (어림)
+1. **Activity assumption (conjecture).** At the tool's default activity, inputs toggle half the time each cycle. That may overestimate glitches in intermediate signals in the multiplier tree. The surprising part is that **actual values yield a higher figure (1.4 pJ)**. If a model with many zero inputs raises the figure, the test inputs may be random (high activity), or there may be substantial glitching.
+2. **Structural overhead (conjecture).** Our module has **one 34-bit accumulator and one requantizer per 16 MACs**. A3's dot-product module has just 64 multipliers and an adder tree, with no per-cycle accumulation register. With fewer multipliers (16 versus 64), each MAC bears more of the fixed cost of the clock tree and registers.
+3. **Cell library (conjecture).** FreePDK45, an open Nangate-family library, could have higher cell energy than commercial TSMC 40 nm LP. The 45 nm versus 40 nm node names suggest a difference of about 1.1–1.3 times, which cannot explain 4–6 times.
+4. **Synthesis target (conjecture).** A 250 MHz synthesis target lets the tool choose smaller cells to save area at the cost of delay. That should reduce energy. However, **static power** makes up a larger share of each 4 ns cycle (4 times the share at 1 GHz). If FreePDK45 leakage is high, static power could contribute 0.1–0.3 pJ per MAC. **Check the static-to-dynamic ratio in our reports.**
+5. **Limits of the comparison (original checked, 2026-11-29).** Section 5.D of A3 (arXiv 2002.10941) says the authors converted their **Chisel design to Verilog and synthesized it at 1 GHz using Synopsys Design Compiler and a TSMC 40 nm standard cell library**. It says the power figures in Table I are **for all modules fully active**. **The text does not say how power activity was set**, whether from simulated activity files or tool defaults. Table I gives the dot-product module 0.098 mm² of area, 14.338 mW dynamic power, and 1.265 mW static power. 14.338 mW / 1 GHz / 64 multipliers = 0.224 pJ/MAC (rough, as in the table above). The **same tool (Design Compiler) and type of condition (fully active, estimated after synthesis)** rule out a difference in tools. The orchestrator's synthesis settings would tell us whether our module used the same conditions.
+6. **Evidence from the same paper that registers cost energy (original checked).** A3's **output computation module is 0.062 mm² and draws 50.918 mW dynamic power, 3.6 times the dot-product module's 14.338 mW**. The authors say the baseline A3 spends most of its energy in output computation due to its **large register structure** (text for Figure 15b). This is direct evidence that **registers dominate energy** over the multiplier adder tree. It supports our structural choice to avoid a separate accumulator for each multiplier (section 3 of the working architecture notes). The calculation in section 4 of those notes already accounts for one 34-bit accumulator and one requantization register per 16 MACs.
 
-가정과 식을 적는다. **MAC 수**: 작은 모형(MiniLM, 256토큰) 쌍 하나 **3.0 GMAC**, 중간 모형(BGE) 쌍 하나 **29.7 GMAC**(지휘 수치). **처리량**은 이론 최고에 활용도 `u`를 곱한 값으로 놓는다(u = 100%는 상한, 30%는 현실적인 가정). 활용도는 이 조사에서 확인한 값이 아니다.
+Recommendation (judgment). The cheapest way to test items 1–4 is **to synthesize a single multiplier of ours next to EvoApproxLib's signed 8×8 `mul8s_1KV8` with the same tool, library, and frequency**. The `pdk45` variant allows use of the same library. If the two results are in the same order of magnitude, the rest of our module (accumulator, requantizer) explains the difference. If they differ substantially, the measurement conditions explain it.
 
-| 기기 | 이론 최고 처리량(어림) | 작은 모형 쌍 하나 | 중간 모형 쌍 하나 | 근거 |
+## 4. How processors from that era would run our models (rough)
+
+The assumptions and formulas follow. **MAC counts:** one pair for the small model (MiniLM, 256 tokens) uses **3.0 GMAC** and one pair for the mid-size model (BGE) uses **29.7 GMAC** (orchestrator figures). **Throughput** is theoretical peak times utilization `u`. At u=100% this is an upper bound, and 30% is a realistic assumption. This survey did not verify utilization.
+
+| Device | Theoretical peak throughput (rough) | Small model, one pair | Mid-size model, one pair | Basis |
 |---|---|---|---|---|
-| Core i7-920 (4코어 SSE 단정밀) | 42.6 GMAC/s | 70 ms(u=100%), **0.23 s**(u=30%) | 0.70 s, **2.3 s** | 4코어 × 2.66 GHz × 사이클당 4 MAC(곱과 덧셈을 분리한 SSE, FMA 없음). 8비트 정수 명령(PMADDUBSW 등)으로 4배까지 가능할 수 있으나 **Nehalem의 처리율을 확인 못 했다** |
-| Atom Z520 | 2.7 GMAC/s(상한 가정) | 1.1 s, **3.7 s** | 11 s, **37 s** | 사이클당 단정밀 4 FLOP이라는 **가정** |
-| Apple A4(Cortex-A8 NEON) | 0.5~1 GMAC/s(포럼 주장) | 3~6 s, **10~20 s** | 30~60 s, **100~200 s** | 포럼 글 한 건, 확인 못 함 |
-| **우리 칩의 한 모듈**(내적, 250 MHz) | 4 GMAC/s | 0.75 s | 7.4 s | 16 MAC × 250 MHz (지휘 수치) |
-| **우리 칩, 연산부만 2 W 분량**(1.04 pJ/MAC) | 약 1.9 TMAC/s(모듈 약 480개, 약 16 mm²) | **약 1.6 ms**(초당 640쌍) | 약 15 ms(초당 65쌍) | 2 W ÷ 1.04 pJ(어림, 메모리와 제어 제외) |
+| Core i7-920 (4 cores, single-precision SSE) | 42.6 GMAC/s | 70 ms (u=100%), **0.23 s** (u=30%) | 0.70 s, **2.3 s** | 4 cores × 2.66 GHz × 4 MACs per cycle (SSE with separate multiplication and addition and no FMA). 8-bit integer instructions (PMADDUBSW and others) could give up to 4 times as much, but **I could not verify Nehalem's throughput** |
+| Atom Z520 | 2.7 GMAC/s (assumed upper bound) | 1.1 s, **3.7 s** | 11 s, **37 s** | **Assumes** 4 single-precision FLOPs per cycle |
+| Apple A4 (Cortex-A8 NEON) | 0.5–1 GMAC/s (forum claim) | 3–6 s, **10–20 s** | 30–60 s, **100–200 s** | One forum post, unverified |
+| **One module of our chip** (dot product at 250 MHz) | 4 GMAC/s | 0.75 s | 7.4 s | 16 MACs × 250 MHz (orchestrator figures) |
+| **Our chip using 2 W for compute alone** (1.04 pJ/MAC) | About 1.9 TMAC/s (about 480 modules, about 16 mm²) | **About 1.6 ms** (640 pairs/s) | About 15 ms (65 pairs/s) | 2 W / 1.04 pJ (rough, excludes memory and control) |
 
-**에너지**(어림): 작은 모형 쌍 하나. i7-920 약 9 J(3,050 pJ × 3.0 G), Atom Z520 약 2.3 J, A4 급 기기 약 7~15 J(기기 전체 전력). **우리 연산부는 약 3~4 mJ**(1.04~1.4 pJ × 3.0 G). 차이는 약 **500~5,000배**다(Atom Z520의 약 540배에서 A4 급 기기의 약 4,800배까지).
+**Energy** (rough) for one small-model pair: about 9 J on i7-920 (3,050 pJ × 3.0 G), about 2.3 J on Atom Z520, and about 7–15 J on an A4-class device (whole-device power). **Our compute logic uses about 3–4 mJ** (1.04–1.4 pJ × 3.0 G). The gap is about **500–5,000 times**, from about 540 times for Atom Z520 to about 4,800 times for an A4-class device.
 
-## 5. 45 nm 시절 손에 드는 기기가 쓸 수 있던 전력
+## 5. Handheld device power budgets in the 45 nm era
 
-- **iPad 1세대(2010)**: 내장 배터리 **25 Wh**(Apple 사양, 제조사 수치), Apple은 "최대 10시간"을 말하되 사전 생산 기기와 소프트웨어로 한 시험이고 설정에 따라 다르다고 적는다. 25 Wh ÷ 10 h = **평균 약 2.5 W**(어림, 영상 재생 같은 가벼운 사용 기준, 연산을 오래 돌릴 때의 지속 전력이 아님). iFixit의 분해는 24.8 Wh라고 보도됐다([AppleInsider 인용](https://forums.appleinsider.com/discussion/108402), 2차).
-- **iPhone 4**: 배터리가 iPad의 5.5분의 1이라는 보도로 약 4.5 Wh가 되나 5.25 Wh라는 값도 돈다. **1차 근거를 못 찾았다.**
-- **저전력 PC**: Atom Z520의 TDP 2 W(Intel ARK, 검색 요약), Atom N450 5.5 W(칩만, Intel 발표 보도)와 칩셋 포함 7 W(2차).
-- **프로세서의 지속 전력 한도**는 이 시절 휴대 기기에서 **공개 실측이 없다.** 폰 SoC의 발열 한도 논문(약 3.5 W)은 2010년대 후반 폰의 수치다.
-- **함의**: 2010년 태블릿의 예산 약 2.5 W(기기 전체)에서 우리 연산부(약 1.04~1.4 pJ/MAC)를 전부 쓰면 초당 약 2 TMAC이고 같은 예산의 A4는 0.5~1 GMAC/s다. 약 **2,000~4,000배**다(어림). 이 비교는 칩의 값어치가 아니라 **전용 가속기와 범용 프로세서의 차이**로 읽어야 한다.
+- **First-generation iPad (2010).** The built-in battery is **25 Wh** (Apple specifications, manufacturer figure). Apple says “up to 10 hours” and notes that the tests used preproduction hardware and software and that results vary with settings. 25 Wh / 10 h = **about 2.5 W on average** (rough, for light use such as video playback, rather than sustained compute). iFixit's teardown reportedly found 24.8 Wh ([AppleInsider citation](https://forums.appleinsider.com/discussion/108402), secondary).
+- **iPhone 4.** A report saying its battery had 1/5.5 of the iPad's capacity gives about 4.5 Wh. A figure of 5.25 Wh also circulates. **I found no primary evidence.**
+- **Low-power PCs.** Atom Z520 has a TDP of 2 W (Intel ARK search summary). Atom N450 is 5.5 W (chip only, coverage of Intel's announcement), or 7 W including the chipset (secondary).
+- **Sustained processor power limits.** No public direct measurements for mobile devices of this era were found. Papers on phone SoC thermal limits (about 3.5 W) refer to phones from the late 2010s.
+- **Implication.** Using the whole 2010 tablet budget of about 2.5 W (whole device) on our compute logic (about 1.04–1.4 pJ/MAC) gives about 2 TMAC/s. The A4 in the same budget gives 0.5–1 GMAC/s. The difference is about **2,000–4,000 times** (rough). This comparison shows the gap between a dedicated accelerator and a general-purpose processor. It does not establish the merits of our specific chip.
 
-## 6. 우리 주장에 불리한 것 (전부)
+## 6. All the points that count against our claim
 
-1. **연산부 에너지가 같은 합성 흐름으로 40 nm에서 낸 선행(A3)의 4~6배다.** 우리가 "비슷하다"라고 말할 수 없다. 이유가 확인되기 전에는 이 값을 칩 효율의 근거로 쓰면 안 된다.
-2. **우리 곱셈기 하나가 공개된 45 nm급 정확 곱셈기의 2~3배**(0.4~0.6 pJ 대 1.2 pJ)이고, 65 nm의 DianNao 16×16 곱셈기에서 8×8로 줄여 어림한 값(약 0.15 pJ)의 약 8배다.
-3. **비교 경계가 우리에게 유리하게 기울어 있어도 못하다.** 우리 값은 메모리와 배선을 뺀 합성 후 추정이다. 선행의 값 중 일부(DianNao, ELSA, SpAtten)는 온칩 메모리를 포함하고 일부(A3 모듈)는 안 포함한다. 같은 경계의 값(A3 모듈)에서도 못한다.
-4. **메모리를 넣으면 더 나빠진다**(Horowitz의 45 nm 표: SRAM 읽기 5 pJ, DRAM 640 pJ가 곱셈보다 훨씬 큼). 우리 칩 전체의 pJ/MAC는 이 문서에 없다(메모리 모델이 없다). 현재 숫자로 "칩이 NPU보다 N배"를 말하면 안 된다.
-5. **UNPU는 65 nm 실리콘에서 16비트 가중치에 0.65 pJ/MAC**(초록 수준)이다. 같은 공정대에 더 높은 효율을 낸 실제 칩이 있다. 8비트로 줄인 우리가 이보다 못하다.
-6. **공개 RTL이 없다**: 이번에 본 선행 중 같은 도구로 합성해 견줄 수 있는 것은 EvoApproxLib의 곱셈기(Verilog, MIT, `pdk45` 변형)와 A3·ELSA의 논문 수치뿐이다. DianNao, ShiDianNao, Eyeriss, EIE, Cambricon-X, Energon, SpAtten의 RTL은 이번에 못 찾았거나 확인하지 못했다(SpAtten은 Scala 저장소가 MIT로 있음, 이전 조사).
-7. **범용 프로세서와의 비교가 크다는 것(수백~수천 배)은 칩의 장점이 아니라 전용 가속기의 일반 성질이다.** 같은 공정대의 다른 가속기도 같은 차이를 낸다. 그 안에서 우리 위치는 위의 판정(못한 쪽)이다.
-8. **처리량 쪽의 비교 대상이 부족하다.** 우리 모듈 하나가 4 GMAC/s이고 면적 0.033 mm²인데, 선행은 DianNao 226 GMAC/s(3.02 mm²), ELSA 약 540 GMAC/s(2.1 mm²) 등이다. 면적당 처리량(GMAC/s/mm²)은 우리 약 121, DianNao 약 75, ELSA 약 260으로 같은 자릿수다(어림, 우리는 메모리 제외). 이 항은 우리에게 불리하지 않다.
+1. **Our compute energy is 4–6 times that of a prior 40 nm design (A3) from the same synthesis flow.** We cannot call the figures similar. Until we verify why they differ, we should not use our figure as evidence of chip efficiency.
+2. **One of our multipliers uses 2–3 times as much as published 45 nm-class exact multipliers** (0.4–0.6 pJ versus 1.2 pJ). It uses about 8 times as much as the rough 8×8 figure scaled down from DianNao's 65 nm 16×16 multiplier (about 0.15 pJ).
+3. **Our design fares poorly even when the comparison boundary favors it.** Our estimate from synthesis excludes memory and interconnect. Some earlier designs (DianNao, ELSA, SpAtten) include on-chip memory. Others (the A3 module) exclude it. We also fare poorly against A3 at the same boundary.
+4. **Memory will make the figure worse.** Horowitz's 45 nm table gives 5 pJ for SRAM and 640 pJ for DRAM, far above multiplication. This report provides no pJ/MAC for our whole chip because it has no memory model. These figures cannot support an “N times more efficient than an NPU” claim.
+5. **UNPU achieves 0.65 pJ/MAC on 65 nm silicon with 16-bit weights** (abstract only). That is a more efficient chip in silicon from the same process era. Our 8-bit design does worse.
+6. **Public RTL is lacking.** The only options found in this survey for a comparison with the same synthesis tool were EvoApproxLib's multiplier (MIT Verilog, `pdk45` variant) and paper figures from A3 and ELSA. I did not find or verify RTL for DianNao, ShiDianNao, Eyeriss, EIE, Cambricon-X, Energon, or SpAtten in this survey. A prior survey found an MIT-licensed Scala repository for SpAtten.
+7. **The gap of hundreds to thousands of times over general-purpose processors is typical of dedicated accelerators.** It does not distinguish our chip. Other accelerators from the same process era show the same gap. Our position among them is as stated above: on the poorer side.
+8. **Throughput comparisons are limited.** One of our modules gives 4 GMAC/s at 0.033 mm². Earlier designs include DianNao at 226 GMAC/s (3.02 mm²) and ELSA at about 540 GMAC/s (2.1 mm²). Throughput density (GMAC/s/mm²) is in the same order of magnitude: about 121 for ours, about 75 for DianNao, and about 260 for ELSA (rough, our figure excludes memory). This point does not count against us.
 
-## 7. 못 찾은 것, 확인이 필요한 것
+## 7. What I did not find or still need to verify
 
-- **A3의 14.3 mW**: 조건은 확인했다(위 5번: DC, TSMC 40 nm, 1 GHz, 완전 가동). **활동률 설정은 본문에 없어 여전히 못 찾음**. 저자에게 묻거나 공개 코드를 찾는 수밖에 없고, 코드는 이번에도 못 찾았다.
-- EvoApproxLib 표의 공정, 전압, 클록과 활동률 조건(저장소는 표만 주고 조건을 안 적음. DATE 2017 논문을 못 읽음).
-- **Horowitz 원문 그림의 연산별 에너지**(8비트 곱셈 0.2 pJ와 8비트 덧셈 0.03 pJ는 내 기억).
-- ShiDianNao의 처리량, Thinker의 비트별 전력, UNPU의 활성 비트 폭과 전력 경계, Eyeriss의 JSSC 원문(검색 요약과 2차 요약으로만 확인), Cambricon-X의 이론 최고 처리량 정의.
-- Sanger의 공정과 전력(2차 설문의 UMC 55 nm와 500 MHz만), Envision(28 nm, 범위 밖)과 DaDianNao(28 nm, 범위 밖)는 다루지 않음.
-- Core i7-920의 TDP 130 W(내 기억, Intel ARK 열기 실패)와 Nehalem의 정수 곱셈 처리율, Cortex-A8 NEON의 실제 처리율(포럼 주장뿐), A4의 칩 단독 전력.
-- 2010년 무렵 태블릿과 스마트폰의 지속 전력 한도의 공개 실측.
-- 45 nm 표준 셀로 합성한 곱셈기의 공개 수치를 하나 더(Nangate45나 FreePDK45에서 Design Compiler로 낸 8×8 정확 곱셈기의 면적과 에너지를 명시한 논문). 이번에 못 찾았다.
+- **A3's 14.3 mW.** I verified the conditions (item 5 above: DC, TSMC 40 nm, 1 GHz, fully active). **I still did not find the activity settings**, which the paper does not specify. That leaves asking the authors or finding public code, which I did not find on this pass either.
+- The process, voltage, clock, and activity for EvoApproxLib's table. The repository gives the table without these conditions. I could not read the DATE 2017 paper.
+- **Energy per operation in Horowitz's original figure.** An 8-bit multiply at 0.2 pJ and an 8-bit add at 0.03 pJ are from memory.
+- ShiDianNao's throughput, Thinker's power at each bit width, UNPU's activation width and power boundary, Eyeriss's original JSSC paper (search and secondary summaries only), and Cambricon-X's definition of theoretical peak throughput.
+- Sanger's process and power (only the secondary survey's UMC 55 nm and 500 MHz). Envision (28 nm, outside scope) and DaDianNao (28 nm, outside scope) were excluded.
+- Core i7-920's 130 W TDP (from memory, Intel ARK failed to open), Nehalem's integer multiply throughput, actual Cortex-A8 NEON throughput (only a forum claim), and A4's chip-only power.
+- Public direct measurements of sustained power limits for tablets and smartphones around 2010.
+- A second published multiplier figure for synthesis with 45 nm standard cells. I did not find a paper spelling out 8×8 exact multiplier area and energy using Design Compiler with Nangate45 or FreePDK45.
