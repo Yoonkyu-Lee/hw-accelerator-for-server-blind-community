@@ -1,4 +1,4 @@
-"""다른 묶음의 제목과 다항식 경계를 넘는 자리에서 암호로 받은 원본 조각을 대조한다."""
+"""Check private retrieval against the source when the title is in another group beyond a polynomial boundary."""
 import unittest
 from random import Random
 

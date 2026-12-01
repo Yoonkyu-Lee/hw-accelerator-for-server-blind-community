@@ -1,9 +1,9 @@
-"""숨긴 검색의 정답. 서재는 [묶음][다항식 자리][자연 순서 계수]의 부호 있는 바이트다.
+"""Golden model for private search. A shelf is signed bytes in [group][polynomial slot][natural-order coefficient] order.
 
-질의는 [묶음][법][암호문 줄 a, b][비트 뒤집힌 계수]다. 응답은 첫 축이 다항식 자리인 같은 순서다.
-응답의 자리 p는 모든 묶음 c에서 질의[c]와 서재[c][p]를 곱해 더한 것이다.
-질의와 응답의 한 칸은 little-endian uint32, 법의 순서는 params.MODULI다.
-칩의 정답은 byte_residue와 scan_shelf다. 정답 모델은 부채널 방어와 암호문 인증을 하지 않는다.
+Queries are [group][modulus][ciphertext row a or b][bit-reversed coefficient]. Responses have polynomial slot as the first axis.
+Response slot p sums query[c] times shelf[c][p] across all groups c.
+Each query or response element is a little-endian uint32. Modulus order follows params.MODULI.
+Chip golden functions are byte_residue and scan_shelf. The model omits side-channel defenses and ciphertext authentication.
 """
 from math import prod, sqrt
 from random import SystemRandom
@@ -28,13 +28,13 @@ SYSTEM_RANDOM = SystemRandom()
 
 
 def quantize(vector):
-    """정규화한 벡터를 검색 점수에 쓰는 부호 있는 정수로 줄인다."""
+    """Quantize normalized vectors to signed integers for search scoring."""
     scale = 2 * sqrt(SEARCH_DIM)
     return tuple(max(-VALUE_LIMIT, min(VALUE_LIMIT - 1, round(scale * value))) for value in vector)
 
 
 def pack_group(vectors):
-    """한 다항식 분량씩 문서 차원을 뒤집어 붙이고 남는 계수는 영으로 채운다."""
+    """Pack one polynomial's worth of documents in reversed dimension order and zero-fill unused coefficients."""
     packed = bytearray()
     for start in range(0, len(vectors), SEARCH_DOCS_PER_POLY):
         docs = vectors[start:start + SEARCH_DOCS_PER_POLY]
@@ -43,35 +43,35 @@ def pack_group(vectors):
 
 
 def byte_residue(value, q):
-    """spiral-rs와 같은 부호 매핑. 바이트 가운데 값까지는 양수로 둔다."""
+    """Use the spiral-rs sign mapping. The byte midpoint remains positive."""
     return value if value <= 128 else q - (256 - value)
 
 
 def noise_bound(radius, group_count):
-    """응답 다항식 자리마다 모든 묶음의 오차가 같은 방향으로 쌓일 때의 상한."""
+    """Bound the error in each response polynomial slot if all group errors add in the same direction."""
     return group_count * SEARCH_DOCS_PER_POLY * SEARCH_DIM * VALUE_LIMIT * radius
 
 
 def new_key(rng=SYSTEM_RANDOM):
-    """읽는 박스에만 두는 삼진 다항식."""
+    """Ternary polynomial held by the reading box only."""
     return tuple(rng.randrange(-1, 2) for _ in range(N))
 
 
 def shelf_poly_count(layout):
     groups, docs = layout
     if groups <= 0 or docs <= 0 or docs % SEARCH_DOCS_PER_POLY:
-        raise ValueError("묶음은 비어 있지 않고 다항식 단위로 채워야 한다")
+        raise ValueError("each group must be nonempty and fill whole polynomials")
     return docs // SEARCH_DOCS_PER_POLY
 
 
 def encode_query(vector, selected_group, key, rng=SYSTEM_RANDOM, *, layout=SEARCH_LAYOUT):
-    """고른 묶음에는 질의 벡터, 다른 묶음에는 영을 암호화한다."""
+    """Encrypt the query vector for the selected group and zeros for the others."""
     shelf_poly_count(layout)
     group_count, _ = layout
     if SCORE_LIMIT >= SEARCH_PLAINTEXT_MOD // 2 or 2 * noise_bound(SEARCH_NOISE_RADIUS, group_count) >= DELTA:
-        raise ValueError("점수 또는 잡음이 평문 복원 한도를 넘는다")
+        raise ValueError("score or noise exceeds the plaintext recovery bound")
     if not 0 <= selected_group < group_count:
-        raise ValueError("검색 묶음 번호가 범위를 벗어났다")
+        raise ValueError("search group index is out of range")
 
     key_ntt = [forward([x % q for x in key], q) for q in MODULI]
     message = [DELTA * x for x in vector] + [0] * (N - SEARCH_DIM)
@@ -82,7 +82,7 @@ def encode_query(vector, selected_group, key, rng=SYSTEM_RANDOM, *, layout=SEARC
         if group == selected_group:
             noisy = [e + m for e, m in zip(noisy, message)]
         for q, secret in zip(MODULI, key_ntt):
-            # NTT가 전단사이므로 이 영역에서 a를 직접 균등 표본으로 뽑는다.
+            # NTT is bijective, so sample a uniformly directly in this domain.
             a = [rng.randrange(q) for _ in range(N)]
             error_message = forward([x % q for x in noisy], q)
             b = [(x * s + t) % q for x, s, t in zip(a, secret, error_message)]
@@ -94,16 +94,16 @@ def encode_query(vector, selected_group, key, rng=SYSTEM_RANDOM, *, layout=SEARC
 def _read_row(wire, offset, q):
     row = ROW.unpack_from(wire, offset)
     if max(row) >= q:
-        raise ValueError("암호문의 계수가 법의 범위를 벗어났다")
+        raise ValueError("ciphertext coefficient is outside the modulus range")
     return row
 
 
 def scan_shelf(shelf, query, *, layout=SEARCH_LAYOUT):
-    """각 서재 다항식을 변환하고 같은 자리의 응답 두 줄에 곱해 더한다."""
+    """Transform each shelf polynomial and accumulate products into the two response rows at the same slot."""
     group_count, _ = layout
     poly_count = shelf_poly_count(layout)
     if len(shelf) != group_count * poly_count * N or len(query) != group_count * CIPHERTEXT_BYTES:
-        raise ValueError("서재나 질의의 길이가 다르다")
+        raise ValueError("shelf or query length mismatch")
 
     sums = [[[0] * N for _ in range(CIPHERTEXT_ROWS)] for _ in range(poly_count)]
     offset = 0
@@ -122,17 +122,17 @@ def scan_shelf(shelf, query, *, layout=SEARCH_LAYOUT):
 
 
 def decode_scores(response, key, *, layout=SEARCH_LAYOUT):
-    """문서의 내적이 놓인 계수만 읽는다."""
+    """Read only coefficients that hold document dot products."""
     slots = range(SEARCH_DIM - 1, SEARCH_DIM * SEARCH_DOCS_PER_POLY, SEARCH_DIM)
     return decode_positions(response, key, layout, ((p, slots) for p in range(shelf_poly_count(layout))))
 
 
 def decode_positions(response, key, layout, positions):
-    """CRT로 합쳐 가운데 나머지를 취하고 읽을 계수만 반올림한다."""
+    """Combine with CRT, take the centered residue, and round only the required coefficients."""
     group_count, _ = layout
     poly_count = shelf_poly_count(layout)
     if len(response) != poly_count * CIPHERTEXT_BYTES:
-        raise ValueError("응답의 길이가 다르다")
+        raise ValueError("response length mismatch")
 
     key_ntt = [forward([x % q for x in key], q) for q in MODULI]
     bound = noise_bound(SEARCH_NOISE_RADIUS, group_count)
@@ -152,6 +152,6 @@ def decode_positions(response, key, layout, positions):
                 value -= Q
             score = (value + DELTA // 2) // DELTA
             if abs(score) > SCORE_LIMIT or abs(value - score * DELTA) > bound:
-                raise ValueError("응답의 점수나 잡음이 복원 한도를 넘었다")
+                raise ValueError("response score or noise exceeds the recovery bound")
             values.append(score)
     return values

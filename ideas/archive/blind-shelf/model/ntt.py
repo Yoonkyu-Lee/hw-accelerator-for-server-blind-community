@@ -1,12 +1,12 @@
-"""한 법에서의 음순환 변환(NTT, x^N + 1)과 그 역변환. 칩의 변환 모듈의 정답이다.
+"""Negacyclic NTT (x^N + 1) and inverse for one modulus. Golden model for the chip transform.
 
-정답을 정하는 코드이고 빠르게 짠 것이 아니다. 상수 시간 실행 같은 부채널 방어는 하지 않는다.
+This code specifies results. It is unoptimized and has no side-channel defenses such as constant-time execution.
 
-앞 변환은 Cooley-Tukey 나비로 자연 순서 입력을 비트 뒤집은 순서로 낸다. 뒤 변환은 Gentleman-Sande 나비로
-그 순서를 받아 자연 순서로 돌려준다. 그래서 두 변환 사이에 순서를 다시 섞는 단계가 없고, 변환한 두 다항식을
-자리끼리 곱하면 음순환 곱이 된다. 나비를 쓰는 차례가 칩이 한 단씩 따라 할 차례다.
-두 변환의 출력은 공개 구현 spiral-rs의 ntt_forward, ntt_inverse와 비트까지 같다(시험이 대조한다). spiral-rs는 나비 안에서
-덜 줄인 값([0, 4q))을 들고 다니다 끝에 줄이고, 뒤 변환의 N^-1을 단마다 1/2로 나눠 곱한다. 여기서는 나비마다 완전히 줄인다.
+The forward Cooley-Tukey butterflies take inputs in natural order and give bit-reversed order. The inverse Gentleman-Sande butterflies
+restore natural order, so no permutation is needed between transformations. Multiplying transformed polynomials
+coefficient by coefficient gives the negacyclic product after inversion. The chip follows the same butterfly order stage by stage.
+Both outputs match spiral-rs ntt_forward and ntt_inverse bit for bit, as tested. spiral-rs keeps partially reduced
+values in [0, 4q) until the end and distributes N^-1 as a factor of 1/2 per inverse stage. This model fully reduces each butterfly.
 """
 from params import N, PSI
 
@@ -14,30 +14,30 @@ LOG_N = N.bit_length() - 1
 
 
 def bitrev(i):
-    """LOG_N 비트 안에서 i의 비트를 뒤집는다."""
+    """Reverse i's LOG_N bits."""
     return int(format(i, f"0{LOG_N}b")[::-1], 2)
 
 
 def butterfly(u, v, w, q):
-    """앞 변환의 나비 하나. 칩의 butterfly 모듈의 정답이다. 값은 모두 [0, q)."""
+    """One forward butterfly, the golden model for the chip's butterfly module. All values are in [0, q)."""
     t = v * w % q
     return (u + t) % q, (u - t) % q
 
 
 def butterfly_gs(u, v, w, q):
-    """뒤 변환의 Gentleman-Sande 나비 하나. 칩의 butterfly_gs 모듈의 정답이다."""
+    """One inverse Gentleman-Sande butterfly, the golden model for butterfly_gs."""
     return (u + v) % q, (u - v) * w % q
 
 
 def forward(a, q):
-    """자연 순서 계수 a(길이 N, 값은 [0, q))를 비트 뒤집은 순서의 값으로 바꾼다."""
+    """Transform N natural-order coefficients a in [0, q) to bit-reversed values."""
     psi = PSI[q]
     a = list(a)
     m, t = 1, N
-    while m < N:  # 단마다 블록 m개, 블록 안의 나비 간격 t
+    while m < N:  # m blocks per stage and butterfly spacing t within a block.
         t //= 2
         for i in range(m):
-            w = pow(psi, bitrev(m + i), q)  # 이 블록의 회전 인자
+            w = pow(psi, bitrev(m + i), q)  # Twiddle for this block.
             for j in range(2 * i * t, 2 * i * t + t):
                 a[j], a[j + t] = butterfly(a[j], a[j + t], w, q)
         m *= 2
@@ -45,7 +45,7 @@ def forward(a, q):
 
 
 def inverse(a, q):
-    """forward의 역. 비트 뒤집은 순서의 값을 자연 순서 계수로 돌려준다."""
+    """Inverse of forward. Convert bit-reversed values back to natural-order coefficients."""
     psi_inv = pow(PSI[q], -1, q)
     a = list(a)
     m, t = N, 1
