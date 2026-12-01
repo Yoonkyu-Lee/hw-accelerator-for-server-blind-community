@@ -132,6 +132,43 @@ We have not tested them, so they are only candidates. We chose them because the 
 **Why did you close the fourth idea so quickly?**
 We measured the best processor version before designing any circuit. The tuned code needed only 0.07 s for one search, and our pass line was 0.3 s, so the processor was already fast enough.
 
+### Where the specific numbers come from
+
+Most numbers are not goals we chose. They are either the shape of the public model we selected, or rules we fixed before measuring. Two are our own choices, and we say so.
+
+**Why 13 circuit blocks?**
+We did not choose thirteen as a goal. We made one block for each kind of operation that the model actually uses, such as matrix multiplication, normalization, and attention, and when we counted them the result was thirteen. Twelve are operations, and one is the controller that runs a full layer.
+
+**Why 22 layers and 150 million parameters?**
+Those numbers come from the public model that we selected, so we did not design them. We tested eight public models, and this one was the smallest that passed our pass line.
+
+**Why eight models?**
+We tested the public re-ranking models that we could run on our laptop, from about 17 million to 570 million parameters. Eight is the number that we were able to compare under the same conditions.
+
+**Why four datasets and 100 questions each?**
+We first checked seven public datasets and kept the four where the normal search was neither almost perfect nor almost useless, because otherwise no difference would be visible. We used 100 questions per dataset, chosen with a fixed random seed, because that was what we could measure in the time we had.
+
+**Why the top 100 results, and why 30 documents per search?**
+Re-reading the top 100 results is a common setup for re-ranking, and we fixed it before measuring. Later we found that reading only 30 gives almost the same quality with about one third of the work (measured), so we used 30 for the timing comparison. We chose 30 after seeing the results, and the report says so.
+
+**Why the top 10 for the score?**
+The score looks at the top 10 results because that is what a user normally sees first, and it is the standard setting for this benchmark.
+
+**Why 16 multipliers in one unit?**
+An earlier accelerator paper reported that 16 multipliers per unit gave the best energy (published), and our own design ended up with the same shape, so we kept 16.
+
+**Why 2 watts?**
+Two watts is our own assumption for the power that a tablet could give to an accelerator. It is not a measured requirement.
+
+**Why 250 MHz and 45 nm?**
+We used the 45 nm library because it is the one available with the school's design tools. We set 250 MHz as a fixed starting target, and all the blocks that we synthesized meet it (estimated).
+
+**Why 16 seconds versus 0.7 seconds?**
+Both are estimates for the same chip. The first assumed an ideal memory layout. The second counts every byte that our actual circuit reads and writes, so the second is the honest number.
+
+**Why was the pass line five times in attempt 2?**
+We set five times before measuring, because a chip that is only slightly faster than a normal processor is not worth building. We did not change it after we saw the result.
+
 ### Answers to keep consistent
 
 - On energy, always say "was not shown to be better". Never say the chip wins on energy.
