@@ -1,4 +1,4 @@
-"""지도 한 칸의 재현성, 전송 보존, 판본 갱신과 칩 비용 경계를 확인한다."""
+"""Check reproducibility, traffic conservation, version updates, and chip cost boundaries for one map cell."""
 import unittest
 
 from chip_costs import CHIP_CLOCK, CHIP_PAIR_W, SPIRAL_FOLD, SPIRAL_REFERENCE_BYTES

@@ -1,6 +1,6 @@
-//! 숨긴 검색의 내주는 박스 기준선. search_baseline <질의.bin> <서재.bin> <스레드 수> <반복 수>.
-//! 원본은 운영체제 파일 캐시를 이용해 읽고, 응답 자리별로 변환과 누산을 이어 실행한다.
-//! 묶음 수는 256 미만을 지원 범위로 둔다. 곱을 64비트에 쌓고 자리마다 한 번 줄인다.
+//! Serving-box baseline for private search. Usage: search_baseline <query.bin> <shelf.bin> <threads> <repetitions>.
+//! Read the source through the OS file cache. Transform and accumulate in sequence for each response slot.
+//! Supports fewer than 256 groups. Accumulate products in 64 bits, then reduce once per coefficient.
 use spiral_rs::params::Params;
 use spiral_rs::poly::{PolyMatrix, PolyMatrixNTT};
 use spiral_rs::util::params_from_json;
@@ -11,7 +11,7 @@ const ROWS: usize = 2;
 const WORD: usize = size_of::<u32>();
 
 fn params() -> Params {
-    // 공개 구현 기본 법과 변환 길이는 모델의 벡터 헤더로 대조한다.
+    // Check public defaults for moduli and transform length against the golden vector header.
     params_from_json(
         r#"{"n": 2, "nu_1": 9, "nu_2": 5, "p": 256, "q2_bits": 22, "t_gsw": 7,
             "t_conv": 3, "t_exp_left": 5, "t_exp_right": 5, "instances": 4, "db_item_size": 32768}"#,
@@ -125,10 +125,10 @@ fn response_bytes(output: &[u32]) -> Vec<u8> {
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let query_path = args.next().expect("질의 파일");
-    let shelf_path = args.next().expect("서재 파일");
-    let threads = args.next().expect("스레드 수").parse().unwrap();
-    let runs: usize = args.next().expect("반복 수").parse().unwrap();
+    let query_path = args.next().expect("query file");
+    let shelf_path = args.next().expect("shelf file");
+    let threads = args.next().expect("thread count").parse().unwrap();
+    let runs: usize = args.next().expect("repetition count").parse().unwrap();
     let params = params();
     println!("run,threads,shelf_bytes,query_bytes,response_bytes,receive_s,read_s,scan_s,convert_worker_s,mac_worker_s,pack_s,total_s,host_pct");
     for run in 1..=runs {

@@ -1,6 +1,6 @@
-"""requantize 시험대의 정답 벡터. 정답은 model/precision.py의 linear16에서 내적이 0인 경우(편향이 곧 누산). 64비트 2의 보수 16진수.
+"""Golden vectors for requantize from model/precision.py linear16 with zero dot product, so bias is the accumulator. 64-bit two's complement hex.
 
-requantize_head.hex: WIDE_MULT_FRAC 벡터 수. requantize.hex: 벡터마다 acc mult y.
+requantize_head.hex: WIDE_MULT_FRAC and vector count. requantize.hex: acc, mult, y per vector.
 """
 import random
 
@@ -20,11 +20,11 @@ def requantize(acc, mult):
 
 
 def edges():
-    """누산의 양 끝, 0과 1, 배율의 0, 1, Q30의 1, 최대, 반올림이 정확히 절반에 걸리는 값과 그 이웃, 포화가 갈리는 32767.5와 -32768.5."""
+    """Accumulator limits, 0 and 1, scale 0 and 1, Q30 unity, maximum, halfway-rounding boundaries and neighbors, and saturation at 32767.5 and -32768.5."""
     accs = [0, 1, -1, 2, -2, ACC_MAX, ACC_MIN, ACC_MAX - 1, ACC_MIN + 1, 32767, 32768, -32768, -32769]
     mults = [0, 1, HALF, ONE - 1, ONE, ONE + 1, MULT_MAX]
     rows = [(a, m) for a in accs for m in mults]
-    for a in (1, -1, 3, -3, 65535, -65535, 65537, -65537):   # a x 2^29 = a/2 x 2^30: 정확히 절반
+    for a in (1, -1, 3, -3, 65535, -65535, 65537, -65537):   # a × 2^29 = a/2 × 2^30: exact halfway.
         rows += [(a, HALF), (a, HALF - 1), (a, HALF + 1)]
     return rows
 

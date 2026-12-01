@@ -1,6 +1,6 @@
-"""rotary 시험대의 정답 벡터. 정답은 model/integer.py의 rotary(wide). 행마다 헤드 둘(폭 64)을 돌리고 원소마다 한 벡터로 편다. 64비트 2의 보수 16진수.
+"""Golden vectors for rotary from model/integer.py rotary (wide). Rotate two 64-wide heads per row and flatten to one vector per element. 64-bit two's complement hex.
 
-rotary_head.hex: ROPE_FRAC 벡터 수. rotary.hex: 벡터마다 v w sin cos neg 정답.
+rotary_head.hex: ROPE_FRAC and vector count. rotary.hex: v, w, sin, cos, neg, expected output per vector.
 """
 import math
 import random
@@ -20,7 +20,7 @@ def row(choice=None):
             for _ in range(WIDTH * HEADS)]
 
 
-# 위치마다 sin/cos 한 줄(폭 HALF). 끝값 ±1, -2(=-32768), 반올림이 절반에 걸리는 값, 실제 각도와 무작위
+# One sin/cos row per position (width HALF). Include ±1 and -2 (=-32768), halfway rounding, real angles, and random values.
 trig = [([0] * HALF, [ONE] * HALF), ([ONE] * HALF, [0] * HALF), ([-ONE] * HALF, [-ONE] * HALF),
         ([RESIDUAL_MIN] * HALF, [RESIDUAL_MIN] * HALF), ([RESIDUAL_MAX] * HALF, [RESIDUAL_MIN] * HALF),
         ([ONE // 2] * HALF, [ONE // 2 + 1] * HALF), ([ONE] * HALF, [ONE] * HALF)]
@@ -29,8 +29,8 @@ for pos in (1, 7, 200):
     trig.append(([round(math.sin(pos * f) * ONE) for f in freq], [round(math.cos(pos * f) * ONE) for f in freq]))
 trig += [([rng.randint(RESIDUAL_MIN, RESIDUAL_MAX) for _ in range(HALF)], [rng.randint(RESIDUAL_MIN, RESIDUAL_MAX) for _ in range(HALF)])
          for _ in range(4)]
-xs = [row((RESIDUAL_MIN, RESIDUAL_MAX)), row((1, -1, 3, -3)), [RESIDUAL_MIN] * (WIDTH * HEADS), [RESIDUAL_MIN] * (WIDTH * HEADS)]   # 넷째: 합이 2^31
-xs += [row(), row(), ([RESIDUAL_MIN] * HALF + [1] * HALF) * HEADS]   # 일곱째는 sin = cos = 1: 앞 절반이 -32769로 반올림되어 포화
+xs = [row((RESIDUAL_MIN, RESIDUAL_MAX)), row((1, -1, 3, -3)), [RESIDUAL_MIN] * (WIDTH * HEADS), [RESIDUAL_MIN] * (WIDTH * HEADS)]   # Fourth case: sum is 2^31.
+xs += [row(), row(), ([RESIDUAL_MIN] * HALF + [1] * HALF) * HEADS]   # Seventh case has sin = cos = 1 and rounds the first half to -32769 before saturation.
 xs += [row() for _ in range(len(trig) - len(xs))]
 out = rotary(xs, HEADS, [s for s, _ in trig], [c for _, c in trig], wide=True)
 

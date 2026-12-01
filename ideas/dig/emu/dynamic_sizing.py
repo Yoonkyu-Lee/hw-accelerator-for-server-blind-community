@@ -1,9 +1,9 @@
-"""RTL의 단계별 시간과 메모리 접근으로 GTE 칩의 에너지와 해상도 지도를 다시 셈한다.
+"""Estimate GTE chip energy and the resolution map from RTL phase times and memory accesses.
 
-실행: python ideas/dig/emu/dynamic_sizing.py --out work/칩사양
-수치는 단일 후보의 모델 추정이다. 단계 내 DRAM과 회로를 겹쳐 쓰고 활성 줄만
-클록을 받는다고 가정한다. 로컬 SRAM 읽기·쓰기는 전달 바이트에 비례한다.
-미정 모듈을 빼면 알려진 부분합이고, 포함하면 Yosys 면적에 비례한 전력 가정이다.
+Run: python ideas/dig/emu/dynamic_sizing.py --out work/칩사양
+Figures are model estimates for one candidate. Assume per-phase overlap of DRAM and compute,
+and clock only active lanes. Local SRAM read and write energy scales with bytes transferred.
+Report a known subtotal without open modules. With them, assume power proportional to Yosys area.
 """
 import argparse
 from collections import Counter
@@ -31,22 +31,22 @@ REQUEST_FIELDS = ("device","operation","count","seconds","joules","documents_hou
 LAYOUT_FIELDS = ("memory","capacity_bytes","placement","read_pj_per_b","write_pj_per_b","standby_w","kind","source")
 MEMORIES = ("act16","act64","act256","act512","act1024","act4096")
 POST = ("norm","attention","rotary","residual","geglu","mean","shift","interp")
-SCALES = (D(1),D("1.20"),D("1.50"))  # 지시문의 합성 전력 민감도.
+SCALES = (D(1),D("1.20"),D("1.50"))  # Synthesis power sensitivity from the instructions.
 NANO = D("1e-9")
 PICO = D("1e-12")
 MILLI = D("1e-3")
-ANCHOR = "9df6598 rtl16/layer-real/sim16.log L16/P16 all16 + 단계식"
-SOURCE = ANCHOR + ". 1152폭 동적 밀기와 바깥 반복의 실효치, 배선·CTS·색인·토큰화·초기 임베딩 미정"
+ANCHOR = "9df6598 rtl16/layer-real/sim16.log L16/P16 all16 + per-phase model"
+SOURCE = ANCHOR + ". Effective rates for width-1152 dynamic shifts and the outer loop, routing, CTS, indexing, tokenization, and initial embeddings are open"
 
 
 def read_inputs(path):
     entries = {}
     for row in read_rows(path,INPUT_FIELDS):
         key,unit,value,kind,source = (row[k] for k in INPUT_FIELDS)
-        if not (key and unit and source) or key in entries or kind not in ("측정","추정","어림","가정","미정"):
-            raise ValueError(f"입력 표시가 맞지 않는다 ({key})")
-        if bool(value) == (kind == "미정"):
-            raise ValueError(f"입력 값과 표시가 맞지 않는다 ({key})")
+        if not (key and unit and source) or key in entries or kind not in ("measured","estimated","rough","assumed","open"):
+            raise ValueError(f"invalid input label ({key})")
+        if bool(value) == (kind == "open"):
+            raise ValueError(f"input value and label do not match ({key})")
         entries[key] = positive(value) if value else None
     return entries
 
@@ -56,14 +56,14 @@ def module_mw(values, module, kind, proxy, *, area=None):
     if values[name] is not None:
         return values[name]
     if not proxy:
-        return D(0)  # 부분합에서만 빼며 미정 입력의 표시는 그대로 둔다.
+        return D(0)  # Omit only from the subtotal. Keep the open input label.
     area = values[f"{module}_area_um2"] if area is None else area
-    # 같은 45 nm의 W8A16 정규화 DC 전력을 면적으로 나눈 대리 밀도.
+    # Proxy power density from Design Compiler W8A16 normalization power divided by its 45 nm area.
     return area*values[f"norm_{kind}_mw"]/values["norm_area_um2"]
 
 
 def hardware(values, lines, aux, sram, proxy, scale, *, gated=False):
-    # 동적 층은 좁고 넓은 줄을 함께 설치한다. 16×8은 넓은 줄의 동적 대리가격을 쓴다.
+    # Dynamic layers have both narrow and wide lanes. Use the wide lane's dynamic power proxy for 16×8.
     row_area = I*RESIDUAL_BITS*values["controller_bit_area"]
     controller_area = values["controller_area_um2"]+(lines-1)*row_area
     logic_area = lines*(values["dot8_area_um2"]+values["dot16x16_area_um2"])+controller_area
@@ -75,14 +75,14 @@ def hardware(values, lines, aux, sram, proxy, scale, *, gated=False):
     sram_leak = values[f"{sram}_leak_mw"]+values["act64_leak_mw"]+aux*values["points_leak_mw"]
     power = {name:module_mw(values,name,"dynamic",proxy)*scale for name in (*POST,"dot8","dot16x8","dot16x16")}
     controller_mw = module_mw(values,"controller","dynamic",proxy,area=controller_area)*scale
-    # 전력 추정치 가운데 행 레지스터의 몫만 활성 주기를 줄인다. 누설과 그 밖의 제어는 같다.
+    # Reduce active duty only for row registers. Leakage and other control power stay the same.
     gated_mw = controller_mw*lines*row_area/controller_area if gated else D(0)
     return dict(area_mm2=area,leak_w=(logic_leak*scale+sram_leak)*MILLI,power_mw=power,
                 controller_mw=controller_mw-gated_mw,gated_mw=gated_mw)
 
 
 def residency_bytes(transfers, fractions):
-    # SRAM의 마지막 부분만 들어가는 텐서에는 실제 바이트를 나누고 DRAM에 나머지를 보낸다.
+    # For tensors that only partially fit, assign the resident bytes to SRAM and spill the remainder to DRAM.
     return sum(byte_count*fractions[name][0]//fractions[name][1] for name,byte_count in transfers.items())
 
 
@@ -106,7 +106,7 @@ def phase_bytes(length, lines, aux, sram_capacity, lateon):
 
 
 def sram_wait_cycles(values, macro, stage, fractions):
-    """한 포트의 추가 읽기 클록. 32바이트를 넘는 요청은 여러 전송으로 센다."""
+    """Extra cycles for one read port. Count requests over 32 bytes as multiple transfers."""
     extra = values.get(f"{macro}_read_clocks",1)-1
     waits = 0
     if extra:
@@ -120,7 +120,7 @@ def sram_wait_cycles(values, macro, stage, fractions):
 
 
 def phase_metrics(values, length, lines, aux, sram, hw, ns, bit_pj, *, lateon=False, detail=False):
-    reference = values["reference_ns"]*D("1e-12")  # mW × ns → J. 주기를 늘리면 순간 동적 전력만 낮아진다.
+    reference = values["reference_ns"]*D("1e-12")  # mW × ns → J. A longer period reduces only instantaneous dynamic power.
     power = hw["power_mw"]
     capacity = int(values[f"{sram}_capacity"])
     resident = resident_fractions(length,capacity)
@@ -132,7 +132,7 @@ def phase_metrics(values, length, lines, aux, sram, hw, ns, bit_pj, *, lateon=Fa
         cycle_s = cycles*ns*NANO
         dram_s = D(outside)/(values["dram_bandwidth"]*10**9)
         seconds = max(cycle_s,dram_s)
-        # 타일 부하·대기에는 내적이 쉰다고 가정한다. AV와 두 표의 내부 읽기는 보조 합성 전력에 포함한다.
+        # Assume the dot-product lanes idle during tile loads and waits. AV and both tables' internal reads are in auxiliary synthesis power.
         projection_j = power.get(s["dot"],0)*s["dot_ticks"]*reference
         post_ticks_j = power.get(s["post"],0)*s["post_ticks"]*reference
         table_j = aux*sum(power[module]*ticks for module,ticks in s["load"])*reference
@@ -146,7 +146,7 @@ def phase_metrics(values, length, lines, aux, sram, hw, ns, bit_pj, *, lateon=Fa
                    post_j=post_ticks_j+table_j,controller_j=(hw["controller_mw"]*cycles+hw["gated_mw"]*loaded)*reference,
                    **detail_fields,
                    sram_j=inside_j,dram_j=outside*8*bit_pj*PICO,leak_j=hw["leak_w"]*seconds,
-                   host_j=values["host_w"]*seconds,kind="추정",source=SOURCE)
+                   host_j=values["host_w"]*seconds,kind="estimated",source=SOURCE)
 
 
 def evaluate(length, values, lines, aux, sram, budget, ns, bit_pj, proxy=True, scale=D(1), *, lateon=False, gated=False, continuous=False):
@@ -158,26 +158,26 @@ def evaluate(length, values, lines, aux, sram, budget, ns, bit_pj, proxy=True, s
     standby = values["host_w"]+hw["leak_w"]
     if continuous:
         elapsed,used = active,energy
-        status = "연속 예산 부족" if energy>budget*active else "연속"
+        status = "continuous budget exceeded" if energy>budget*active else "continuous"
     else:
         elapsed,used = budgeted_time(active,energy,standby,budget)
-        status = "예산 부족" if used is None else "대기 포함" if elapsed>active else "연속"
+        status = "over budget" if used is None else "including wait" if elapsed>active else "continuous"
     if used is not None:
         total["leak_j"] += (elapsed-active)*hw["leak_w"]
         total["host_j"] += (elapsed-active)*values["host_w"]
     cycles = bottleneck(length,lines,aux)
     return dict(lines=lines,aux_sets=aux,sram=sram,budget_w=budget,period_ns=ns,dram_pj_bit=bit_pj,scale=scale,
-                proxy="면적 가정 포함" if proxy else "확인된 부분합",
+                proxy="includes area proxy" if proxy else "known subtotal",
                 area_mm2=hw["area_mm2"],active_s=active,seconds=elapsed,pairs_s=1/elapsed if elapsed else None,
                 busy_w=energy/active,watts=used/elapsed if elapsed else None,standby_w=standby,joules=used,
                 projection_cycles=cycles["projection"],post_cycles=cycles["post"],setup_cycles=cycles["setup"],**total,
                 status=status,
-                kind="추정",source=SOURCE)
+                kind="estimated",source=SOURCE)
 
 
 @lru_cache
 def balanced_aux(length, lines):
-    """뒤처리 총 사이클이 사상을 넘지 않는 첫 벌 수, 줄 하나마다 최대 한 벌."""
+    """First auxiliary set count where total post-processing cycles no longer exceed projection cycles. At most one set per lane."""
     for aux in range(1,lines+1):
         cycles = bottleneck(length,lines,aux)
         if cycles["post"] <= cycles["projection"]:
@@ -194,14 +194,14 @@ def choose(length, values, budget, ns, bit_pj, proxy=True, scale=D(1), *, memori
                 if hw["area_mm2"]>area or hw["leak_w"]+values["host_w"]>=budget:
                     break
                 point = evaluate(length,values,lines,aux,sram,budget,ns,bit_pj,proxy,scale,gated=gated,continuous=continuous)
-                if continuous and point["status"]!="연속":
+                if continuous and point["status"]!="continuous":
                     continue
                 if best is None or (point["pairs_s"],-point["area_mm2"]) > (best["pairs_s"],-best["area_mm2"]):
                     best = point
     if best is None:
         return dict(budget_w=budget,period_ns=ns,dram_pj_bit=bit_pj,scale=scale,
-                    proxy="면적 가정 포함" if proxy else "확인된 부분합",status="가능한 사양 없음",
-                    kind="추정",source=SOURCE)
+                    proxy="includes area proxy" if proxy else "known subtotal",status="no feasible design",
+                    kind="estimated",source=SOURCE)
     return best
 
 
@@ -239,18 +239,18 @@ def requests(values,config):
             continue
         pair = estimate(length,values,grade)
         doc = estimate(length,values,grade,lateon=True)
-        for count in (30,100):  # 결과를 보고 고른 운용점과 비교점.
-            yield dict(device=name,operation="GTE 물음",count=count,seconds=count*pair["seconds"],
-                       joules=count*pair["joules"],kind="추정",source="256토큰 준비된 후보의 후처리 포함 부분 추정")
+        for count in (30,100):  # Operating point chosen after seeing results, plus the comparison point.
+            yield dict(device=name,operation="GTE query",count=count,seconds=count*pair["seconds"],
+                       joules=count*pair["joules"],kind="estimated",source="Partial estimate for prepared 256-token candidates, including post-processing")
         t,j = hybrid_extra(LATEON_QUERY_TOKENS[0],values,grade)
         t,j = budgeted_time(t+10*pair["active_s"],j+10*pair["active_s"]*pair["busy_w"],
                             grade["standby_w"],grade["budget_w"])
-        yield dict(device=name,operation="LateOn int8 + GTE 물음",count=10,seconds=t,
-                   joules=j,kind="추정",
-                   source="32토큰 질의와 준비된 벡터 100건 MaxSim, GTE 10건. L2·플래시·최대 비교 비용 미정")
-        yield dict(device=name,operation="LateOn 문서",count=1,seconds=doc["seconds"],joules=doc["joules"],
-                   documents_hour=3600/doc["seconds"],kind="추정",
-                   source="같은 22층 폭으로 옮긴 256토큰 LateOn 추정. 토큰화·L2·색인 쓰기 및 정수 품질 미정")
+        yield dict(device=name,operation="LateOn int8 + GTE query",count=10,seconds=t,
+                   joules=j,kind="estimated",
+                   source="32-token query, MaxSim over 100 prepared vectors, and 10 GTE candidates. L2, flash, and max-comparison costs are open")
+        yield dict(device=name,operation="LateOn document",count=1,seconds=doc["seconds"],joules=doc["joules"],
+                   documents_hour=3600/doc["seconds"],kind="estimated",
+                   source="256-token LateOn estimate mapped to the same 22-layer widths. Tokenization, L2, index writes, and integer quality are open")
 
 
 def layout(values,config):
@@ -259,16 +259,16 @@ def layout(values,config):
             continue
         sram = grade["sram"]
         for role,macro,n,payload,placement in (
-            ("활성값",sram,1,values[f"{sram}_port_bytes"],"N8, QKV, 남김, 문맥, Y, X2, U, G, Z 순 주소. 남은 접미부는 DRAM"),
-            ("계수","act64",1,values["act64_port_bytes"],"단계의 고유 계수를 DRAM에서 한 번 채우고 안에서 반복 읽기"),
-            ("점수","points",grade["aux_sets"],6,"48비트 한 줄씩, 보조 회로 벌마다 64비트로 저장"),
+            ("activations",sram,1,values[f"{sram}_port_bytes"],"Addresses in N8, QKV, residual, context, Y, X2, U, G, Z order. The tail spills to DRAM"),
+            ("coefficients","act64",1,values["act64_port_bytes"],"Load each phase's distinct coefficients once from DRAM and reread locally"),
+            ("scores","points",grade["aux_sets"],6,"One 48-bit row at a time, stored as 64 bits in each auxiliary set"),
         ):
             yield dict(memory=f"{device} {role}",capacity_bytes=n*values[f"{macro}_capacity"],placement=placement,
                        read_pj_per_b=values[f"{macro}_read_pj"]/payload,write_pj_per_b=values[f"{macro}_write_pj"]/payload,
-                       standby_w=n*values[f"{macro}_leak_mw"]*MILLI,kind="추정",
-                       source="CACTI 원본, 배치 가정. 내부 표 저장은 GeGLU와 주의 회로 추정에 포함")
-        yield dict(memory=f"{device} 가중치",placement="DRAM에서 층별 한 번 읽어 줄의 레지스터에 저장",
-                   read_pj_per_b=8*grade["dram_pj_bit"],kind="추정",source="DRAM 입력과 RTL 읽기 바이트")
+                       standby_w=n*values[f"{macro}_leak_mw"]*MILLI,kind="estimated",
+                       source="Raw CACTI results and assumed placement. Internal table storage is included in the GeGLU and attention estimates")
+        yield dict(memory=f"{device} weights",placement="Read once per layer from DRAM into the lane registers",
+                   read_pj_per_b=8*grade["dram_pj_bit"],kind="estimated",source="DRAM inputs and RTL read bytes")
 
 
 def experiments(length,values,power,high):
@@ -276,19 +276,19 @@ def experiments(length,values,power,high):
         for bit in (values["dram_low"],values["dram_high"]):
             for scale in SCALES:
                 for proxy in (False,True):
-                    yield dict(choose(length,values,power,ns,bit,proxy,scale),device="2 W 탐색")
+                    yield dict(choose(length,values,power,ns,bit,proxy,scale),device="2 W search")
     for sram in MEMORIES:
         yield dict(choose(length,values,power,values["slow_ns"],values["dram_high"],memories=(sram,)),
-                   device=f"활성 SRAM {sram}")
+                   device=f"activation SRAM {sram}")
     for bit in (values["dram_low"],values["dram_high"]):
-        yield dict(choose(length,values,power,values["slow_ns"],bit,continuous=True),device="연속 2 W")
+        yield dict(choose(length,values,power,values["slow_ns"],bit,continuous=True),device="continuous 2 W")
     if "lines" in high:
         shape = high["lines"],high["aux_sets"],high["sram"]
         for bit in (values["dram_low"],values["dram_high"]):
             for scale in SCALES:
                 for proxy in (False,True):
                     yield dict(evaluate(length,values,*shape,power,values["slow_ns"],bit,proxy,scale),
-                               device="같은 높은 사양")
+                               device="same high-spec design")
 
 
 def main():
@@ -297,7 +297,7 @@ def main():
     cli.add_argument("--out",type=Path,required=True)
     cli.add_argument("--power-w",type=positive,default=D(MAP_POWER_W))
     cli.add_argument("--lines",type=int,nargs="+",choices=lane_options(),default=(),
-                     help="높은 사양과 같은 버퍼·주기·DRAM으로 별도 확인할 줄 수")
+                     help="lane counts to check with the high-spec design's buffer, period, and DRAM")
     args=cli.parse_args()
     v=read_inputs(args.inputs)
     length=max(MAP_LENGTHS)
@@ -305,35 +305,35 @@ def main():
     high=config["chip_high"]
     cases=[*experiments(length,v,args.power_w,high),*config.values()]
     if args.lines and "lines" not in high:
-        cli.error("높은 사양 기준으로 쓸 수 있는 버퍼가 없다")
+        cli.error("no eligible buffer for the high-spec design")
     for lines in args.lines:
         point=evaluate(length,v,lines,balanced_aux(length,lines),high["sram"],args.power_w,
                        high["period_ns"],high["dram_pj_bit"])
         if point["area_mm2"]>AREA_LIMIT_MM2:
-            point["status"]="면적 초과"
-        cases.append(dict(point,device="지정한 줄 수"))
+            point["status"]="over area limit"
+        cases.append(dict(point,device="requested lane count"))
     args.out.mkdir(parents=True,exist_ok=True)
     write_rows(args.out/"bottom_sizes.csv",SIZE_FIELDS,cases)
     write_rows(args.out/"bottom_requests.csv",REQUEST_FIELDS,requests(v,config))
     write_rows(args.out/"bottom_memory.csv",LAYOUT_FIELDS,layout(v,config))
     write_rows(args.out/"bottom_missing.csv",INPUT_FIELDS,
-               (r for r in read_rows(args.inputs,INPUT_FIELDS) if r["kind"]=="미정"))
+               (r for r in read_rows(args.inputs,INPUT_FIELDS) if r["kind"]=="open"))
     def phases(grade):
         spec = grade["lines"],grade["aux_sets"],grade["sram"]
         return phase_metrics(v,length,*spec,hardware(v,*spec,True,D(1)),grade["period_ns"],grade["dram_pj_bit"])
     for name,grade in config.items():
         if "lines" in grade:
             write_rows(args.out/f"{name}_phases.csv",PHASE_FIELDS,phases(grade))
-    print("추정 | RTL 단계별 시간·접근 바이트, DC와 CACTI. 가정 | Yosys 면적당 전력, 호스트, 메모리 배치와 복제. 미정 | 완성 칩 전력.")
-    print(f"옛 산술 {v['old_arithmetic_mj']} mJ/쌍, 옛 30건 {v['old_query_s']:.2f}초 {v['old_query_j']} J (추정)")
+    print("estimated | RTL phase times and access bytes, DC and CACTI. assumed | Yosys power per area, host, memory placement, and replication. open | Full-chip power.")
+    print(f"Old arithmetic {v['old_arithmetic_mj']} mJ/pair, old 30-candidate point {v['old_query_s']:.2f} s {v['old_query_j']} J (estimated)")
     first = next(((n,balanced_aux(length,n)) for n in lane_options()
                   if bottleneck(length,n,1)["post"]>bottleneck(length,n,1)["projection"]),None)
-    print(f"보조 한 벌의 병목이 시작되는 줄 수와 균형 벌 수 (추정): {first}")
+    print(f"Lane count where one auxiliary set becomes the bottleneck, and balanced set count (estimated): {first}")
     for row in cases:
         if "lines" in row:
             print(f'{row["device"]} {row["period_ns"]}ns {row["dram_pj_bit"]}pJ/bit ×{row["scale"]} {row["proxy"]} | '
-                  f'{row["lines"]}줄 {row["aux_sets"]}벌 {row["sram"]} | {row["pairs_s"]:.3f}쌍/s '
-                  f'{1000*row["joules"]:.2f}mJ/쌍 | {row["watts"]:.3f}W (실행 {row["busy_w"]:.3f}W) '
+                  f'{row["lines"]} lanes {row["aux_sets"]} aux sets {row["sram"]} | {row["pairs_s"]:.3f} pairs/s '
+                  f'{1000*row["joules"]:.2f} mJ/pair | {row["watts"]:.3f}W (active {row["busy_w"]:.3f}W) '
                   f'{row["area_mm2"]:.2f}mm² {row["status"]}')
         else:
             print(f'{row["device"]} | {row["status"]}')

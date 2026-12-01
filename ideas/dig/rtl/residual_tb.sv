@@ -1,4 +1,4 @@
-// residual의 시험대. residual_vec.py의 원소들을 한 클록에 하나씩 흘려 두 클록 뒤의 출력을 대조한다. 찍는 글은 영문이다.
+// Stream one residual_vec.py element per cycle through residual and check the output two cycles later. Output is in English.
 module residual_tb;
     localparam int CAP = 1 << 15;
     localparam int LATENCY = 2;

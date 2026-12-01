@@ -1,4 +1,4 @@
-"""저누설 SRAM의 포트 타이밍과 행 레지스터 클록 차단의 추정 경계를 확인한다."""
+"""Check low-leakage SRAM port timing and the limits of the row-register clock-gating estimate."""
 from decimal import Decimal as D
 import unittest
 
@@ -10,7 +10,7 @@ from memory_redesign import low_power_inputs, read_clocks
 def macro(size,peripheral,leak,access,cycle):
     return dict(capacity_bytes=size,port_bits=64 if size==4096 else 256,
                 cell="lstp",peripheral=peripheral,temperature_k=330,read_pj=D(10),write_pj=D(15),
-                leak_mw=D(leak),access_ns=D(access),cycle_ns=D(cycle),area_mm2=D(1),source="선택 시험")
+                leak_mw=D(leak),access_ns=D(access),cycle_ns=D(cycle),area_mm2=D(1),source="selection test")
 
 
 class MemoryRedesignTest(unittest.TestCase):

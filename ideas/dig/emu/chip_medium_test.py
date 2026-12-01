@@ -1,4 +1,4 @@
-"""중간 모형의 평균 모으기·지역 주의와 SRAM이 모자란 칩의 외부 왕복을 대조한다."""
+"""Check mean pooling, local attention, and spill traffic for a chip with insufficient SRAM."""
 import unittest
 
 from chip_medium import fixed_grades, key_widths, matrix_weight_bytes, mixed_macs, modern_workload, precision_macs, sram_choices, summarize
@@ -24,7 +24,7 @@ class ChipMediumTest(unittest.TestCase):
         self.assertEqual(rows[2]["attention_macs"], 2*sum(local)*MODERN_HIDDEN)
         self.assertEqual(sum(n for _,n in rows[2]["softmax_widths"]), length*MODERN_HEADS)
         self.assertEqual(sum(r["norm_rows"] for r in rows), (2*MODERN_LAYERS+1)*length+1)
-        # 공개 ONNX에서 행렬 차원의 곱만을 합한 값(대조).
+        # Independent check: sum the products of matrix dimensions in the public ONNX.
         self.assertEqual(matrix_weight_bytes(), 149_570_304)
 
     def test_fixed_sram_adds_external_traffic_and_keeps_area(self):
@@ -76,7 +76,7 @@ class ChipMediumTest(unittest.TestCase):
 
     def test_resizing_includes_fixed_hardware_as_a_candidate(self):
         small = list(choose(self.entries))
-        fixed = list(summarize("고정", fixed_grades(small, self.values), self.values))
+        fixed = list(summarize("fixed", fixed_grades(small, self.values), self.values))
         sizes = {row["scratch_reserved_bytes"] for row in small}
         resized = list(choose(self.entries,work=modern_workload,
                               capacities=lambda b,full:sram_choices(b,full,sizes)))

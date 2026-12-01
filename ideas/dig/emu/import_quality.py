@@ -1,7 +1,7 @@
-"""첫 관문과 모형·길이·후보 수·토큰 벡터의 품질 원본을 지도 CSV에 옮긴다.
+"""Import first-gate, model, length, candidate-count, and token-vector quality data into the resolution map CSV.
 
-쓰기: python ideas/dig/emu/import_quality.py --measurements work/측정/dig --out ideas/dig/emu/quality.csv
-전체 색인 사다리는 후보가 고정된 지도와 검색 범위가 달라 별도 표로 옮긴다.
+Run: python ideas/dig/emu/import_quality.py --measurements work/측정/dig --out ideas/dig/emu/quality.csv
+Keep the full-index ladder separate because it searches a different scope from the fixed-candidate map.
 """
 import argparse
 import json
@@ -30,9 +30,9 @@ def point(dataset,model,length,k,vectors,result,origin):
     for metric in ("ndcg10","hits10"):
         value = result.get(metric)
         if value is not None and (isinstance(value,bool) or not isinstance(value,(int,Decimal))):
-            raise ValueError(f"품질이 수치가 아니다 ({origin}, {metric})")
+            raise ValueError(f"quality value is not numeric ({origin}, {metric})")
         row[metric] = value
-        row[f"{metric}_kind"] = UNKNOWN if value is None else "측정"
+        row[f"{metric}_kind"] = UNKNOWN if value is None else "measured"
         row[f"{metric}_source"] = f"{origin}/{metric}"
     return row
 
@@ -41,7 +41,7 @@ def import_rows(runs):
     keys = set()
     for length, path in runs:
         if length not in ALL_LENGTHS:
-            raise ValueError(f"지원하는 길이는 {ALL_LENGTHS}이다")
+            raise ValueError(f"supported lengths: {ALL_LENGTHS} only")
         data = read(path)
         for dataset, scores in data.items():
             for name, result in scores.items():
@@ -52,19 +52,19 @@ def import_rows(runs):
                 model, k = (CHEAP, 0) if name == CHEAP else (deep[1], int(deep[2]))
                 key = (dataset, model, length, k)
                 if key in keys:
-                    raise ValueError(f"같은 자료·모형·길이·후보 수의 품질이 두 번 들어왔다 ({key})")
+                    raise ValueError(f"duplicate quality for the same dataset, model, length, and candidate count ({key})")
                 keys.add(key)
                 origin = f"{source(path)}#/{dataset}/{name}"
                 metadata = scores.get(f"{model}_meta", {})
                 pairs = metadata.get("pairs") if isinstance(metadata, dict) else None
                 questions = scores.get("n_q")
-                # 끝층 점수가 K×질문 수보다 적으면 그 깊이를 측정할 수 없다.
+                # Quality at this depth is unavailable if there are fewer final scores than K times the query count.
                 short = (k > 0 and type(pairs) is int and type(questions) is int and questions > 0
                          and pairs < k * questions)
                 row = point(dataset,MODELS.get(model,model),length,k,"",{} if short else result,origin)
                 if short:
                     for metric in ("ndcg10","hits10"):
-                        row[f"{metric}_source"] += f" (점수 {pairs:,}쌍, 필요 {k*questions:,}쌍)"
+                        row[f"{metric}_source"] += f" ({pairs:,} scored pairs, {k*questions:,} pairs required)"
                 yield row
 
 
@@ -105,7 +105,7 @@ def quality_rows(root):
             for metric in ("ndcg10","hits10"):
                 a,b = old[metric],row[metric]
                 if a is not None and b is not None and abs(a-b)>Decimal("1e-9"):
-                    raise ValueError(f"같은 품질 점의 출처가 어긋난다 ({key}, {a}, {b})")
+                    raise ValueError(f"sources disagree for the same quality point ({key}, {a}, {b})")
                 if a is None and b is not None:
                     for field in (metric,f"{metric}_kind",f"{metric}_source"):
                         old[field] = row[field]
@@ -116,12 +116,12 @@ def quality_rows(root):
         by_config.setdefault(tuple(config),{})[dataset]=row
         yield row
     for config,group in by_config.items():
-        row = dict(zip(QUALITY_FIELDS[1:5],config),dataset="평균")
+        row = dict(zip(QUALITY_FIELDS[1:5],config),dataset="whole-set mean")
         for metric in ("ndcg10","hits10"):
             scores = [group.get(d,{}).get(metric) for d in MAP_DATASETS]
             row[metric] = sum(scores)/len(scores) if all(x is not None for x in scores) else None
-            row[f"{metric}_kind"] = "어림" if row[metric] is not None else UNKNOWN
-            row[f"{metric}_source"] = "첫 관문의 네 자료 같은 비중 평균"
+            row[f"{metric}_kind"] = "rough" if row[metric] is not None else UNKNOWN
+            row[f"{metric}_source"] = "Equal-weight mean over the four first-gate datasets"
         yield row
 
 
@@ -135,7 +135,7 @@ def ladder_rows(root):
                         length = query if model in ("colbert","lateon") else 256 if model!="bm25" else ""
                         yield dict(run=file.stem,dataset=dataset,index_model=model,index_query_length=length,
                                    rerank_length=256 if k else "",k=k,ndcg10=value[key],
-                                   kind="측정",source=f"{source(file)}#/datasets/{dataset}/{model}/{key}")
+                                   kind="measured",source=f"{source(file)}#/datasets/{dataset}/{model}/{key}")
 
 
 def main():
@@ -151,7 +151,7 @@ def main():
     write_rows(args.out, QUALITY_FIELDS, rows)
     if args.measurements:
         write_rows(args.out.with_name("ladder.csv"),LADDER_FIELDS,ladder_rows(args.measurements))
-    print(f"품질 {len(rows)}행을 옮김 ({args.out})")
+    print(f"Imported {len(rows)} quality rows ({args.out})")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""주의와 넓은 사상의 폭 경계를 순수 정수와 배열 경로에서 대조한다."""
+"""Compare width limits in attention and wide projections between pure integer and array paths."""
 import unittest
 
 import precision
@@ -97,7 +97,7 @@ class PrecisionTest(unittest.TestCase):
         if NumpyOps is not None:
             self.assertEqual(NumpyOps.geglu16(np.array(row),table,gain,narrow_arms=True).tolist(),expected)
 
-    @unittest.skipIf(NumpyOps is None,"선택 NumPy 미설치")
+    @unittest.skipIf(NumpyOps is None,"Optional NumPy is unavailable")
     def test_reference_and_explicit_wide_modes_match_the_pure_encoder(self):
         def promote(coeff):
             w,b,m=coeff

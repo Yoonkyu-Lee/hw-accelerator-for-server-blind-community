@@ -1,4 +1,4 @@
-"""동네의 이웃 경계, 전송 합계, 예산, 게시 반영과 실제 검색 및 조각 복원을 대조한다."""
+"""Check neighborhood boundaries, traffic totals, budgets, posts, actual searches, and fragment recovery."""
 import unittest
 
 from params import TOWN_DAILY_WIRE, TOWN_DEADLINE_S, TOWN_DOCS, TOWN_SEED, TOWN_SIZES, TOWN_SLOW_UP_BPS

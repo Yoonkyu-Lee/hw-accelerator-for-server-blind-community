@@ -1,10 +1,10 @@
-// linear의 시험대. 두 실체(AW 16, AW 8)에 linear_vec.py의 출력 채널들을 차례로 쉬지 않고 이어 흘리고, 몇 곳에서는 일부러 쉰다.
-// 누산(acc_q)은 accv_q에서, 되돌린 값(y_q)은 done_q에서 차례대로 정답과 대조한다. 편향과 배율은 채널의 마지막 묶음 다음 클록에(계수 기억의 한 클록 지연을 흉내 낸다),
-// 그 밖의 클록에는 쓰레기 값을 준다. 첫 채널의 start에서 done까지의 클록을 센다. 찍는 글은 영문이다.
+// Stream output channels from linear_vec.py into both linear instances (AW 16 and AW 8), back-to-back except for intentional gaps.
+// Compare acc_q at accv_q and y_q at done_q in order. Supply bias and scale one cycle after the final block, emulating coefficient memory latency.
+// Drive junk values on other cycles. Count cycles from first-channel start to done. Output is in English.
 module linear_tb;
     localparam int CAP_JOB = 1 << 13;
     localparam int CAP_ELEM = 1 << 17;
-    localparam int WORDS = 6;               // 묶음 수, 편향, 배율, y 정답, 누산 정답, 밀기
+    localparam int WORDS = 6;               // Block count, bias, multiplier, expected y, expected accumulator, shift.
 
     logic [63:0]  head [0:5];
     logic [63:0]  js   [0:CAP_JOB*WORDS-1];
@@ -26,7 +26,7 @@ module linear_tb;
                             .acc_q(acc16), .accv_q(accv16), .y_q(y16), .done_q(done16));
     linear #(.AW(8)) narrow (.clk(clk), .rst(rst), .start(start8), .n(n), .x(x8), .shift(shift8), .w(w8), .bias(bias), .mult(mult),
                              .acc_q(acc8), .accv_q(accv8), .y_q(y8), .done_q(done8));
-    for (genvar i = 0; i < 16; i++) begin : g_low   // AW 8의 원소는 16비트 칸의 아래 바이트다
+    for (genvar i = 0; i < 16; i++) begin : g_low   // AW 8 uses the low byte of each 16-bit slot.
         assign x8[8*i +: 8] = x[16*i +: 8];
         assign w8[8*i +: 8] = w[16*i +: 8];
     end
@@ -73,12 +73,12 @@ module linear_tb;
         e = 0;
         @(negedge clk); rst = 1'b0;
         for (int c = 0; c < njob; c++) begin
-            if (c % 37 == 5 || c == n16) repeat (6) @(negedge clk);   // 가끔 쉬어 채널 사이가 비는 경우도 본다
+            if (c % 37 == 5 || c == n16) repeat (6) @(negedge clk);   // Occasionally leave a gap between channels.
             for (int k = 0; k < groups(c); k++) begin
                 start16 = k == 0 && c < n16;
                 start8  = k == 0 && c >= n16;
                 n = 12'(groups(c));
-                shift8 = k == 0 ? js[c * WORDS + 5][3:0] : 4'hf;   // start 밖에서는 쓰레기
+                shift8 = k == 0 ? js[c * WORDS + 5][3:0] : 4'hf;   // Junk outside start.
                 x = el[e][255:0];
                 w = el[e][511:256];
                 bias_now = k == groups(c) - 1 ? js[c * WORDS + 1][47:0] : 48'hdeadbeef0bad;

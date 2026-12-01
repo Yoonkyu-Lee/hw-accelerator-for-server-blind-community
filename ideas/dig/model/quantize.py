@@ -1,9 +1,9 @@
-"""MiniLM safetensors 또는 ModernBERT ONNX와 FP32 보정 범위에서 정수 계수 ZIP을 만든다.
+"""Build an integer coefficient ZIP from MiniLM safetensors or ModernBERT ONNX and FP32 calibration ranges.
 
-쓰는 법: python quantize.py model.safetensors scales.json minilm-int8.zip
-ModernBERT(기본 dynamic): python quantize.py --modern model.onnx modern-scales.json modern-dynamic.zip
-전체 s16 구성은 --precision all16으로 내보낸다.
-변환은 numpy와 배포 형식에 따라 onnx를 쓴다. 정수 모형은 표준 라이브러리로 읽고 계산한다.
+Usage: python quantize.py model.safetensors scales.json minilm-int8.zip
+ModernBERT (dynamic by default): python quantize.py --modern model.onnx modern-scales.json modern-dynamic.zip
+Export the full s16 configuration with --precision all16.
+Conversion uses NumPy and, depending on the release format, ONNX. The integer model reads and runs with the standard library.
 """
 import argparse
 from json import dumps, loads
@@ -37,7 +37,7 @@ def read_safetensors(path):
             if item["dtype"] != "F32":
                 if item["dtype"] == "I64" and name.endswith(".position_ids"):
                     continue
-                raise ValueError(f"읽을 수 없는 배포 가중치 {name}")
+                raise ValueError(f"could not read released weights {name}")
             file.seek(8+length+offset)
             out[name] = np.frombuffer(file.read(end-offset),dtype="<f4").reshape(item["shape"])
         return out
@@ -46,7 +46,7 @@ def read_safetensors(path):
 def quantized(a, low, high, dtype):
     rounded = np.copysign(np.floor(np.abs(a)+0.5),a)
     if not np.isfinite(rounded).all():
-        raise ValueError("유한한 계수가 아니다")
+        raise ValueError("coefficient is not finite")
     return np.clip(rounded,low,high).astype(dtype)
 
 
@@ -57,19 +57,19 @@ def scale_q24(x):
 def multiplier(numerator, denominator):
     m = round_div(int(numerator)*MULT_ONE,int(denominator))
     if not 0 <= m <= ACC_MAX:
-        raise ValueError("정수 배율이 Q23 계수 폭을 넘었다")
+        raise ValueError("integer scale exceeds the Q23 coefficient width")
     return m
 
 
 def wide_sum(scales):
-    # s8 최댓값들의 합을 s16으로 넓혀서 뒤 정규화의 입력 정보를 보존한다.
+    # Widen the sum of s8 maxima to s16 to preserve input information for normalization.
     unit = max(1,(sum(scales)+WIDE_SCALE_TARGET-1)//WIDE_SCALE_TARGET)
     return unit,[multiplier(s,unit) for s in scales]
 
 
 def affine_coeffs(matrix, bias, sx, sy, acc_bits=32):
     matrix = matrix.astype(np.float64)
-    # 출력 채널마다 대칭 양자화하고 Q24를 사용한다.
+    # Quantize symmetrically per output channel with Q24.
     ws = [scale_q24(float(v)/ACT_MAX) for v in np.max(np.abs(matrix),axis=-1)]
     qt = quantized(matrix*SCALE_ONE/np.asarray(ws)[:,None],-ACT_MAX,ACT_MAX,np.int8)
     acc_scale = [sx*s for s in ws]
@@ -84,7 +84,7 @@ def affine_coeffs(matrix, bias, sx, sy, acc_bits=32):
 
 
 def norm_coeffs(weight, bias, before, after, epsilon, wide=False):
-    # 정규화 계수는 별도 Q18 곱셈·편향으로 저장한다.
+    # Store normalization coefficients as separate Q18 multipliers and biases.
     coeff_scale = NORM_AFFINE_ONE*SCALE_ONE/after
     limit = 1<<39 if wide else ACC_MAX+1
     dtype = np.int64 if wide else np.int32
@@ -92,7 +92,7 @@ def norm_coeffs(weight, bias, before, after, epsilon, wide=False):
     beta = None if bias is None else quantized(bias.astype(np.float64)*coeff_scale,-limit,limit-1,dtype)
     e = max(1,floor(epsilon*(len(weight)*SCALE_ONE/before)**2 + 0.5))
     if e > ACC_MAX:
-        raise ValueError("분산의 epsilon 분자가 u31을 넘었다")
+        raise ValueError("variance epsilon numerator exceeds u31")
     return gamma,beta,e
 
 
@@ -110,7 +110,7 @@ def quantize(w, scales, epsilon):
     def table(name, shape):
         a = w[name+".weight"].astype(np.float64)
         if a.shape != shape:
-            raise ValueError(f"배포 임베딩의 크기가 다르다 ({name})")
+            raise ValueError(f"released embedding has the wrong size ({name})")
         s = scale_q24(float(np.max(np.abs(a)))/ACT_MAX)
         used[name] = {"weight_scale_q24":s}
         return quantized(a*SCALE_ONE/s,-ACT_MAX,ACT_MAX,np.int8),s
@@ -149,7 +149,7 @@ def quantize(w, scales, epsilon):
             "ffn_norm":norm(p+".output.LayerNorm",f_unit,s["ffn_norm"]),
         })
         if layer["ffn_up"][0].shape != (INTERMEDIATE,HIDDEN):
-            raise ValueError("배포 FFN의 크기가 다르다")
+            raise ValueError("released FFN has the wrong size")
         network["layers"].append(layer)
         prev = s["ffn_norm"]
 
@@ -168,7 +168,7 @@ def read_modern_onnx(path):
     arrays = {item.name:item for item in model.graph.initializer}
     weights = {key:to_array(value) for key,value in arrays.items()
                if key.endswith((".weight",".bias")) and value.data_type == onnx.TensorProto.FLOAT}
-    # 배포 그래프의 MatMul 가중치는 [입력, 출력]. 정답의 배치는 [출력, 입력]이다.
+    # Released MatMul weights use [input, output]. The golden model uses [output, input].
     for i in range(MODERN_LAYERS):
         for suffix in ("attn/Wqkv","attn/Wo","mlp/Wi","mlp/Wo"):
             name = f"/model/layers.{i}/{suffix}"
@@ -178,7 +178,7 @@ def read_modern_onnx(path):
 
 
 def rope_tables(theta, length, head_width):
-    """위치별 짝의 sin/cos를 s16 Q14로 한 번 계산해 모든 헤드가 공유한다."""
+    """Compute each position's sin/cos pair once in s16 Q14 for all heads to share."""
     freq = theta**(-2*np.arange(head_width//2,dtype=np.float64)/head_width)
     phase = np.arange(length,dtype=np.float64)[:,None]*freq[None,:]
     return [quantized(fn(phase)*(1<<ROPE_FRAC),RESIDUAL_MIN,RESIDUAL_MAX,np.int16) for fn in (np.sin,np.cos)]
@@ -192,7 +192,7 @@ def quantize_modern(w, scales, epsilon):
     def affine(name, sx, sy, factors=None):
         weights = w[name+".weight"]
         if factors is not None:
-            # 헤드별 문맥 단위를 출력 사상의 입력 열에 흡수한다.
+            # Absorb each head's context units into the output projection's input columns.
             weights = weights*np.asarray(factors,dtype=np.float64)
         coeff,unit,ws = affine_coeffs(weights,w.get(name+".bias"),sx,sy)
         used[name] = {"input_scale_q24":sx,"weight_scales_q24":ws,"output_scale_q24":sy}
@@ -206,7 +206,7 @@ def quantize_modern(w, scales, epsilon):
     minimum_residual = ceil(d*SCALE_ONE*sqrt(epsilon/ACC_MAX))
 
     def residual_unit(peak, skip, branch):
-        # 정한 여유와 Q23 배율 및 u31 epsilon을 함께 지킨다.
+        # Keep the chosen headroom and fit both the Q23 scales and u31 epsilon.
         return max(ceil(peak*ACT_MAX/8192),ceil(max(skip,branch)/128),minimum_residual)
 
     focus = ceil(scales["final"]/16)
@@ -259,7 +259,7 @@ def quantize_modern(w, scales, epsilon):
 
 
 def quantize_wide(w, calibration, mode):
-    """같은 8비트 가중치로 주의 경로 또는 전체 활성의 정밀도만 올린다."""
+    """Keep the same 8-bit weights and widen the attention path or all activations."""
     scales,peaks,epsilon = (calibration[k] for k in ("scales_q24","maxima","epsilon"))
     net,used = quantize_modern(w,scales,epsilon)
     d,h = MODERN_HIDDEN,MODERN_HEADS
@@ -270,7 +270,7 @@ def quantize_wide(w, calibration, mode):
     net["exp_wide"]=quantized(np.exp(-unit_values)*65535,0,65535,np.int32)
 
     def unit(name):
-        # 보정의 최댓값에 한 비트 여유를 둔다.
+        # Allow one bit of headroom over the calibration maximum.
         return scale_q24(peaks[name]/(RESIDUAL_MAX//2))
 
     def norm(name, before, after):
@@ -287,7 +287,7 @@ def quantize_wide(w, calibration, mode):
         gains=[round_div((sx*weight)<<WIDE_MULT_FRAC,y*SCALE_ONE) for weight,y in zip(ws,sy,strict=True)]
         dot_bound=weights.shape[-1]*(32768 if input_wide else 128)*128
         if max(gains)>=1<<40 or dot_bound*max(gains) >= 1<<62:
-            raise ValueError(f"넓은 사상의 되돌리기 폭이 모자란다 ({name})")
+            raise ValueError(f"requantization width is too small for the wide projection ({name})")
         return weights,bias,np.array(gains,dtype=np.int64)
 
     def gelu_table(before, after):
@@ -309,7 +309,7 @@ def quantize_wide(w, calibration, mode):
         layer["logit_gain"]=[floor(a*b*(1<<(WIDE_DELTA_FRAC+WIDE_LOGIT_FRAC))/(SCALE_ONE**2*sqrt(head_width))+.5)
                             for a,b in zip(q,k)]
         if 2*head_width*32768**2*max(layer["logit_gain"]) >= 1<<62:
-            raise ValueError("넓은 주의 점수의 되돌리기 폭이 모자란다")
+            raise ValueError("requantization width is too small for wide attention scores")
         context=max(v)
         out=unit(f"{i}.attention_output") if whole else scales[f"{i}.attention_output"]
         layer["attention_output"]=affine(wname+"/attn/Wo",context,out,
@@ -328,7 +328,7 @@ def quantize_wide(w, calibration, mode):
             layer["gelu"]=gelu_table(left,gelu_out)
             layer["gate_mul"]=round_div((gelu_out*other)<<WIDE_MULT_FRAC,gate*SCALE_ONE)
             if layer["gate_mul"] >= 1<<32:
-                raise ValueError("넓은 GeGLU의 되돌리기 폭이 모자란다")
+                raise ValueError("requantization width is too small for wide GeGLU")
             layer["mlp_out"]=affine(wname+"/mlp/Wo",gate,down)
             prev=max(unit(f"{i}.residual_mlp"),used[f"{i}.residual_mlp_q24"],ceil(max(a,down)/128))
             layer["mlp_add"]=[multiplier(a,prev),multiplier(down,prev)]
@@ -367,15 +367,15 @@ def main():
     cli.add_argument("output",type=Path)
     cli.add_argument("--modern",action="store_true")
     cli.add_argument("--precision",choices=("s8","attention16","all16",*MODERN_NARROW_PROFILES,*MODERN_DYNAMIC_PROFILES),
-                     help="기본은 ModernBERT dynamic, MiniLM s8")
+                     help="defaults to dynamic for ModernBERT and s8 for MiniLM")
     args = cli.parse_args()
     calibration = loads(args.calibration.read_text(encoding="utf-8"))
     mode=args.precision or (MODERN_REFERENCE_PRECISION if args.modern else "s8")
     if mode != "s8":
         if not args.modern:
-            cli.error("넓은 활성은 ModernBERT에서만 지원한다")
+            cli.error("wide activations are supported only for ModernBERT")
         if "maxima" not in calibration:
-            cli.error("넓은 활성의 최댓값이 없다. ModernBERT를 다시 보정하거나 이전 묶음은 --precision s8을 쓴다")
+            cli.error("wide activation maxima are missing. Recalibrate ModernBERT or use --precision s8 with the old bundle")
         groups = MODERN_NARROW_PROFILES.get(mode,())
         dynamic = MODERN_DYNAMIC_PROFILES.get(mode,())
         network,scales = quantize_wide(read_modern_onnx(args.weights),calibration,"all16" if groups or dynamic else mode)

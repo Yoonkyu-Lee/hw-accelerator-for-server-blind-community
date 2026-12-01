@@ -1,4 +1,4 @@
-"""실제 층 추적 재현과 에너지·전력 예산의 경계를 확인한다."""
+"""Reproduce a real layer trace and check energy and power budget limits."""
 from decimal import Decimal as D
 import unittest
 
@@ -23,7 +23,7 @@ class DynamicSizingTest(unittest.TestCase):
         self.assertEqual({r["stage"]:r["cycles"] for r in rows},expected)
         self.assertEqual(sum(r["cycles"] for r in rows),819216)
         self.assertEqual(sum(r["weights"] for r in rows),5013504)
-        # 원본은 계수의 세 범주를 나눠 찍는다: 계수 313420 + 머리 148 + 표 108548.
+        # The raw trace prints three categories separately: 313420 coefficients + 148 header words + 108548 table entries.
         self.assertEqual(sum(r["coeff"] for r in rows),313420+148+108548)
         self.assertEqual(sum(sum(r["reads"].values()) for r in rows),11157504)
         self.assertEqual(sum(sum(r["writes"].values()) for r in rows),405504)
@@ -40,7 +40,7 @@ class DynamicSizingTest(unittest.TestCase):
         self.assertEqual(dynamic["attention"],wide["attention"])
 
     def test_small_dynamic_trace_checks_scan_and_new_dot_pipeline(self):
-        # rtl-7623274-dynamic-small.log의 L8, P16, 폭 128인 국소 층.
+        # Local L8, P16, width-128 layer from rtl-7623274-dynamic-small.log.
         scan = narrow("shift",8,128,1,"y")
         qkv = projection("qkv",8,128,384,16,"n8","qkv",narrow=True)
         self.assertEqual((scan["cycles"],qkv["cycles"]),(2116,5596))
@@ -70,7 +70,7 @@ class DynamicSizingTest(unittest.TestCase):
         self.assertGreater(high["sram_j"],0)
         self.assertGreater(high["post_j"],0)
         huge = choose(self.length,v,D(2),v["slow_ns"],v["dram_high"],memories=("act4096",))
-        self.assertEqual(huge["status"],"가능한 사양 없음")
+        self.assertEqual(huge["status"],"no feasible design")
         self.assertIsNone(v["attention_dynamic_mw"])
 
     def test_proxy_and_its_sensitivity_increase_same_hardware_cost(self):
@@ -91,7 +91,7 @@ class DynamicSizingTest(unittest.TestCase):
         row = next(r for r in rows if (r["device"],r["model"],r["length"])==("chip_high","gte",self.length))
         self.assertEqual((row["seconds"],row["watts"]),(high["active_s"],high["busy_w"]))
         missing = next(r for r in rows if (r["device"],r["model"],r["length"])==("chip_high","ettin32",self.length))
-        self.assertEqual((missing["seconds_kind"],missing["watts_kind"]),("미정","미정"))
+        self.assertEqual((missing["seconds_kind"],missing["watts_kind"]),("open","open"))
 
 
 if __name__ == "__main__":

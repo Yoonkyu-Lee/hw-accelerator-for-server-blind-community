@@ -1,4 +1,4 @@
-"""실제 문서에서 묶음별 암호 점수와 평문 점수를 맞추고 회선과 상위 결과의 손실을 잰다."""
+"""Compare encrypted and plaintext group scores on real documents. Measure traffic and top-result losses."""
 import unittest
 
 from params import SEARCH_COMPARISON_LAYOUT, SEARCH_LAYOUT
@@ -43,7 +43,7 @@ class SearchOnceTest(unittest.TestCase):
                 self.assertEqual((query_bytes, response_bytes), first_wire_size)
                 up += query_bytes
                 down += response_bytes
-                print(f"측정: {layout[0]}묶음 × {layout[1]}문서, 질의 {requests}회, 상향 {up:,}, 하향 {down:,} 바이트")
+                print(f"measured: {layout[0]} groups × {layout[1]} documents, {requests} queries, upload {up:,}, download {down:,} bytes")
 
     def test_reports_retained_full_search_top_ten(self):
         self.assertGreaterEqual(len(self.queries), 20)
@@ -61,10 +61,10 @@ class SearchOnceTest(unittest.TestCase):
                 if missed is None and missing_doc is not None:
                     missed = text, self.corpus[missing_doc][0]
             for requests, count in enumerate(kept, 1):
-                print(f"측정: {layout[0]}묶음 × {layout[1]}문서, 질의 {requests}회, "
-                      f"상위 {TOP}건 중 {count}/{total}건 유지 ({count / total:.1%})")
+                print(f"measured: {layout[0]} groups × {layout[1]} documents, {requests} queries, "
+                      f"top {TOP}: retained {count}/{total} results ({count / total:.1%})")
             if missed is not None:
-                print(f"놓친 예: {missed[0]} → {missed[1]}")
+                print(f"missed example: {missed[0]} → {missed[1]}")
 
 
 if __name__ == "__main__":

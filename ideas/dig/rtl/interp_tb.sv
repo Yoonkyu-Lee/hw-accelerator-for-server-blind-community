@@ -1,5 +1,5 @@
-// interp의 시험대. 두 실체(지수 4097칸, GELU 1025칸)에 표를 한 클록에 한 칸씩 써 넣고, 주소를 클록마다 하나씩 흘려 두 클록 뒤의 출력을 대조한다.
-// 표를 쓰는 클록 수와 찾기의 지연을 찍는다. 찍는 글은 영문이다.
+// Test interp. Load each table (4097 exp or 1025 GELU entries) at one entry per cycle, then stream addresses and compare outputs two cycles later.
+// Print table load cycles and lookup latency in English.
 module interp_tb;
     localparam int CAP = 1 << 15;
     localparam int LATENCY = 2;

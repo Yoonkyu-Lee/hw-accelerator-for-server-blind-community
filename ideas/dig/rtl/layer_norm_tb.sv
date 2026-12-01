@@ -1,5 +1,5 @@
-// layer_norm의 시험대. 경우마다 행을 한 번 흘리고, ready를 기다려 같은 행과 감마·베타를 다시 흘린 뒤 출력 W개를 layer_norm_vec.py의 정답과 대조한다.
-// 줄 하나의 클록(첫 흘림, 통계와 제곱근과 역수, 둘째 흘림, 출력)을 센다. 찍는 글은 영문이다.
+// Test layer_norm. Stream each row, wait for ready, then stream it again with gamma and beta. Compare W outputs with layer_norm_vec.py.
+// Count the first pass, statistics/root/reciprocal, second pass, and output cycles per row. Output is in English.
 module layer_norm_tb;
     localparam int CAPW = 1 << 16;
     logic [63:0]  head [0:5];

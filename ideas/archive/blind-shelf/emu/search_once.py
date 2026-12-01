@@ -1,4 +1,4 @@
-"""가까운 문서 묶음을 골라 읽는 박스와 내주는 박스 사이의 검색을 실행한다."""
+"""Select nearby document groups and run a search between reading and serving boxes."""
 import argparse
 import json
 from math import sqrt
@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 
 
 def read_vectors(path):
-    """PSF 또는 자체 질의의 출처를 첫 행에, 제목과 부호 있는 벡터를 그 뒤에 둔다."""
+    """The first row gives PSF or query provenance. Titles and signed vectors follow."""
     radix = 1 << SEARCH_VALUE_BITS
     with path.open(encoding="utf-8") as file:
         next(file)
@@ -24,7 +24,7 @@ def read_vectors(path):
         for line in file:
             title, digits = json.loads(line)
             if len(digits) != SEARCH_DIM:
-                raise ValueError(f"{path.name}의 벡터 차원이 다르다")
+                raise ValueError(f"{path.name}: vector dimension mismatch")
             unsigned = [int(digit, radix) for digit in digits]
             rows.append((title, tuple(x - radix if x >= radix // 2 else x for x in unsigned)))
     return rows
@@ -35,10 +35,10 @@ def dot(a, b):
 
 
 def cluster(corpus, layout):
-    """용량이 같은 k-평균으로 문서 번호와 검색 대표 벡터를 만든다."""
+    """Use balanced k-means to assign document IDs and build group representatives."""
     count, capacity = layout
     if len(corpus) != count * capacity:
-        raise ValueError("문서 수가 고정 서재의 크기와 다르다")
+        raise ValueError("document count does not match the fixed shelf size")
     vectors = [vector for _, vector in corpus]
     rng = Random(SEARCH_CLUSTER_SEED)
     order = list(range(len(vectors)))
@@ -50,10 +50,10 @@ def cluster(corpus, layout):
         open_groups = list(range(count))
         for doc in order:
             vector = vectors[doc]
-            # 중심을 문서 합으로 두면 제곱거리의 순서를 정수로 비교할 수 있다.
+            # Use sums as centroids to compare squared distances with integer arithmetic.
             chosen = max(open_groups, key=lambda k: 2 * capacity * dot(vector, sums[k]) - squared_norms[k])
             groups[chosen].append(doc)
-            # 용량을 같게 채워 응답 길이로 선택한 묶음이 드러나지 않게 한다.
+            # Equal group capacity keeps response length from revealing the selected group.
             if len(groups[chosen]) == capacity:
                 open_groups.remove(chosen)
         sums = [tuple(map(sum, zip(*(vectors[doc] for doc in group)))) for group in groups]
@@ -81,9 +81,9 @@ def main():
     from embed import load_embedder
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model-dir", type=Path, required=True, help="고정 ONNX 모델과 토크나이저의 폴더")
-    parser.add_argument("--requests", type=int, choices=(1, 2, 3), default=1, help="가까운 묶음부터 보낼 질의 수")
-    parser.add_argument("--comparison", action="store_true", help="비교용 묶음 배치 사용")
+    parser.add_argument("--model-dir", type=Path, required=True, help="directory with the fixed ONNX model and tokenizer")
+    parser.add_argument("--requests", type=int, choices=(1, 2, 3), default=1, help="number of queries to send, starting with the closest group")
+    parser.add_argument("--comparison", action="store_true", help="use the comparison group layout")
     parser.add_argument("sentence")
     args = parser.parse_args()
     layout = SEARCH_COMPARISON_LAYOUT if args.comparison else SEARCH_LAYOUT
@@ -98,8 +98,8 @@ def main():
         up += query_bytes
         down += response_bytes
         ranked.extend(zip(scores, groups[group]))
-    print(f"측정, 읽는 박스: 상향 {up:,} 바이트, 하향 {down:,} 바이트")
-    print(f"측정, 내주는 박스: 상향 {down:,} 바이트, 하향 {up:,} 바이트")
+    print(f"measured, reading box: upload {up:,} bytes, download {down:,} bytes")
+    print(f"measured, serving box: upload {down:,} bytes, download {up:,} bytes")
     for score, doc in sorted(ranked, key=lambda row: (-row[0], row[1])):
         print(f"{score:>6}  {corpus[doc][0]}")
 

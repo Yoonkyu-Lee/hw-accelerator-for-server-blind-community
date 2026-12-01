@@ -1,12 +1,12 @@
-// 토큰마다 밀기: s16 행 하나의 최대 절댓값을 훑어 그 행을 s8에 담는 가장 작은 밀기(0~9)를 정하고, 행을 그만큼 밀어 s8로 낸다(절반은 0에서 멀어지게).
-// 정답 model/precision.py의 dynamic_activation. 밀기 폭은 사상(linear AW 8)이 내적 뒤에 되민다.
-// 차례: start가 든 클록부터 n클록 동안 행을 받아 최대 절댓값을 쌓고, 한 클록 뒤 shift_q와 ready_q가 선다. ready_q가 오르면 호스트가 다시 start와 함께
-// 같은 행을 n클록 동안 주고, 원소마다 한 클록 뒤에 yv_q와 함께 s8이 나온다. 마지막 원소와 함께 done_q. 행은 칩 안에 쌓지 않고 두 번 흘린다(행 기억을 두지 않으려는 것).
+// Per-token shift: scan an s16 row's maximum magnitude, find its smallest shift to s8 (0–9), and shift the row with ties away from zero.
+// Golden model: model/precision.py dynamic_activation. The projection (linear AW 8) shifts the dot product back.
+// Receive n values from start and accumulate the maximum magnitude. shift_q and ready_q assert one cycle later. The host then pulses start again and
+// streams the same n values. Each s8 output follows one cycle later with yv_q. done_q marks the last. Two passes avoid on-chip row storage.
 module dyn_shift (
     input  logic               clk,
     input  logic               rst,
     input  logic               start,
-    input  logic [10:0]        n,           // 행의 폭, 1..1152(앞먹임 GeGLU 출력이 가장 넓다), 첫 start와 함께
+    input  logic [10:0]        n,           // Row width 1..1152 (GeGLU output is widest), supplied with the first start.
     input  logic signed [15:0] x,
     output logic               ready_q,
     output logic [3:0]         shift_q,
@@ -14,7 +14,7 @@ module dyn_shift (
     output logic               yv_q,
     output logic               done_q
 );
-    localparam int ACT = 7;                 // ACT_MAX의 비트 수(127)
+    localparam int ACT = 7;                 // Bit width of ACT_MAX (127).
 
     typedef enum logic [2:0] {IDLE, SCAN, CALC, WAIT, OUT} phase_t;
     phase_t      phase_q;
@@ -22,7 +22,7 @@ module dyn_shift (
     logic [15:0] mag, peak_q;               // |x| <= 32768
     assign mag = x[15] ? 16'(-x) : 16'(x);
 
-    // 밀기 = max(0, 비트 수 - 7), 그래도 127 << 밀기를 넘으면 하나 더
+    // Shift = max(0, bit count - 7). Add one if the magnitude still exceeds 127 << shift.
     logic [4:0]  bits;
     logic [3:0]  base;
     always_comb begin
@@ -31,7 +31,7 @@ module dyn_shift (
     end
     assign base = bits > 5'(ACT) ? 4'(bits - 5'(ACT)) : 4'd0;
 
-    // 둘째 흘림: (|x| + 2^(s-1)) >> s, 부호를 되돌린다
+    // Second pass: (|x| + 2^(s-1)) >> s, then restore the sign.
     logic [16:0] half, rounded;
     assign half    = shift_q == 0 ? 17'd0 : 17'd1 << (shift_q - 4'd1);
     assign rounded = (17'(mag) + half) >> shift_q;

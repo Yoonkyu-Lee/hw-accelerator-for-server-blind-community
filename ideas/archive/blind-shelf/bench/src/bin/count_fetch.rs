@@ -1,4 +1,4 @@
-//! 공개 구현의 미리 변환한 서재를 메모리에 두고 받기 한 건의 연산 수와 시간을 잰다.
+//! Count and time one fetch with the published implementation's pretransformed shelf in memory.
 //! RUSTFLAGS="-C target-cpu=native" cargo run --release --bin count_fetch -- [128 384 1024]
 use rayon::prelude::*;
 use rayon::{ThreadPool, ThreadPoolBuilder};
@@ -25,12 +25,12 @@ const RUNS: usize = 3;
 const STAGES: [&str; 4] = ["expand", "database", "fold", "pack"];
 
 fn configuration(size: usize) -> Params {
-    // 384 MiB는 같은 첫 차원과 세 인스턴스로 채운다. 이때만 조각이 24 KiB다.
+    // Use the same first dimension and three instances for 384 MiB. Only this case has 24 KiB fragments.
     let (second_dim_log, instances) = match size {
         128 => (3, 4),
         384 => (5, 3),
         1024 => (6, 4),
-        _ => panic!("서재 크기는 128, 384, 1024 MiB 중 하나다"),
+        _ => panic!("shelf size must be 128, 384, or 1024 MiB"),
     };
     params_from_json(&format!(
         r#"{{"n":2,"nu_1":{FIRST_DIM_LOG},"nu_2":{second_dim_log},"p":256,"q2_bits":22,
@@ -86,11 +86,11 @@ fn operations(p: &Params) -> [Stage; 4] {
     let right = p.t_gsw * p.db_dim_2;
     let rounds = log2_ceil_usize(dim0 + right);
     let stop = log2_ceil_usize(right);
-    // expand_query의 질의와 Params::get_v_neg1의 상수는 이 요청에서 변환된다.
+    // This request transforms the expand_query input and Params::get_v_neg1 constants.
     expand.forward(2 + p.poly_len_log2, true, p);
     for r in 0..rounds {
         expand.count(ShiftMultiply, 1 << r);
-        // coefficient_expansion은 두 절반 각각의 enumerate로 가지를 친다.
+        // coefficient_expansion prunes each half through its own enumerate.
         for i in 0..1 << r {
             if i % 2 == 1 && (r > stop || (r == stop && i / 2 >= right)) {
                 continue;
@@ -120,19 +120,19 @@ fn operations(p: &Params) -> [Stage; 4] {
 
     let slabs = p.instances * p.n * p.n;
     let num_per = 1 << p.db_dim_2;
-    // multiply_reg_by_database는 packed word에서 두 법을 꺼내 두 암호문 줄에 누산한다.
+    // multiply_reg_by_database extracts two moduli from a packed word and accumulates into two ciphertext rows.
     db.db_products = slabs * num_per * p.poly_len * dim0 * 2 * p.crt_count;
     db.db_reductions = slabs * num_per * p.poly_len * 2 * p.crt_count;
     db.db_bytes = slabs * num_per * p.poly_len * dim0 * size_of::<u64>();
 
-    // process_query의 첫 from_ntt와 fold_ciphertexts의 이진 나무 내부 마디.
+    // First from_ntt in process_query and internal nodes of the fold_ciphertexts binary tree.
     let nodes = slabs * (num_per - 1);
     fold.inverse(2 * (slabs * num_per + nodes), p);
     fold.count(Digits(2, p.t_gsw), 2 * nodes);
     fold.forward(4 * p.t_gsw * nodes, true, p);
     fold.count(Multiply(2, 2 * p.t_gsw), 2 * nodes);
 
-    // pack과 process_query의 raw, encode.
+    // pack and the raw and encode steps in process_query.
     pack.count(Digits(1, p.t_conv), slabs);
     pack.forward(slabs * (1 + p.t_conv), true, p);
     pack.count(Multiply(p.n + 1, p.t_conv), slabs);
@@ -349,8 +349,8 @@ fn replay(p: &Params, stages: &[Stage; 4], workers: usize) -> [[f64; 5]; 4] {
                 Primitive::Digits(..) => 3,
                 Primitive::Automorph(_) => 4,
             };
-            // 같은 호출 수를 나눠 보내고 동시에 돈 커널 가운데 가장 오래 걸린 시간을 센다.
-            // 작업 간 간격과 풀의 스케줄링은 단계 실측의 나머지에 남는다.
+            // Split the same number of calls and time the slowest concurrent worker.
+            // Job gaps and pool scheduling remain in the unassigned measured time.
             times[index][kind] += (0..jobs.min(calls))
                 .into_par_iter()
                 .map(|i| {
@@ -368,7 +368,7 @@ fn replay(p: &Params, stages: &[Stage; 4], workers: usize) -> [[f64; 5]; 4] {
 
 fn memory_probe(p: &Params, db: &[u64]) -> f64 {
     let t = Instant::now();
-    // 같은 packed 서재를 인스턴스 단위로 한 번 읽는 대조군. 훑기 내부의 실제 메모리 시간은 따로 잴 수 없다.
+    // Control: read the same packed shelf once per instance. Memory time inside the scan cannot be isolated.
     let check = db
         .par_chunks(db.len() / p.instances)
         .map(|part| part.iter().copied().fold(0u64, u64::wrapping_add))
@@ -403,7 +403,7 @@ fn main() {
         assert_eq!(p.db_item_size * p.num_items(), size * MIB);
         let counts = operations(&p);
         print_counts(size, &p, &counts);
-        eprintln!("서재 준비 {size} MiB");
+        eprintln!("Preparing shelf: {size} MiB");
         let target = p.num_items() / 3;
         let (item, db) = generate_random_db_and_get_item(&p, target);
         let want = item.to_vec(8, p.modp_words_per_chunk());
@@ -427,8 +427,8 @@ fn main() {
                         let separated = staged(&p, &keys, &q, db);
                         (public(), separated)
                     };
-                    assert_eq!(separated, answer, "단계별 응답이 공개 구현과 다르다");
-                    assert_eq!(client.decode_response(&answer), want, "받은 조각이 원문과 다르다");
+                    assert_eq!(separated, answer, "response assembled by phase differs from the published implementation");
+                    assert_eq!(client.decode_response(&answer), want, "retrieved fragment differs from the original");
                     let isolated = replay(&p, &counts, *workers);
                     let memory = memory_probe(&p, db);
                     for (index, name) in STAGES.iter().enumerate() {

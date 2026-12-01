@@ -1,7 +1,7 @@
-"""게이트: 아이디어 분기마다 시험을 돌리고, 배치와 격리 약속을 검사한다.
+"""Run each idea branch's tests and check layout and isolation.
 
-쓰는 법: python tools/check.py [아이디어 이름...] [layout|model|emu|rtl|bench...]
-         인자가 없으면 모든 아이디어의 모든 부분을 돌린다.
+Usage: python tools/check.py [idea names...] [layout|model|emu|rtl|bench...]
+       With no arguments, run every part of every idea branch.
 """
 import os
 import subprocess
@@ -12,13 +12,13 @@ ROOT = Path(__file__).resolve().parent.parent
 IDEAS = ROOT / "ideas"
 SIM = ROOT / "work" / "sim"
 
-# 루트 문서는 과제문과 결정 기록을 포함해 이름으로 고정한다.
+# Root documents have fixed names, including the assignment and decision record.
 ROOT_DOCS = {"README.md", "TASK.md", "DECISIONS.md"}
 INTENT = "INTENT.md"
-# 모음 폴더와 모음 파일은 개념이 아니므로 만들지 않는다.
+# Catch-all files and directories do not represent concepts.
 CATCHALL = {"common", "utils", "util", "helpers", "shared", "misc", "lib"}
 CODE = {".py", ".sv", ".svh", ".v", ".rs", ".toml", ".c", ".h"}
-# 경로 구분 글자. 다른 분기의 이름이 이 글자와 붙어 나오면 경로로 본다.
+# An idea branch name next to a separator counts as a path.
 SEPS = ("/", chr(92))
 
 
@@ -26,17 +26,17 @@ ARCHIVE = IDEAS / "archive"
 
 
 def ideas():
-    """지금 보는 분기. 시험은 이것들만 돌린다."""
+    """Active idea branches. Only these run tests."""
     return sorted(p for p in IDEAS.iterdir() if p.is_dir() and p != ARCHIVE) if IDEAS.exists() else []
 
 
 def archived():
-    """낡은 분기. 얼려 둔 것이라 시험은 돌리지 않고 배치와 격리만 본다."""
+    """Frozen idea branches. Check layout and isolation only."""
     return sorted(p for p in ARCHIVE.iterdir() if p.is_dir()) if ARCHIVE.exists() else []
 
 
 def split_idea(parts):
-    """경로를 (분기 이름, 분기 안의 나머지)로 가른다. 분기 안의 파일이 아니면 None."""
+    """Return (idea name, relative parts) for files inside an idea branch, or None."""
     if parts[0] != "ideas":
         return None
     rest = parts[2:] if len(parts) > 1 and parts[1] == "archive" else parts[1:]
@@ -44,7 +44,7 @@ def split_idea(parts):
 
 
 def tracked_files():
-    """저장소에 들어갈 파일. 무엇을 빼는지는 .gitignore 한 곳이 정한다."""
+    """Return repository files, with exclusions defined in .gitignore."""
     out = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
                          cwd=ROOT, capture_output=True, check=True).stdout.decode("utf-8")
     return [ROOT / name for name in out.split(chr(0)) if name and (ROOT / name).is_file()]
@@ -68,7 +68,7 @@ def layout():
             bad.append(f"{rel}: catch-all name (use a concept name)")
         if idea and idea[1][0] == "rtl" and len(idea[1]) > 2:
             bad.append(f"{rel}: directory below rtl/ (explain the reason and update this check)")
-        # 격리: 한 아이디어의 코드가 다른 아이디어의 경로를 가리키면 안 된다. 필요하면 복사한다.
+        # Idea branches cannot reference other branches' code paths. Copy code if needed.
         if idea and p.suffix in CODE:
             text = p.read_text(encoding="utf-8", errors="replace")
             for other in names:
@@ -81,7 +81,7 @@ def layout():
 
 
 def idea_env(idea):
-    """아이디어 안의 모든 Python은 그 아이디어의 model/을 바로 읽는다 (import params)."""
+    """Python files import directly from their idea branch's model/ (import params)."""
     return {**os.environ, "PYTHONPATH": str(idea / "model"), "PYTHONUTF8": "1"}
 
 
@@ -94,9 +94,9 @@ def python_tests(idea, folder):
 
 
 def rtl(idea):
-    """rtl/<이름>_tb.sv마다: 옆의 <이름>_vec.py로 정답 벡터를 만들고, 컴파일하고, 돌린다.
+    """For each rtl/<name>_tb.sv, generate a golden vector with <name>_vec.py, then compile and run.
 
-    벡터 생성기와 시뮬레이션은 work/sim/<아이디어>/에서 돌므로 둘 다 파일 이름만 쓴다.
+    The generator and simulation run in work/sim/<idea>/, so they use bare filenames.
     """
     benches = sorted((idea / "rtl").glob("*_tb.sv"))
     if not benches:
@@ -111,14 +111,14 @@ def rtl(idea):
         if vec.exists() and subprocess.run([sys.executable, str(vec)], cwd=cwd, env=idea_env(idea)).returncode:
             bad.append(f"{name}: vector generation failed")
             continue
-        # 합성할 모듈에는 시간 단위를 적지 않으므로 그 경고만 끈다. 나머지 경고는 failed다.
+        # Synthesizable modules omit timescales. Suppress only that warning and fail on the rest.
         c = subprocess.run(["iverilog", "-g2012", "-Wall", "-Wno-timescale", "-s", tb.stem,
                             "-o", f"{name}.vvp", *design, str(tb)], cwd=cwd, capture_output=True, text=True)
         if c.returncode or c.stdout.strip() or c.stderr.strip():
             bad.append(f"{name}: compilation error or warning\n{c.stdout}{c.stderr}")
             continue
         s = subprocess.run(["vvp", "-N", f"{name}.vvp"], cwd=cwd, capture_output=True, text=True)
-        # 시뮬레이션 중의 경고(예: $readmemh의 크기 불일치)도 failed다.
+        # Simulation warnings also fail the gate (for example, a $readmemh size mismatch).
         if s.returncode or "PASS" not in s.stdout or "FAIL" in s.stdout or "warning" in (s.stdout + s.stderr).lower():
             bad.append(f"{name}: simulation mismatch\n{s.stdout[-2000:]}{s.stderr[-2000:]}")
     return bad

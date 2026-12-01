@@ -1,4 +1,4 @@
-"""동네 모형에서 검색을 끝내기까지의 초기 전송, 재사용, 내주는 일을 비교한다."""
+"""Compare initial transfers, reuse, and serving work to finish a search in the neighborhood model."""
 from functools import cache
 from heapq import heappop, heappush
 from itertools import count
@@ -15,7 +15,7 @@ from town_clock import new_clock
 def map_neighborhood(size, searches, seed):
     boxes, edges, agenda = neighborhood(size, seed)
     rng = Random(seed)
-    # 부하가 올라가도 앞서 배치한 게시와 검색 시각은 같다.
+    # Changing load does not change the already scheduled post and search times.
     for _ in range(searches - TOWN_SEARCHES_PER_DAY):
         agenda.extend((rng.randrange(TOWN_DAY_S), "search", box) for box in range(size))
     return boxes, edges, sorted(agenda)
@@ -69,7 +69,7 @@ def simulate_searches(boxes, edges, agenda, method, costs, template_sizes, daily
                 _, service_s, _, chip_s = peer_profile
                 before = busy[peer]
                 end = work(t, peer, service_s)
-                # 자정을 넘긴 작업은 하루 안에 쓴 시간만 칩과 호스트의 몫으로 나눈다.
+                # For work crossing midnight, allocate only time spent within the day to chip and host.
                 if chip_s:
                     chip_busy[peer] += (busy[peer] - before) * chip_s / service_s
                 heappush(events, (end, next(serial), "respond", reader, peer, request, peer_profile))
@@ -86,7 +86,7 @@ def simulate_searches(boxes, edges, agenda, method, costs, template_sizes, daily
 
         request = [t, len(neighbors[reader]), False, t, 0, 0]
         for peer in neighbors[reader]:
-            # 검색이 시작될 때 보인 판본을 응답할 때까지 쓴다. 힌트도 그 판본의 것이다.
+            # Keep the version visible when search begins until the response. Its hint uses the same version.
             docs = documents[peer]
             peer_profile = profile(docs)
             setup_up, setup_down, _, _ = peer_profile[0]

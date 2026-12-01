@@ -1,4 +1,4 @@
-"""두 박스의 검색과 조각 받기에 쓰는 실제 서재와 전송 바이트를 만든다."""
+"""Build a real shelf and wire bytes for search and fragment retrieval between two boxes."""
 from math import ceil
 from random import Random
 
@@ -14,7 +14,7 @@ def layout_for(documents):
 
 
 def new_templates():
-    """큰 동네의 응답은 실제 암호문 한 다항식을 전송 크기만큼 반복한다."""
+    """For larger neighborhoods, repeat one real ciphertext polynomial to fill the response wire size."""
     rng = Random(TOWN_SEED)
     layout = SEARCH_GROUPS, SEARCH_DOCS_PER_POLY
     query = encode_query(FRAGMENT_QUERY, 0, new_key(rng), rng, layout=layout)
@@ -30,7 +30,7 @@ def demo_catalog():
 
 
 def demo_shelf(groups, documents):
-    """원본 묶음의 자료를 차례로 반복해 큰 서재를 만들고 게시할 때 한 자리씩 늘린다."""
+    """Repeat the original groups in order to build a larger shelf. Each post adds one slot."""
     rows = [[] for _ in groups]
     for i in range(documents):
         group = i % len(groups)

@@ -1,5 +1,5 @@
-// 정수 제곱근의 내림: 64비트 음 아닌 수 → 32비트. 정답 math.isqrt(model/integer.py의 layer_norm이 부른다).
-// 자리마다 한 비트씩 정하는 방법으로 한 클록에 한 비트(32클록). 버린 안: 뉴턴 반복(나눗셈이 필요하고 비트를 맞추려면 고침 단계가 붙는다).
+// Floor integer square root of a 64-bit nonnegative input, returning 32 bits. Golden model: math.isqrt as called by model/integer.py layer_norm.
+// Determine one bit per cycle for 32 cycles. Discarded Newton iteration because it needs division and a correction step to match exact bits.
 module isqrt (
     input  logic        clk,
     input  logic        rst,
@@ -26,7 +26,7 @@ module isqrt (
             one_q <= one_q >> 2;
         end
     end
-    assign root = res_q[31:0];   // 32번 뒤 res_q가 곧 제곱근이다
+    assign root = res_q[31:0];   // After 32 iterations res_q contains the root.
     always_ff @(posedge clk)
         if (rst) begin left_q <= 0; done_q <= 0; end
         else begin

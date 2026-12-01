@@ -1,5 +1,5 @@
-// weighted_values의 시험대. 표마다 지수 표 4097칸을 써 넣고, 경우마다 점수를 두 번 흘려(둘째에는 5클록 늦게 값 행과 함께) 나오는 D개를 정답과 대조한다.
-// start에서 done까지의 클록을 센다. 찍는 글은 영문이다.
+// Test weighted_values. Load each 4097-entry exponent table. Stream scores twice per case, with values 5 cycles late on the second pass. Check all D outputs.
+// Count cycles from start to done. Output is in English.
 module weighted_values_tb;
     localparam int CAPW = 1 << 14;
     localparam int CAPV = 1 << 12;

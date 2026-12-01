@@ -1,11 +1,11 @@
-//! 재기: 색인을 메모리에 읽거나(mem) 사상하거나(mmap) 캐시를 거치지 않고 여러 줄로 나란히 처음 읽어(cold) 물음마다 위 10건을 고르고,
-//! 시간과 패키지 에너지(RAPL, Windows PDH의 누적 에너지 계기)를 JSON 한 줄로 찍는다.
-//! 쓰는 법: sift-bench run <색인> <물음> <스레드> <mem|mmap> <최소 초>
-//!          sift-bench cold <색인> <물음> <스레드> <읽는 줄 수>
-//!          sift-bench scores <색인> <물음> <출력>   (물음 0의 모든 글 점수, numpy 구현과 대조용)
-//! 물음 파일: nq(i64), 물음마다 토큰 수(i64)와 토큰 x 128 f32.
-//! 알려진 한계: 물음은 32토큰 묶음으로 채워 모든 자리를 셈한다(첫 관문의 물음 20개 가운데 실제 32토큰은 11개, 프로세서에 조금 불리한 쪽).
-//! 물음 한 번의 시간에는 물음의 재배치, 전체 훑기, 위 10건 합치기가 들고, 물음 파일 읽기와 int8 양자화, 색인 올리기, 예열은 빠진다.
+//! Benchmark top-10 search with a resident (mem), mapped (mmap), or cold index read in parallel without caching (cold).
+//! Print time and RAPL package energy from Windows PDH cumulative counters as one JSON line.
+//! Usage: sift-bench run <index> <queries> <threads> <mem|mmap> <minimum seconds>
+//!        sift-bench cold <index> <queries> <threads> <read lanes>
+//!        sift-bench scores <index> <queries> <output>   (all scores for query 0, for comparison with NumPy)
+//! Query file: nq (i64), then a token count (i64) and tokens x 128 f32 values per query.
+//! Known limit: all slots in padded 32-token blocks are scored. Only 11 of the 20 first-gate queries had 32 tokens, which slightly penalizes the CPU.
+//! Per-query time includes packing, the full scan, and merging the top 10. It excludes reading and quantizing queries, loading the index, and warm-up.
 
 use maxsim::*;
 use std::ffi::c_void;
@@ -79,7 +79,7 @@ impl Meter {
             .collect();
         (Instant::now(), v)
     }
-    /// 구간의 (초, 패키지 J, DRAM J)
+    /// Window duration in seconds, package energy in J, and DRAM energy in J.
     fn window<R>(&self, f: impl FnOnce() -> R) -> (R, f64, f64, f64) {
         let (t0, e0) = self.read();
         let r = f();
@@ -93,7 +93,7 @@ impl Meter {
 }
 
 fn read_queries(path: &str) -> Vec<Query> {
-    let b = std::fs::read(path).expect("물음 파일");
+    let b = std::fs::read(path).expect("query file");
     let rd = |o: usize| i64::from_le_bytes(b[o..o + 8].try_into().unwrap()) as usize;
     let mut at = 8;
     (0..rd(0))
@@ -107,13 +107,13 @@ fn read_queries(path: &str) -> Vec<Query> {
         .collect()
 }
 
-/// 8바이트에 맞춘 메모리에 파일 전체를 읽는다.
+/// Read the entire file into 8-byte-aligned memory.
 fn read_mem(path: &str) -> Vec<u64> {
     use std::io::Read;
-    let len = std::fs::metadata(path).expect("색인 파일").len() as usize;
+    let len = std::fs::metadata(path).expect("index file").len() as usize;
     let mut v = vec![0u64; len.div_ceil(8)];
     let bytes = unsafe { std::slice::from_raw_parts_mut(v.as_mut_ptr() as *mut u8, len) };
-    std::fs::File::open(path).unwrap().read_exact(bytes).unwrap(); // 사본 없이 곧바로(30만 건은 7.3 GB)
+    std::fs::File::open(path).unwrap().read_exact(bytes).unwrap(); // Read directly without a copy (300,000 documents need 7.3 GB).
     v
 }
 
@@ -121,7 +121,7 @@ fn map_file(path: &str) -> &'static [u8] {
     let len = std::fs::metadata(path).unwrap().len() as usize;
     unsafe {
         let f = CreateFileW(wide(path).as_ptr(), 0x8000_0000, 1, std::ptr::null_mut(), 3, 0x80, 0);
-        assert!(f != -1, "열 수 없다");
+        assert!(f != -1, "could not open file");
         let m = CreateFileMappingW(f, std::ptr::null_mut(), 0x02, 0, 0, std::ptr::null());
         assert!(m != 0);
         let p = MapViewOfFile(m, 0x0004, 0, 0, 0);
@@ -130,7 +130,7 @@ fn map_file(path: &str) -> &'static [u8] {
     }
 }
 
-/// 캐시를 거치지 않는 읽기(FILE_FLAG_NO_BUFFERING)를 줄 lanes개가 나란히: 줄마다 제 핸들로 제 구간을 64 MB씩.
+/// Read without caching (FILE_FLAG_NO_BUFFERING) in parallel. Each lane reads its range in 64 MB chunks through its own handle.
 fn read_cold(path: &str, lanes: usize) -> &'static [u8] {
     let len = std::fs::metadata(path).unwrap().len() as usize;
     let sector = 4096usize;
@@ -157,7 +157,7 @@ fn read_cold(path: &str, lanes: usize) -> &'static [u8] {
                     assert!(ReadFile(f, (p + at) as *mut c_void, want, &mut got, std::ptr::null_mut()) != 0);
                     at += got as usize;
                     if got < want {
-                        break; // 파일 끝
+                        break; // End of file.
                     }
                 }
                 CloseHandle(f);
@@ -189,7 +189,7 @@ fn main() {
             let ix = parse(buf);
             let short: Vec<&Query> = qs.iter().filter(|q| q.nq == 32).collect();
             for q in &short {
-                search(&ix, q, threads); // 데우기(mmap이면 쪽을 메모리에 올린다)
+                search(&ix, q, threads); // Warm up, faulting mapped pages into memory for mmap.
             }
             let meter = Meter::new();
             let idle_before = meter.idle_w(5.0);
@@ -266,6 +266,6 @@ fn main() {
             let top = search(&ix, &qs[0], 8);
             println!("{:?}", top);
         }
-        other => panic!("모르는 명령 {other}"),
+        other => panic!("unknown command {other}"),
     }
 }

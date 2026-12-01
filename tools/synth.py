@@ -1,8 +1,8 @@
-"""합성: 한 분기의 rtl/*.sv(시험대 제외)를 Yosys로 맨 위 모듈까지 합성해 면적, 셀 수, 가장 긴 길을 보고서 원문으로 남긴다.
+"""Use Yosys to synthesize an idea branch's rtl/*.sv up to its top module, excluding testbenches. Save raw area, cell count, and critical path reports.
 
-쓰는 법(Yosys가 있는 Linux에서): python3 tools/synth.py <분기> <맨 위 모듈> [--lib <liberty>] [--timeout <초>]
-결과: 이 checkout의 work/측정/<분기>/<날짜>-합성-<모듈>/ 에 yosys.ys(쓴 명령), yosys.log(원문), stat.txt, meta.txt.
-가장 긴 길은 ABC의 stime이 낸 값이다. 레지스터 사이와 입출력의 조합 논리만 보고, 배선과 입출력 지연은 없다.
+Usage on Linux with Yosys: python3 tools/synth.py <idea> <top module> [--lib <liberty>] [--timeout <seconds>]
+Outputs in work/측정/<idea>/<date>-합성-<module>/: yosys.ys (commands), yosys.log (raw output), stat.txt, and meta.txt.
+ABC stime reports the critical path for combinational logic between registers and at I/O, excluding routing and I/O delay.
 """
 import argparse
 import datetime
@@ -12,8 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LIB = ROOT / "work" / "pdk" / "nangate45" / "NangateOpenCellLibrary_typical.lib"
-# ABC 스크립트: liberty 셀로 사상하고(&nf) stime으로 가장 긴 길을 찍는다. 셀 크기 고르기(upsize/dnsize)는 뺐다:
-# 나비 하나에서 10분을 넘겨 끝나지 않았다(측정). 그래서 지연은 셀 크기를 다듬기 전의 값이다.
+# ABC maps to Liberty cells with &nf and reports the critical path with stime. Omit cell sizing (upsize/dnsize):
+# One butterfly still had not finished after 10 minutes (measured). Report delay before cell sizing.
 ABC_SCRIPT = "+strash;dc2;&get -n;&dch -f;&nf;&put;topo;stime -p"
 
 
@@ -39,7 +39,7 @@ def main():
     rtl = ROOT / "ideas" / args.idea / "rtl"
     files = sorted(p for p in rtl.glob("*.sv") if not p.stem.endswith("_tb"))
     if not files:
-        sys.exit(f"{rtl}에 합성할 .sv가 없다")
+        sys.exit(f"{rtl}: no .sv files to synthesize")
     out = ROOT / "work" / "측정" / args.idea / f"{datetime.date.today()}-합성-{args.top}"
     out.mkdir(parents=True, exist_ok=True)
     (out / "yosys.ys").write_text(script(files, args.top, args.lib), encoding="utf-8")
@@ -58,14 +58,14 @@ def main():
     try:
         r = subprocess.run(["yosys", "-q", "-l", "yosys.log", "-s", "yosys.ys"], cwd=out, timeout=args.timeout)
     except subprocess.TimeoutExpired:
-        sys.exit(f"{args.timeout}초 안에 끝나지 않았다. {out}/yosys.log에 거기까지의 원문이 있다")
+        sys.exit(f"{args.timeout} seconds elapsed before synthesis finished. See {out}/yosys.log for the partial log.")
     if r.returncode:
-        sys.exit(f"Yosys 실패. {out}/yosys.log를 본다")
+        sys.exit(f"Yosys failed. See {out}/yosys.log.")
     log = (out / "yosys.log").read_text(encoding="utf-8", errors="replace")
     delays = [line.strip() for line in log.splitlines() if "Delay =" in line]
     print(out)
     print((out / "stat.txt").read_text(encoding="utf-8", errors="replace").strip().splitlines()[-1])
-    print("\n".join(delays) or "ABC가 지연을 찍지 않았다")
+    print("\n".join(delays) or "ABC reported no delay")
 
 
 if __name__ == "__main__":

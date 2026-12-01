@@ -1,4 +1,4 @@
-"""제목 조각을 숨겨 받는 정답. 검색과 같은 훑기를 쓰며 부채널 방어와 인증은 없다."""
+"""Golden model for private title-fragment retrieval. Reuse search scanning. Side-channel defenses and authentication are out of scope."""
 from math import ceil
 
 from params import N, SEARCH_DIM, SEARCH_DOCS_PER_POLY, TOWN_FRAGMENT_BYTES
@@ -6,7 +6,7 @@ from search import VALUE_LIMIT, decode_positions
 
 FRAGMENT_QUERY = (1,) + (0,) * (SEARCH_DIM - 1)
 FRAGMENT_SLOTS = 2 * TOWN_FRAGMENT_BYTES
-# 묶음마다 검색의 잡음 상한에 들어가는 계수 수까지만 채운다.
+# Fill each group only up to the coefficient count allowed by the search noise bound.
 FRAGMENTS_PER_POLY = SEARCH_DOCS_PER_POLY * SEARCH_DIM // FRAGMENT_SLOTS
 
 
@@ -16,7 +16,7 @@ def fragment_layout(search_layout):
 
 
 def pack_fragments(groups, search_layout):
-    """제목 바이트를 검색의 부호 있는 값 범위에 들어가는 두 자릿값으로 나눈다."""
+    """Split each title byte into two digits that fit the signed search value range."""
     _, capacity = fragment_layout(search_layout)
     polys = capacity // SEARCH_DOCS_PER_POLY
     shelf = bytearray()
@@ -37,6 +37,6 @@ def decode_fragment(response, key, search_layout, doc):
     digits = decode_positions(response, key, fragment_layout(search_layout),
                               [(poly, range(start, start + FRAGMENT_SLOTS))])
     if any(not -VALUE_LIMIT <= digit < VALUE_LIMIT for digit in digits):
-        raise ValueError("제목 조각의 자릿값이 범위를 벗어났다")
+        raise ValueError("title-fragment digit is out of range")
     return bytes((hi + VALUE_LIMIT) * 16 + lo + VALUE_LIMIT
                  for hi, lo in zip(digits[::2], digits[1::2]))
