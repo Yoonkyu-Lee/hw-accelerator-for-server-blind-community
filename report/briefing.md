@@ -82,9 +82,7 @@ More prepared answers are in `report/final-talk-notes.md` under "Expected questi
 | The circuit and its reference model | `ideas/dig/rtl/`, `ideas/dig/model/` |
 | Literature notes | `report/survey-*.md` |
 
-## Everything else you will run into (rough notes)
-
-Leftovers from the process. None of it is needed for the talk.
+## Everything else you will run into (rough notes, not needed for the talk)
 
 | What | What it is |
 |---|---|
@@ -94,8 +92,7 @@ Leftovers from the process. None of it is needed for the talk.
 | `tools/check.py` | The one command that checks the repository: file layout, reference models, circuit simulations, processor baselines. |
 | `tools/synth.py`, `tools/dc_synth.tcl` | Scripts for circuit synthesis (open-source tool locally, Design Compiler on the school's remote desktop). |
 | `TASK.md` | The brief we wrote for ourselves at the start of attempts 2 and 3: goals, constraints, grading criteria. The reports answer it. |
-| `report/attempt2-private-search-talk.md` | Talk notes for attempt 2, from before attempt 3 existed. Superseded by the final talk. |
-| `report/attempt2-references.md`, `report/attempt3-references.md` | Short lists of papers and code we read. |
+| `report/attempt2-private-search-talk.md`, `report/attempt*-references.md` | Talk notes for attempt 2 (superseded by the final talk), and short lists of papers and code we read. |
 | `report/survey-1` to `survey-6` | Literature notes, in the order we wrote them: 1 and 2 are background for attempt 2 (private search, decentralization, proofs), 3 to 5 are for attempt 3 (accelerators, memory, quantization, devices, alternative topics), 6 is the estimate that closed the fourth idea. Some links point to raw measurement folders that are not in the repository. |
 | Branches `w/dig-rtl`, `w/blind-shelf-lane` on GitHub | Old work branches. Everything in them is already merged into `main`. |
 | Korean commit messages, and "Astra", "Sol", "Opus", "Terra" in `DECISIONS.md` | The history was written in Korean before we switched to English. The names are the AI assistants used as reviewer, coder, and researcher; `DECISIONS.md` says who did what. |
