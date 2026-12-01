@@ -1,21 +1,21 @@
-"""intt_stream 시험대의 정답 벡터와 회전 인자 표를 쓴다. 정답은 ntt.inverse, 표는 params.PSI의 역원에서 만든다. 모두 16진수.
+"""Golden hex vectors and twiddles for intt_stream. Use ntt.inverse and the inverses of params.PSI.
 
-intt_stream_head.hex: Q1 Q2 N 법마다 다항식 수 N^-1 mod Q1 N^-1 mod Q2.
-intt_stream_tw.hex: 법 차례대로 N칸씩, k칸에 psi^-bitrev(k) mod q (k = 0은 쓰지 않는다).
-intt_stream.hex: 법 차례대로, 다항식마다 입력 N칸(forward의 출력 차례)과 출력 N칸(자연 순서). 시험대는 한 법의 다항식들을 이어 흘린다.
+intt_stream_head.hex: Q1, Q2, N, polynomials per modulus, N^-1 mod Q1, N^-1 mod Q2.
+intt_stream_tw.hex: N entries per modulus in order, psi^-bitrev(k) mod q at k. Entry 0 is unused.
+intt_stream.hex: N inputs in forward output order and N natural-order outputs per polynomial, in modulus order. Stream consecutive polynomials of a modulus.
 """
 import random
 
 import ntt
 from params import MODULI, N, PSI
 
-RANDOM_PER_MODULUS = 3  # 법마다 넣는 무작위 다항식 수
-SEED = 20261129  # 고정 시드: 돌릴 때마다 같은 벡터
+RANDOM_PER_MODULUS = 3  # Random polynomials per modulus.
+SEED = 20261129  # Fixed seed for reproducibility.
 
 
 def polys(q, rng):
-    """경계(전부 0, 첫 칸만 1, 전부 q-1)와 무작위. 무작위를 경계 사이에 두어 이어 흘릴 때 앞 다항식이 남는지 본다.
-    마지막 하나는 forward의 출력이라 inverse가 원래 계수로 돌아오는지도 본다."""
+    """Boundary cases (all zeros, first entry one, all q-1) and random cases. Interleave them to catch state from preceding polynomials.
+    The last input is a forward output, to check that inverse restores its original coefficients."""
     first = [1] + [0] * (N - 1)
     rand = [[rng.randrange(q) for _ in range(N)] for _ in range(RANDOM_PER_MODULUS)]
     return [rand[0], [0] * N, rand[1], first, [q - 1] * N, ntt.forward(rand[2], q)]
