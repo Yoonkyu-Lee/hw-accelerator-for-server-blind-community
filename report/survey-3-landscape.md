@@ -1,6 +1,6 @@
 # The big picture: reducing energy per useful result by more than an order of magnitude
 
-Survey date: 2026-11-29. Labels: **paper figure** (I read the PDF text or table), **abstract only** (abstract, model card, or search summary), **secondary source**, **my calculation** (averaged or divided figures from a paper's table), **rough** (calculation with stated assumptions), **from memory** (unverified), and **not found**. Nothing was run on this laptop.
+Survey date: 2026-11-29. Labels: **published** (I read the PDF text or table), **abstract only** (abstract, model card, or search summary), **secondary source**, **my calculation** (averaged or divided figures from a paper's table), **rough** (calculation with stated assumptions), **from memory** (unverified), and **not found**. Nothing was run on this laptop.
 
 ## 0. Read this first (conclusions)
 
@@ -17,11 +17,11 @@ Survey date: 2026-11-29. Labels: **paper figure** (I read the PDF text or table)
 
 ### 2.1 Match quality with a smaller model (public models, without retraining)
 
-Mean nDCG@10 on 8 BEIR datasets (Covid, NFCorpus, Touché, DBPedia, SciFact, Signal, News, Robust04). **I averaged** the table in [How Good are LLM-based Rerankers? (arXiv 2508.16757)](https://arxiv.org/abs/2508.16757) (reranking BM25's top 100, paper figures). BM25 scores 43.42 ([RankGPT, Table 1](https://arxiv.org/abs/2304.09542)).
+Mean nDCG@10 on 8 BEIR datasets (Covid, NFCorpus, Touché, DBPedia, SciFact, Signal, News, Robust04). **I averaged** the table in [How Good are LLM-based Rerankers? (arXiv 2508.16757)](https://arxiv.org/abs/2508.16757) (reranking BM25's top 100, published). BM25 scores 43.42 ([RankGPT, Table 1](https://arxiv.org/abs/2304.09542)).
 
 | Model | Parameters | BEIR-8 mean | Versus BM25 | Operations per pair (256 tokens, rough) | Label |
 |---|---|---|---|---|---|
-| monoT5 | 3B | **51.36** | +7.9 | About 1,500 GMAC (2×3B/2×256) | Paper figure |
+| monoT5 | 3B | **51.36** | +7.9 | About 1,500 GMAC (2×3B/2×256) | Published |
 | mxbai-rerank-large | 435M (from memory) | 52.67 | +9.2 | Not found | My calculation |
 | mxbai-rerank-base | 184M | 50.81 | +7.4 | About 22 GMAC (DeBERTa-v3-base 12×768, from memory) | My calculation |
 | **mxbai-rerank-xsmall** | **70.8M** | **50.27** | **+6.8** | **About 6–8 GMAC** (DeBERTa-v3-xsmall 12×384, about 22M within layers from memory. Including relative positions puts it near the upper end) | My calculation |
@@ -76,7 +76,7 @@ Mean nDCG@10 on 8 BEIR datasets (Covid, NFCorpus, Touché, DBPedia, SciFact, Sig
 | Method | Reported gain and baseline | Quality | Retraining | Silicon or estimate | Fit for our workload | Source and label |
 |---|---|---|---|---|---|---|
 | **4-bit weights + 8-bit activations** (per-vector scaling, VS-Quant) | **26% less area** versus an 8-bit baseline. Both at 4 bits save 24% energy (ResNet50). **Near original accuracy** on SQuAD for BERT-base and large | Almost no loss (W4A8) | **None** (“without requiring retraining”) | Estimate for accelerator design variants | **Fits** (quantize an existing public model) | [MLSys 2021, arXiv 2102.04503](https://arxiv.org/abs/2102.04503) (abstract only) |
-| NVIDIA 5 nm prototype | 4 bits, **1,711 BERT inferences/s/W** (0.58 mJ/inference), 0.7% accuracy loss. Benchmark layer 95.6 TOPS/W at 0.46 V, 38.7 TOPS/W at nominal voltage | 0.7% loss | Possible fine-tuning (absent from abstract) | **Prototype silicon** | Abstract gives neither BERT size nor inputs | [VLSI 2022](https://research.nvidia.com/publication/2022-06_17-956-topsw-deep-learning-inference-accelerator-vector-scaled-4-bit) (paper figures) |
+| NVIDIA 5 nm prototype | 4 bits, **1,711 BERT inferences/s/W** (0.58 mJ/inference), 0.7% accuracy loss. Benchmark layer 95.6 TOPS/W at 0.46 V, 38.7 TOPS/W at nominal voltage | 0.7% loss | Possible fine-tuning (absent from abstract) | **Prototype silicon** | Abstract gives neither BERT size nor inputs | [VLSI 2022](https://research.nvidia.com/publication/2022-06_17-956-topsw-deep-learning-inference-accelerator-vector-scaled-4-bit) (published) |
 | Bit-serial computation with time proportional to precision (**Stripes**) | **1.30–4.51 times** DaDianNao's performance, with energy gains too | None (precision set per layer) | Precision study required | Simulation | 16-bit baseline. Gains are smaller with an 8-bit baseline | [Stripes](https://people.ece.ubc.ca/aamodt/papers/stripes-final.pdf) (abstract only) |
 | **Skipping zero bits (Bit-Pragmatic)** | **2.6–3.1 times** performance (arXiv version), **1.48 times** energy improvement, and 1.35 times area versus DaDianNao. MICRO version gives 4.31 times performance, 1.70 times energy improvement, and 1.68 times area. **Reports gains even at 8 bits.** The paper gives up to 12.7% essential bits at 16-bit fixed point and up to 38.4% at 8-bit quantization | None | None | Simulation and synthesis | 8-bit values average about 3 essential bits, for a **theoretical upper bound of about 2.6 times** | [arXiv 1610.06920](https://arxiv.org/abs/1610.06920) (read the paper text) |
 | **Laconic** (only essential bits in activations and weights) | Versus the baseline (2K weight lanes), 128 lanes give **2.3 times** faster and **2.13 times** better energy. 1K lanes give 15.4 times and 1.95 times (mainly convolutions) | None | None | Synthesis | Different baseline. Cannot compare directly with our 8-bit baseline | [arXiv 1805.04513](https://arxiv.org/abs/1805.04513) (part of paper text) |
