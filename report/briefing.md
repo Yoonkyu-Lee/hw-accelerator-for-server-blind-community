@@ -10,7 +10,7 @@ Our proposal asked: in a community with no operator, each member's own device mu
 
 | # | Chip | What we found | Where |
 |---|---|---|---|
-| 1 | Spam-proof checker plus text encoder for an always-on home box | On a normal day a laptop already keeps up. The chip only mattered in a spam flood, and a simple connection rule let a Raspberry Pi survive almost all of that (model estimate). Only one block, a multiplier, was built in RTL. | The earlier project repository (not this one) |
+| 1 | Spam-proof checker plus text encoder for an always-on home box | On a normal day a laptop already keeps up. The chip only mattered in a spam flood, and a simple connection rule let a Raspberry Pi survive almost all of that (model estimate). Only one block, a multiplier, was built in RTL. | A separate repository: <https://github.com/Yoonkyu-Lee/asu-eee-598-ahsml-fa26-notes>, folder `project/` |
 | 2 | Private search: a neighbor answers my query without being able to read it | The circuit matched the software exactly. But it covered only about half the work per query, so it could be at most ~2x faster than a processor. Our pass line was 5x. | `ideas/archive/blind-shelf`, `report/attempt2-private-search-report.md` |
 | 3 | Deep reading: a language model re-reads the top search results to rank them better | The task is worth doing: top-10 quality improved 29% and 35% on two benchmarks (measured). We built the circuit and one full layer matches the reference exactly. But the laptop's built-in graphics does the same job about 19x faster, and we could not show an energy win. | `ideas/dig`, `report/attempt3-deep-reading-report.md` |
 

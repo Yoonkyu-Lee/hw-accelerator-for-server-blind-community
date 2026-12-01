@@ -28,7 +28,7 @@ The earlier version gave the attempts in the wrong order, calling private search
 
 | Attempt | Location | Slide statement | Record checked | Match? |
 |---|---|---|---|---|
-| 1. Spam-proof verification and encoder chip (always-on home box) | Other repository `asu-eee-598-ahsml-fa26-notes/project` | A laptop is sufficient normally | That repository's `README.md`: “On an ordinary day the box is easy … a laptop NPU already meets the backlog goal” | Yes |
+| 1. Spam-proof verification and encoder chip (always-on home box) | Other repository <https://github.com/Yoonkyu-Lee/asu-eee-598-ahsml-fa26-notes>, folder `project/` | A laptop is sufficient normally | That repository's `README.md`: “On an ordinary day the box is easy … a laptop NPU already meets the backlog goal” | Yes |
 | | | The chip mattered only during a spam flood | Same source: “The box is defined by a spam flood: about 12,000 anonymous proofs per second” | Yes |
 | | | A Raspberry Pi handled nearly all of it using a simple connection rule | `docs/chip.md` line 17, `LEDGER.md` D1, `journal/cp/CP35.md`: under connection policy a Pi 5 without a chip handles most regions and the band only a chip passes is narrow (model estimate) | Yes. Explain it is a model estimate if asked |
 | | | Not stated: only one multiplier is RTL; the rest is a model | `README.md`: “Only the multiplier has RTL” | Answer if asked |
