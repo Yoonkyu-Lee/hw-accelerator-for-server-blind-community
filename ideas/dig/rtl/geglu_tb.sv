@@ -1,4 +1,4 @@
-// geglu의 시험대. 표마다 1025칸을 써 넣고 배율을 정한 뒤, 짝 (a, b)를 클록마다 하나씩 흘려 다섯 클록 뒤의 출력을 대조한다. 찍는 글은 영문이다.
+// Test geglu: load 1025 entries and set the scale per table. Stream one (a, b) per cycle and check the output five cycles later. Output is in English.
 module geglu_tb;
     localparam int CAP = 1 << 15;
     localparam int LATENCY = 5;

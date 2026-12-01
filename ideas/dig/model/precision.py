@@ -1,10 +1,10 @@
-"""ModernBERT의 넓은 활성 정답과 자리별 s8 구성. 사상과 주의의 내적을 s48로 누산한다.
+"""Golden model for wide ModernBERT activations and per-site s8 options. Accumulate projection and attention dot products in s48.
 
-동적 사상은 토큰의 최대 절댓값이 s8 양의 끝에 들 때까지 오른쪽으로 민다.
-절반은 0에서 멀어지게 반올림한다. 내적 뒤 편향을 더하기 전에 같은 폭만큼 왼쪽으로 민다.
-Q·K·V는 정규화 뒤의 토큰 한 행을 함께 훑어 폭 하나를 공유한다.
-앞먹임 첫 사상은 정규화 뒤, 마지막 사상은 GeGLU 뒤의 행에서 각각 폭을 정한다.
-주의는 u16 Q12 점수 거리와 u16 지수값을 쓴다. 순수 정수 경로이며 부채널 방어는 생략한다.
+Dynamic projections shift right until the largest magnitude in a token fits under the positive s8 limit.
+Round ties away from zero. Shift the accumulated dot product left by the same amount before adding bias.
+Q, K, and V share one shift chosen by scanning the token row after normalization.
+Choose the first feed-forward projection's shift after normalization and the last projection's shift after GeGLU.
+Attention uses u16 Q12 score distances and u16 exponentials. All arithmetic is integer. Side-channel defenses are out of scope.
 """
 import sys
 
@@ -19,12 +19,12 @@ from params import (
 
 
 def narrow_activation(x):
-    """s16의 고정 범위를 s8 격자로 옮긴다. 입력 단위는 2**MODERN_NARROW_SHIFT배가 된다."""
+    """Move the fixed s16 range onto an s8 grid. The input unit grows by 2**MODERN_NARROW_SHIFT."""
     return [[sat(round_shift(value,MODERN_NARROW_SHIFT),ACT_MIN,ACT_MAX) for value in row] for row in x]
 
 
 def dynamic_activation(x):
-    """s16 행마다 필요한 최소 밀기로 s8 행과 밀기 폭 하나를 낸다."""
+    """Return an s8 row and its minimum shift for each s16 row."""
     shifts = []
     data = []
     for row in x:
@@ -37,12 +37,12 @@ def dynamic_activation(x):
 
 
 def linear16(x, coeff, wide=True, *, input_shift=0):
-    """s16×s8(또는 s8×s8) → s48 누산, u40 Q30 배율로 s16/s8. 배율 없는 마지막 점수는 s48."""
+    """Accumulate s16×s8 (or s8×s8) into s48. With a u40 Q30 scale return s16 or s8. Final unscaled scores are s48."""
     w,b,m = coeff
     low,high = (RESIDUAL_MIN,RESIDUAL_MAX) if wide else (ACT_MIN,ACT_MAX)
     width = matrix(x,RESIDUAL_MIN,RESIDUAL_MAX)
     if matrix(w)!=width:
-        raise ValueError("넓은 사상의 가중치 폭이 맞지 않는다")
+        raise ValueError("wide projection weight width does not match")
     bias = b if b is not None else [0]*len(w)
     shifts = [input_shift]*len(x) if type(input_shift) is int else input_shift
     limit = 1<<(WIDE_ACC_BITS-1)
@@ -55,7 +55,7 @@ def linear16(x, coeff, wide=True, *, input_shift=0):
 
 
 def wide_residual(x,y,m):
-    """s16 남김과 s16 가지를 u31 Q23으로 같은 단위에 더해 s16으로 포화한다."""
+    """Align an s16 residual and an s16 branch with u31 Q23 scales, add, and saturate to s16."""
     return [[sat(round_shift(a*m[0]+b*m[1],MULT_FRAC),RESIDUAL_MIN,RESIDUAL_MAX)
              for a,b in zip(u,v,strict=True)] for u,v in zip(x,y,strict=True)]
 
@@ -67,12 +67,12 @@ def interpolated(table,value,step):
 
 
 def gelu16(x, table):
-    """s16 주소에서 이웃 s16 GELU 값을 선형 보간해 s16을 낸다."""
+    """Linearly interpolate adjacent s16 GELU entries at an s16 input address."""
     return [[interpolated(table,value-RESIDUAL_MIN,WIDE_GELU_STEP) for value in row] for row in x]
 
 
 def geglu16(x, table, multiplier, *, narrow_arms=False):
-    """보간 GELU s16과 문 s16의 곱 s32를 u32 Q30으로 되돌려 s16에 담는다."""
+    """Requantize the s32 product of interpolated s16 GELU and the s16 gate to s16 using u32 Q30."""
     a,b = split(x,2)
     shift = MODERN_NARROW_SHIFT if narrow_arms else 0
     if narrow_arms:
@@ -86,8 +86,8 @@ def geglu16(x, table, multiplier, *, narrow_arms=False):
 
 
 def attention16(q,k,v,heads,logit_gain,valid,table,radius, *, narrow_qkv=False):
-    """QK s16×s16와 AV u16×s16은 s48 누산. u16 Q12 점수 거리에서 u16 exp를 얻는다.
-    u47(2**46) ÷ u25 exp 합을 절반 올림해 행의 역수로 쓰고 문맥은 값과 같은 단위의 s16이다.
+    """Accumulate QK s16×s16 and AV u16×s16 in s48. Look up u16 exp from a u16 Q12 score distance.
+    Divide u47 (2**46) by the u25 exp sum, with ties up, for a shared row reciprocal. The s16 context uses the same unit as the values.
     """
     shift = MODERN_NARROW_SHIFT if narrow_qkv else 0
     if narrow_qkv:
@@ -113,7 +113,7 @@ def attention16(q,k,v,heads,logit_gain,valid,table,radius, *, narrow_qkv=False):
 
 
 def projected(ops, x, coeff, narrow, *, dynamic=False):
-    """s8 입력이면 편향을 더하기 전에 내적의 단위를 기존 사상의 단위에 맞춘다."""
+    """For s8 input, restore the dot product to the original projection unit before adding bias."""
     if dynamic:
         rows,shifts = ops.dynamic_activation(x)
         return ops.linear16(rows,coeff,input_shift=shifts)
@@ -127,7 +127,7 @@ def narrow_norm(groups, layer):
 
 
 def encode(ids, valid, net, *, ops=None):
-    """토큰 s8 임베딩에서 선택한 정밀도로 모든 유효 토큰의 최종 s16 행을 얻는다."""
+    """Return the final s16 rows of all valid tokens, starting with s8 token embeddings at the chosen precision."""
     ops = sys.modules[__name__] if ops is None else ops
     wide = net["precision"] == "all16"
     groups = net.get("narrow_groups", ())
@@ -158,7 +158,7 @@ def encode(ids, valid, net, *, ops=None):
 
 
 def score_rows(ids, valid, net, *, ops=None):
-    """단계에 따라 s8 또는 s16으로 평균·분류 사상을 하고 s32/s48 점수를 낸다."""
+    """Use s8 or s16 per-stage mean pooling and classification projection and return an s32 or s48 score."""
     ops = sys.modules[__name__] if ops is None else ops
     wide = net["precision"] == "all16"
     x=ops.masked_mean(encode(ids,valid,net,ops=ops),valid,net["mean_mul"],wide=wide)

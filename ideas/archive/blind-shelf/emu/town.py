@@ -1,8 +1,8 @@
-"""검색과 조각 받기를 실행한다. 아래 명령은 저장소 루트의 PowerShell에서 돌린다.
+"""Run search and fragment retrieval. Run the commands below in PowerShell from the repository root.
 
-두 박스에서 검색하고 조각 한 번 받기
+Search across two boxes and fetch one fragment.
     $env:PYTHONPATH='ideas/blind-shelf/model'; python -X utf8 ideas/blind-shelf/emu/town.py --demo
-동네 시뮬레이션 전체
+Run the full neighborhood simulation.
     $env:PYTHONPATH='ideas/blind-shelf/model'; python -X utf8 ideas/blind-shelf/emu/town.py
 """
 import argparse
@@ -29,7 +29,7 @@ DEMO_QUESTION = "시간대가 있는 시각을 다른 나라의 현지 시각으
 
 
 def neighborhood(size, seed):
-    """고리 연결을 바탕으로 무작위 이웃을 더한다. 관계는 양방향이다."""
+    """Add random neighbors to a ring. Every edge is bidirectional."""
     rng = Random(seed)
     edges = {tuple(sorted((i, (i + 1) % size))) for i in range(size)}
     if size > 2:
@@ -49,7 +49,7 @@ def neighborhood(size, seed):
 
 
 def simulate(boxes, edges, agenda, templates, device=None, daily_wire=TOWN_DAILY_WIRE, *, catalog=None):
-    """같은 회선과 사건에서 장치 등급만 바꿀 수 있다. 시각 순서로 회선과 훑기 자리를 잡는다."""
+    """Keep traffic and events fixed across device grades. Reserve link and scan slots in time order."""
     neighbors = [[] for _ in boxes]
     for a, b in edges:
         neighbors[a].append(b)
@@ -94,7 +94,7 @@ def simulate(boxes, edges, agenda, templates, device=None, daily_wire=TOWN_DAILY
         if action == "post":
             documents[reader] += 1
         elif action == "search":
-            # 검색은 직접 아는 이웃에게만 보내고 다른 박스가 이어 보내지 않는다.
+            # Send searches only to direct neighbors. Boxes do not relay them.
             pending[event] = [t, len(neighbors[reader]), None, False]
             if catalog is not None:
                 _, reps, queries = catalog
@@ -146,7 +146,7 @@ def simulate(boxes, edges, agenda, templates, device=None, daily_wire=TOWN_DAILY
                     rows = shelf(docs)[1][group]
                     scores = decode_scores(payload, key, layout=layout)
                     if scores[:len(rows)] != [dot(vector, values) for _, values in rows] or any(scores[len(rows):]):
-                        raise ValueError("암호 점수가 평문 점수와 다르다")
+                        raise ValueError("encrypted score differs from plaintext score")
                     doc = max(range(len(rows)), key=scores.__getitem__)
                     title = rows[doc][0]
                     key = new_key(rng)
@@ -178,7 +178,7 @@ def simulate(boxes, edges, agenda, templates, device=None, daily_wire=TOWN_DAILY
                     fragment = decode_fragment(payload, key, layout_for(docs), doc)
                     expected = title.encode("utf-8")[:TOWN_FRAGMENT_BYTES].ljust(TOWN_FRAGMENT_BYTES, b"\0")
                     if fragment != expected:
-                        raise ValueError("받은 제목 조각이 내준 조각과 다르다")
+                        raise ValueError("received title fragment differs from the served fragment")
                     flows.append((request, reader, peer, text, group, title, fragment))
 
     return results, busy, outgoing, incoming, transfers, arrivals, fetched, flows
@@ -196,17 +196,17 @@ def show_flow(run):
     request, reader, peer, sentence, group, title, fragment = min(run[-1])
     wire = {kind: length for req, _, kind, _, _, length in run[4] if req == request}
     snippet = fragment.rstrip(b"\0").decode("utf-8", errors="replace")
-    print(f"박스 {reader} → {peer}, {sentence} → 묶음 {group}")
-    print(f"측정 바이트: 검색 {wire['search']:,}/{wire['response']:,}, "
-          f"조각 받기 {wire['fetch']:,}/{wire['fragment']:,} (각각 상향, 하향)")
-    print(f"복원한 제목 조각 {snippet!r}, 대조한 원문 제목 {title!r}")
+    print(f"Box {reader} → {peer}, {sentence} → group {group}")
+    print(f"measured bytes: search {wire['search']:,}/{wire['response']:,}, "
+          f"fragment fetch {wire['fetch']:,}/{wire['fragment']:,} (upload/download for both)")
+    print(f"Recovered title fragment {snippet!r}, matched source title {title!r}")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="두 박스의 검색과 조각 받기 또는 동네 하루를 실행한다.")
-    parser.add_argument("--demo", action="store_true", help="두 박스에서 고정 질의로 검색과 조각 받기를 한 번 실행")
+    parser = argparse.ArgumentParser(description="Run search and fragment retrieval between two boxes, or a day in the neighborhood.")
+    parser.add_argument("--demo", action="store_true", help="run one search and fragment fetch between two boxes using the fixed query")
     args = parser.parse_args()
-    print("측정은 두 박스에서 만든 암호문 바이트와 복원 결과입니다. 표의 지연과 회선 사용량은 모형 추정입니다.",
+    print("Ciphertext bytes and recovered results between two boxes are measured. Table latency and traffic are estimated by the model.",
           flush=True)
     templates = new_templates()
     if args.demo:
@@ -217,14 +217,14 @@ def main():
         show_flow(run)
         return
 
-    print("규모 | 등급 | 검색 중앙 초 | 검색 p95 초 | 박스당 하루 훑기 초 | "
-          "박스당 하루 상향/하향 바이트 | 검색 늦음·실패 | 조각 수신(기한 무관)")
+    print("Size | grade | median search s | p95 search s | scan s per box per day | "
+          "upload/download bytes per box per day | late or failed searches | fragments received (any time)")
     for size in TOWN_SIZES:
         boxes, edges, jobs = neighborhood(size, TOWN_SEED)
         for device in (*range(len(COSTS)), None):
-            label = "혼합" if device is None else COSTS[device][0]
+            label = "mixed" if device is None else COSTS[device][0]
             if device is not None and COSTS[device][1] is None:
-                print(f"{size} | {label} | 미정")
+                print(f"{size} | {label} | open")
                 continue
             catalog = demo_catalog() if size == TOWN_SIZES[0] and device is None else None
             run = simulate(boxes, edges, jobs, templates, device=device, catalog=catalog)

@@ -1,8 +1,8 @@
-// layer의 시험대이자 칩 밖 메모리의 행동 모형. 두 실체(줄 P 1과 16)가 메모리를 나눠 쓰고 차례로 돈다(쉬는 쪽은 요청하지 않는다).
-// 경우마다 활성값, 가중치, 계수 메모리를 채우고 start를 준 뒤, done 뒤의 활성값 전체를 layer_vec.py의 정답과 대조한다. +only16이면 P 16만 돈다.
-// 단계(pass_q)마다의 클록도 센다.
-// 알려진 한계: 활성값 메모리 AMAX(2^18 원소)는 L 16의 실제 설정까지만 담는다. 실제 길이 256(8LH + 3LI + N8 ≈ 2.6M 원소)에는 모자라 늘려야 한다.
-// 메모리는 읽기와 쓰기의 횟수와 바이트를 가중치, 계수(상수 표, 계수, 표), 활성값, 부분합(점수)으로 갈라 센다. 층 하나의 클록을 센다. 찍는 글은 영문이다.
+// Test layer with behavioral off-chip memory. P=1 and P=16 share memory and run in turn. The idle instance makes no requests.
+// Fill activation, weight, and coefficient memory for each case. Pulse start and compare all activations after done with layer_vec.py. +only16 runs P=16 only.
+// Count cycles per phase (pass_q).
+// Known limit: AMAX (2^18 activation elements) fits only up to the real L=16 configuration. L=256 needs more (8LH + 3LI + N8 ≈ 2.6M elements).
+// Count reads, writes, and bytes for weights, coefficients (header, coefficients, tables), activations, and partial sums (scores). Count layer cycles. Output is in English.
 module layer_tb;
     localparam int AMAX = 1 << 18, WMAX = 1 << 19, CMAX = 1 << 15, SMAX = 1 << 10, SEGMAX = 32;
     logic [63:0]  head [0:4];
@@ -25,7 +25,7 @@ module layer_tb;
     logic [127:0] wr_data, cr_data;
     logic [255:0] aw_data;
     logic signed [47:0] sr_data, sw_data;
-    // 실체마다의 요청(쉬는 쪽은 모두 0이라 OR로 합친다)
+    // Per-instance requests. OR them since the idle instance drives zeros.
     logic         d1, a1e, a1w, w1e, c1e, s1e, s1w, d16, a16e, a16w, w16e, c16e, s16e, s16w;
     logic [23:0]  a1a, a1wa, w1a, a16a, a16wa, w16a;
     logic [6:0]   a1l, a1wl, a16l, a16wl;
@@ -55,7 +55,7 @@ module layer_tb;
 
     always #1 clk = ~clk;
 
-    // 세기: 종류마다 횟수와 바이트
+    // Count requests and bytes by category.
     longint act_rd, act_rd_b, act_wr, act_wr_b, w_rd, c_rd [3], c_rd_b [3], s_rd, s_wr, cycles, pass_cyc [16];
     int     which;   // 0: P 1, 1: P 16
     int     nseg, hit;
@@ -64,7 +64,7 @@ module layer_tb;
         pass_cyc[which == 0 ? dut.pass_q : dut16.pass_q] <= pass_cyc[which == 0 ? dut.pass_q : dut16.pass_q] + 1;
         if (ar_en) begin
             for (int e = 0; e < 64; e++) ar_data[16*e +: 16] <= ar_addr + e < AMAX ? amem[ar_addr + e] : 16'hxxxx;
-            act_rd <= act_rd + 1; act_rd_b <= act_rd_b + (ar_b8 ? 1 : 2) * ar_len;   // N8 자리의 s8은 한 바이트
+            act_rd <= act_rd + 1; act_rd_b <= act_rd_b + (ar_b8 ? 1 : 2) * ar_len;   // N8 s8 elements take one byte each.
         end
         if (aw_en) begin
             for (int e = 0; e < aw_len; e++) amem[aw_addr + e] <= aw_data[16*e +: 16];
@@ -95,7 +95,7 @@ module layer_tb;
         for (int c = 0; c < int'(head[2]); c++) begin
             $readmemh($sformatf("layer_%0d_info.hex", c), info);
             if (info[0] > AMAX || info[1] > WMAX || info[2] > CMAX || info[3] > SEGMAX) $fatal(1, "FAIL case %0d does not fit the memories", c);
-            // 게이트의 시간을 줄이려고 경우마다 한 실체만 돈다(짝수 경우는 P 1, 홀수는 P 16). +all이면 둘 다, +only16이면 P 16만.
+            // Run one instance per case to shorten the gate (P=1 for even cases, P=16 for odd). +all runs both. +only16 runs P=16 only.
             for (which = $test$plusargs("only16") || (!$test$plusargs("all") && c % 2 == 1) ? 1 : 0;
                  which < ($test$plusargs("all") || $test$plusargs("only16") || c % 2 == 1 ? 2 : 1); which++) begin
                 for (int a = 0; a < AMAX; a++) amem[a] = 16'hxxxx;

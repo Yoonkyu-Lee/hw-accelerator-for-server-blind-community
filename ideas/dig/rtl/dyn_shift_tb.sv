@@ -1,4 +1,4 @@
-// dyn_shift의 시험대. 행마다 한 번 흘리고, ready를 기다려 밀기를 대조한 뒤 같은 행을 다시 흘려 s8 n개를 dyn_shift_vec.py의 정답과 대조한다. 찍는 글은 영문이다.
+// Stream each row into dyn_shift, wait for ready, and check the shift. Stream it again and compare all n s8 outputs with dyn_shift_vec.py. Output is in English.
 module dyn_shift_tb;
     localparam int CAPW = 1 << 14;
     logic [63:0]  head [0:3];

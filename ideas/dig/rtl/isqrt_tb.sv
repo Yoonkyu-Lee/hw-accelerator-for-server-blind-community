@@ -1,4 +1,4 @@
-// isqrt의 시험대. isqrt_vec.py의 정답(math.isqrt)과 대조하고 제곱근 한 번의 클록을 센다. 찍는 글은 영문이다.
+// Compare isqrt with math.isqrt vectors from isqrt_vec.py and count cycles per root. Output is in English.
 module isqrt_tb;
     localparam int CAP = 1 << 12;
     logic [63:0] head [0:0];

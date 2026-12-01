@@ -1,4 +1,4 @@
-// round_div의 시험대. 쓰이는 세 실체(주의 47/25, 층 정규화 43/32, 평균 46/10)를 round_div_vec.py의 정답과 대조하고 나눗셈 한 번의 클록을 센다. 찍는 글은 영문이다.
+// Compare round_div at its three widths (attention 47/25, layer normalization 43/32, mean 46/10) with round_div_vec.py. Count cycles per division. Output is in English.
 module round_div_tb;
     localparam int CAP = 1 << 13;
     logic [63:0] head [0:2];

@@ -1,13 +1,13 @@
-// intt_stream의 시험대. 법마다 줄을 리셋하고 회전 인자를 채운 뒤, 그 법의 다항식들을 쉬지 않고 이어 흘려
-// intt_stream_vec.py가 쓴 정답(model/ntt.py의 inverse)과 모든 칸을 대조한다. 첫 출력까지의 지연과 다항식 하나의 클록을 센다.
-// 찍는 글은 영문이다: 게이트가 vvp 출력을 시스템 인코딩으로 읽으므로 한글을 찍으면 게이트가 깨질 수 있다.
+// Test intt_stream. For each modulus, reset the lane, load twiddles, then stream consecutive polynomials.
+// Compare every coefficient with intt_stream_vec.py (model/ntt.py inverse). Count first output latency and cycles per polynomial.
+// English output because the gate decodes vvp with system encoding.
 module intt_stream_tb;
     localparam int N = 2048;
-    localparam int ROW = 2 * N;               // 다항식 한 줄: 입력 N 출력 N
-    localparam int CAP = 1 << 16;             // 읽을 수 있는 낱말 수의 상한
-    localparam int MAX_LATENCY = 4 * N;       // 이만큼 흘려도 출력이 안 나오면 실패
+    localparam int ROW = 2 * N;               // One polynomial record: N inputs and N outputs.
+    localparam int CAP = 1 << 16;             // Maximum number of words to read.
+    localparam int MAX_LATENCY = 4 * N;       // Fail if output has not started after this many cycles.
 
-    logic [31:0] head [0:5];                  // Q1 Q2 N 법마다 다항식 수 N^-1 두 개
+    logic [31:0] head [0:5];                  // Q1, Q2, N, polynomials per modulus, and two N^-1 values.
     logic [31:0] twv [0:2*N-1];
     logic [31:0] mem [0:CAP-1];
     logic        clk = 1'b0;
@@ -54,7 +54,7 @@ module intt_stream_tb;
                                y, mem[base + (o / N) * ROW + N + o % N]);
                     o++;
                 end else if (lat >= 0) begin
-                    gaps++;                   // 켜진 뒤 꺼지면 다항식 사이에 쉬는 클록이 있다는 뜻이다
+                    gaps++;                   // Valid dropping after assertion means a gap between polynomials.
                 end
                 if (k > MAX_LATENCY + polys * N) $fatal(1, "FAIL modulus %0d: only %0d outputs", s, o);
                 x = k < polys * N ? mem[base + (k / N) * ROW + k % N][27:0] : 28'd0;

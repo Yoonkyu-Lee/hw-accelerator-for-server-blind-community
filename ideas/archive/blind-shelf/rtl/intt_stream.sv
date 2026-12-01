@@ -1,21 +1,21 @@
-// 흘림 뒤 변환: forward의 출력 차례(배열 자리 차례)로 계수가 클록마다 하나씩 들어가고, 자연 순서 계수가 클록마다 하나씩 나온다.
-// 정답은 model/ntt.py의 inverse(N^-1을 곱한 값까지). 단 11개(ntt_stage, INV = 1, 간격 1부터 N/2까지)를 잇고 끝에 N^-1을 곱한다.
-// 첫 계수에서 첫 출력까지 LAT = sum(T + BF_LAT + 1) + 2 = (N - 1) + 4 LOG_N + 2 클록이다(끝의 곱셈 한 단, 축약 한 단).
-// 버린 대안: ntt_stream과 한 모듈에 두고 방향을 고르는 입력을 두기. 나비 앞에 고르는 길이 붙고 회전 인자 표가 둘이 되며,
-//   한 줄은 한 번에 한 방향만 흘리므로 얻는 것이 없다. 단 모듈(ntt_stage)과 축약(reduce_q)만 함께 쓴다.
-// 한계: ntt_stream과 같다(리셋 뒤 끊김 없는 입력, sel은 켤 때 정하는 값, 메모리는 플립플롭으로 풀릴 수 있다. 합성 미확인).
+// Streaming inverse transform: read forward output order (array index order), one coefficient per cycle, and emit natural order at the same rate.
+// Golden model: model/ntt.py inverse, including multiplication by N^-1. Chain 11 ntt_stage instances (INV=1, spacing 1 through N/2) and multiply by N^-1.
+// First output latency LAT = sum(T + BF_LAT + 1) + 2 = (N - 1) + 4 LOG_N + 2 cycles. The tail is one multiply and one reduction stage.
+// Discarded option: share one module with ntt_stream and select the direction at runtime. That adds a mux before the butterfly and a second twiddle table.
+// A lane streams in one direction at a time. Share only ntt_stage and reduce_q.
+// Same limits as ntt_stream: continuous input after reset, sel fixed at startup, and arrays may synthesize as flip-flops (synthesis unverified).
 module intt_stream (
     input  logic        clk,
-    input  logic        rst,          // 동기 리셋. 내린 다음 클록의 x가 첫 다항식의 0번 칸이다
-    input  logic        sel,          // 법 고르기: 0이면 Q1, 1이면 Q2 (params.MODULI의 차례)
-    input  logic [27:0] x,            // 법보다 작다고 믿는다
-    input  logic        tw_wr_en,     // 회전 인자 넣기: k = 1..N-1 자리에 psi^-bitrev(k) mod q
+    input  logic        rst,          // Synchronous reset. x on the first cycle out of reset is coefficient 0 of the first polynomial.
+    input  logic        sel,          // Modulus: 0 for Q1, 1 for Q2, in params.MODULI order.
+    input  logic [27:0] x,            // Assume x is below the modulus.
+    input  logic        tw_wr_en,     // Load twiddles psi^-bitrev(k) mod q at k = 1..N-1.
     input  logic [10:0] tw_wr_addr,
     input  logic [27:0] tw_wr_data,
-    output logic [27:0] y_q,          // 자연 순서 계수, 클록마다 하나
-    output logic        y_valid_q     // 리셋 뒤 LAT 클록부터 켜진다
+    output logic [27:0] y_q,          // One natural-order coefficient per cycle.
+    output logic        y_valid_q     // Asserts after LAT cycles out of reset.
 );
-    // 시험대가 N과 N^-1 둘을 params.py에서 계산한 값과 대조한다.
+    // The testbench checks N and both values of N^-1 against params.py.
     localparam int N = 2048;
     localparam int LOG_N = 11;
     localparam int LAT = (N - 1) + 4 * LOG_N + 2;
@@ -29,7 +29,7 @@ module intt_stream (
     assign link[0] = x;
 
     for (genvar s = 0; s < LOG_N; s++) begin : stage
-        // 단 s의 간격은 1 << s, 첫 계수가 닿는 클록은 앞 단들의 지연 합 (2^s - 1) + 4 s다.
+        // Stage s spacing is 1 << s. The first coefficient arrives after (2^s - 1) + 4 s cycles from preceding stages.
         ntt_stage #(.T(1 << s), .INV(1), .START(((1 << s) - 1) + 4 * s)) st (.clk(clk), .rst(rst), .sel(sel),
             .x(link[s]), .tw_wr_en(tw_wr_en), .tw_wr_addr(tw_wr_addr), .tw_wr_data(tw_wr_data), .y_q(link[s + 1]));
     end

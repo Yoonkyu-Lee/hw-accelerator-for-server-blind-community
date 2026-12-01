@@ -1,11 +1,11 @@
-"""layer 시험대의 메모리 그림과 정답. 정답은 model/precision.py의 encode 안 층 하나(all16, 좁히지 않음)를 같은 함수로 같은 차례에 부른 것이다.
+"""Memory image and golden vectors for layer. Call the same functions in the same order as one model/precision.py encode layer (all16, no narrowing).
 
-작은 설정 넷(L 8, 폭 128, 헤드 2, 앞먹임 128): 첫 층 꼴(주의 앞 정규화 없음, 전역)과 국소 꼴(정규화 있음, 반경 3)을 all16과 토큰마다 밀기(dynamic)로.
-무작위 계수, 고정 시드.
-DIG_GTE_BUNDLE이 W8A16 계수 묶음을 가리키면 대신 실제 설정 하나를 쓴다: 토큰 DIG_LAYER_L개(기본 16)를 임베딩과 0층에 통과시킨 값을 1층(국소)에 넣는다.
-DIG_LAYER_DYN이 1이면 실제 설정도 토큰마다 밀기로 돈다(0층도 같은 길로).
-layer_head.hex: NHDR ROWG 경우 수. 경우마다 layer_<c>_info.hex(낱말 수들과 L, 폭), _act(처음 활성값), _w(가중치 16바이트 줄), _c(계수 128비트),
-_seg(계수 구간마다 시작, 끝, 바이트, 종류 0 상수 표 1 계수 2 표), _want(끝난 뒤의 활성값 전체).
+Four small cases (L 8, width 128, 2 heads, FFN 128): first global layer without pre-attention normalization and a local radius-3 layer with normalization, each in all16 and per-token dynamic modes.
+Random coefficients use a fixed seed.
+If DIG_GTE_BUNDLE points to W8A16 coefficients, use one real case instead. Embed DIG_LAYER_L tokens (default 16), run layer 0, and feed the result to local layer 1.
+DIG_LAYER_DYN=1 uses per-token shifts for the real case, including layer 0.
+layer_head.hex: NHDR, ROWG, case count. Per case: layer_<c>_info.hex (word counts, L, widths), _act (initial activations), _w (16-byte weight words), _c (128-bit coefficients),
+_seg (coefficient segment start, end, byte count, and kind: 0 header, 1 coefficients, 2 tables), and _want (all final activations).
 """
 import math
 import os
@@ -19,7 +19,7 @@ from precision import attention16, dynamic_activation, geglu16, linear16, projec
 
 SEED = 20261129
 HEAD = 64
-# layer.sv의 상수 표 낱말 번호와 같은 차례
+# Same header word order as layer.sv.
 HEADER = ("L", "H", "NH", "I", "R", "NORM", "qkv_b", "qkv_m", "out_b", "out_m", "in_b", "in_m", "mo_b", "mo_m",
           "n1", "e1", "n2", "e2", "gain", "add1", "add2", "gate", "gelu", "exp", "rope",
           "w_qkv", "w_out", "w_in", "w_mo", "x", "y", "qkv", "ctx", "z", "x2", "u", "g", "DYN", "n8")
@@ -28,7 +28,7 @@ rng = random.Random(SEED)
 
 
 def reference(x, layer, heads, rope, exp_table, dyn):
-    """precision.encode의 층 하나(all16 또는 dynamic, 좁힌 묶음 없음). 칩이 끝에 남기는 중간 값과 N8에 차례로 쓰이는 s8 행도 돌려준다."""
+    """One precision.encode layer (all16 or dynamic, no static narrowing). Return final intermediates and successive s8 rows written to N8."""
     proj = lambda rows, coeff: projected(precision, rows, coeff, False, dynamic=dyn)
     narrowed = []
     before = layer["attention_norm"]
@@ -61,7 +61,7 @@ def rope_table(theta, length):
 
 
 def small_layer(H, I, NH, has_norm, radius):
-    """출력이 s16의 가운데쯤에 오도록 배율을 잡은 무작위 층."""
+    """Random layer with scales chosen to keep outputs near the center of s16."""
     def affine(n_in, n_out):
         w = [[rng.randint(-127, 127) for _ in range(n_in)] for _ in range(n_out)]
         b = [rng.randint(-1 << 21, 1 << 21) for _ in range(n_out)]
@@ -86,7 +86,7 @@ def cases():
         from weights import load
         net = load(bundle)
         L = int(os.environ.get("DIG_LAYER_L", "16"))
-        ids = [50281] + [rng.randrange(1000, 50000) for _ in range(L - 2)] + [50282]   # [CLS] 낱말들 [SEP]
+        ids = [50281] + [rng.randrange(1000, 50000) for _ in range(L - 2)] + [50282]   # [CLS] tokens [SEP]
         x = layer_norm(token_rows(ids, net["embedding"]), net["embedding_norm"], wide=True)
         first = net["layers"][0]
         rope = lambda lay: [t[:L] for t in (net["rope_global"] if lay["radius"] is None else net["rope_local"])]
@@ -106,20 +106,20 @@ def cases():
 def image(x, layer, heads, rope, exp_t, H, I, dyn):
     L = len(x)
     want, narrowed = reference(x, layer, heads, rope, exp_t, dyn)
-    # 활성값 자리(원소 번호): X, Y, QKV, CTX, Z, X2, U, G, N8(토큰마다 밀린 s8 행, 한 원소를 한 바이트로 센다)
+    # Activation layout by element index: X, Y, QKV, CTX, Z, X2, U, G, N8 (per-token shifted s8 rows, one byte per element).
     sizes = dict(x=L * H, y=L * H, qkv=3 * L * H, ctx=L * H, z=L * H, x2=L * H, u=2 * L * I, g=L * I, n8=L * max(H, I))
     base, at = {}, 0
     for name in ("x", "y", "qkv", "ctx", "z", "x2", "u", "g", "n8"):
         base[name], at = at, at + sizes[name]
-    act_size = at if dyn else base["n8"]   # all16은 N8 자리를 쓰지 않는다(맨 끝이라 대조에서 뺀다)
-    # 가중치(16바이트 줄): qkv, out, in, mo
+    act_size = at if dyn else base["n8"]   # all16 omits unused N8 from the comparison because it is the last region.
+    # Weights in 16-byte words: qkv, out, in, mo.
     wlines, wbase = [], {}
     for name, key in (("w_qkv", "qkv"), ("w_out", "attention_output"), ("w_in", "mlp_in"), ("w_mo", "mlp_out")):
         wbase[name] = 16 * len(wlines)
         for row in layer[key][0]:
             for g in range(0, len(row), 16):
                 wlines.append(sum((v & 0xFF) << (8 * i) for i, v in enumerate(row[g:g + 16])))
-    # 계수: 구간마다 (이름, 값 쌍들, 바이트, 종류)
+    # Coefficient segments: (name, value pairs, bytes, kind).
     def pairs(a, b=None):
         return [(v, 0 if b is None else u) for v, u in zip(a, b if b is not None else a)]
 
@@ -163,7 +163,7 @@ def image(x, layer, heads, rope, exp_t, H, I, dyn):
     for name, rows in want.items():
         flat = [v for row in rows for v in row]
         full[base[name]:base[name] + len(flat)] = flat
-    for rows in narrowed:   # N8 자리는 차례로 덮어쓴다
+    for rows in narrowed:   # N8 is overwritten in order.
         flat = [v for row in rows for v in row]
         full[base["n8"]:base["n8"] + len(flat)] = flat
     return dict(info=[act_size, len(wlines), len(coef), len(seg_rows), len(act), L, H, I, heads, int(dyn)],

@@ -1,5 +1,5 @@
-// mean_pool의 시험대. 경우마다 start로 n과 배율과 열 수를 주고, ready를 기다려 값을 열 우선으로 쉬지 않고 흘린 뒤 열마다의 출력을 정답과 대조한다.
-// 역수를 기다린 클록과 한 행의 클록을 센다. 찍는 글은 영문이다.
+// Test mean_pool. Pulse start with n, scale, and columns. Wait for ready, stream columns without gaps, and check each output.
+// Count reciprocal wait and per-row cycles. Output is in English.
 module mean_pool_tb;
     localparam int CAPW = 1 << 16;
     logic [63:0]  head [0:5];

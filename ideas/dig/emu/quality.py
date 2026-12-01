@@ -1,6 +1,6 @@
-"""SciFact의 독립 보정·품질 대조. 원래 ONNX와 검증 행렬 내적에 외부 라이브러리를 사용한다.
+"""Calibrate and compare quality independently on SciFact. External libraries run the released ONNX and validation GEMM.
 
-보정은 train에서 한다. MiniLM은 SciFact dev, ModernBERT는 첫 관문의 test 후보에서 평가한다.
+Calibrate on train. Evaluate MiniLM on SciFact dev and ModernBERT on the first gate's test candidates.
 """
 import argparse
 import csv
@@ -180,11 +180,11 @@ def calibrate(data, model_path, config_path, tok, out):
     save(out/"scales.json",{"scales_q24":scales,"epsilon":config["layer_norm_eps"],
                             "absolute_percentile":ACT_ABS_PERCENTILE,"seed":SEED,
                             "train_pairs":2*CALIBRATION_CLAIMS})
-    print(f"보정 {2*CALIBRATION_CLAIMS}쌍, 참조값 {len(fields)}종, 시험 후보 {EVAL_QUERIES*CANDIDATES}쌍",flush=True)
+    print(f"Calibration: {2*CALIBRATION_CLAIMS} pairs, {len(fields)} reference fields, {EVAL_QUERIES*CANDIDATES} evaluation pairs",flush=True)
 
 
 def modern_calibrate(data, model_path, config_path, tok, out):
-    """SciFact train에서만 배포 FP32 ONNX의 텐서 범위를 읽는다."""
+    """Read tensor ranges from the released FP32 ONNX on SciFact train only."""
     cases = choose_pairs(data,load_docs(data))
     config = json.loads(config_path.read_text(encoding="utf-8"))
     graph = onnx.load(model_path)
@@ -243,7 +243,7 @@ def modern_calibrate(data, model_path, config_path, tok, out):
                         field = f"{name}.head{head}"
                         samples[field].append(group.reshape(-1)[::17])
                         peaks[field] = max(peaks[field],float(group.max()))
-        print(f"ModernBERT 보정 묶음 {n}",flush=True)
+        print(f"ModernBERT calibration batch {n}",flush=True)
     maxima = {key:float(np.quantile(np.concatenate(v),ACT_ABS_PERCENTILE)) for key,v in samples.items()}
     q = {key:scale_q24(value/ACT_MAX) for key,value in maxima.items()}
     save(out/"modern-scales.json",{"scales_q24":q,"maxima":dict(peaks),"epsilon":config["norm_eps"],
@@ -253,7 +253,7 @@ def modern_calibrate(data, model_path, config_path, tok, out):
 
 
 def onnx_dot(threads=1):
-    """계측에서만 ORT 정수 내적을 쓴다. 왼쪽 s8은 U8 원점 128로 옮긴다."""
+    """Use ORT integer dot products only during measurement. Rebase the left s8 input to u8 with zero point 128."""
     az = H.make_tensor("az",T.UINT8,[],[128])
     bz = H.make_tensor("bz",T.INT8,[],[0])
     shape = [None,None,None]
@@ -281,7 +281,7 @@ def onnx_dot(threads=1):
     check_cases = ((x,y),(x,y.T.reshape(1,1536,13).repeat(len(x),axis=0)),(np.full_like(x,-128),np.full_like(y,-128)),
                    (np.full_like(x,127),np.full_like(y,127)),(np.full_like(x,127),np.full_like(y,-128)))
     if not all(np.array_equal(dot(a,b),numpy_dot(a,b)) for a,b in check_cases):
-        raise ValueError("ORT 정수 내적이 numpy 정수 내적과 다르다")
+        raise ValueError("ORT integer dot product differs from NumPy")
     return dot
 
 
@@ -324,7 +324,7 @@ def evaluation_cases(cases, docs, tok, max_length, queries, candidates, full_len
             pool = ids
         if full_length or candidates is not None:
             if len(pool) < len(corr):
-                raise ValueError(f'물음 {c["id"]}의 상관 표본 후보가 부족하다 ({len(pool)}건)')
+                raise ValueError(f'not enough candidates for query {c["id"]} correlation sample ({len(pool)} documents)')
             corr = sorted(rng.sample(pool, len(corr)))
         selected.append(dict(c, docs=ids, correlation=corr))
     return selected
@@ -349,14 +349,14 @@ def evaluate(docs, model_path, bundle, tok, evaluation, out, max_length):
         a = set(sorted(c["docs"],key=lambda d:(-float_scores[c["id"],d],d))[:10])
         b = set(sorted(c["docs"],key=lambda d:(-int_scores[c["id"],d],d))[:10])
         overlaps.append({"claim":c["id"],"overlap":len(a&b),"scores":pairs})
-        print(f'물음 {c["id"]}: 상위 열 건 중 {len(a&b)}건 ({len(overlaps)}/{len(evaluation)})',flush=True)
+        print(f'Query {c["id"]}: {len(a&b)} in common among the top ten ({len(overlaps)}/{len(evaluation)})',flush=True)
     sample = [(c["id"],doc) for c in evaluation for doc in c["correlation"]]
     rho = spearman([float_scores[k] for k in sample],[int_scores[k] for k in sample])
     mean = sum(c["overlap"] for c in overlaps)/len(overlaps)
     save(out/"quality.json",{"max_length":max_length,"spearman":rho,"correlation_pairs":len(sample),
                              "top10_mean_overlap":mean,
                              "ranking_queries":overlaps,"score_scale_q48":net["score_scale_q48"]})
-    print(f"측정: Spearman {rho:.6f} ({len(sample)}쌍), Top-10 평균 {mean:.2f}건",flush=True)
+    print(f"measured: Spearman {rho:.6f} ({len(sample)} pairs), mean top-10 overlap {mean:.2f} documents",flush=True)
 
 
 def gate_data(folder):
@@ -380,7 +380,7 @@ def ndcg(ranking, labels):
 def gate_scores(path):
     class PlainScores(pickle.Unpickler):
         def find_class(self, module, name):
-            raise pickle.UnpicklingError(f"허용하지 않은 값: {module}.{name}")
+            raise pickle.UnpicklingError(f"disallowed value: {module}.{name}")
 
     with path.open("rb") as stream:
         return PlainScores(stream).load()
@@ -388,7 +388,7 @@ def gate_scores(path):
 
 def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, float_cache, resume=False,
                     shard=(0,1), correlation_only=False, fp32_samples=None, narrow_groups=(), dynamic_inputs=()):
-    """같은 FiQA 후보에서 시험 물음의 앞부분으로 순위 보존, 전체로 nDCG를 잰다."""
+    """Use the same FiQA candidates, with the first test queries for rank preservation and all queries for nDCG."""
     docs,questions,labels = gate_data(data/"fiqa")
     fixed = json.loads(audit.read_text(encoding="utf-8"))
     selected = random.Random(SEED).sample(fixed["fiqa"]["cases"],30)
@@ -420,12 +420,12 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
         fixed_fp32 = {(r["query"],r["doc"]):r["fp32"] for r in saved if r["tokens"] == MAP_LENGTHS[-1]}
         if (prior["sources"]["fp32"] != sources["fp32"] or prior["cases"] != cases
                 or fixed_fp32.keys() != correlation_set):
-            raise ValueError("FP32 원본의 모형·물음·후보 또는 표본이 다르다")
+            raise ValueError("FP32 reference model, query, candidate, or sample mismatch")
         with fp32_samples.open("rb") as file:
             sources["fp32_samples"] = file_digest(file,"sha256").hexdigest()
     if resume:
         if json.loads(plan_path.read_text(encoding="utf-8")) != plan:
-            raise ValueError("이전 평가의 물음·후보·상관 표본 또는 FP16 출처가 다르다")
+            raise ValueError("previous evaluation query, candidate, correlation sample, or FP16 source mismatch")
     else:
         save(plan_path,plan)
     cached = gate_scores(float_cache) if float_cache else None
@@ -433,7 +433,7 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
     net = load(bundle,unpack=numpy_unpack)
     if narrow_groups or dynamic_inputs:
         if net.get("precision") != "all16" or "narrow_groups" in net or "dynamic_inputs" in net:
-            raise ValueError("자리별 실험에는 합격한 W8A16 원본 묶음이 필요하다")
+            raise ValueError("per-site experiments require the validated W8A16 bundle")
         if narrow_groups:
             net["narrow_groups"] = narrow_groups
         if dynamic_inputs:
@@ -448,8 +448,8 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
         expected = scorer(ids,valid,net,ops=NumpyOps(fp64_dot()))
         got = scorer(ids,valid,net,ops=ops)
         if not np.array_equal(got,expected):
-            raise ValueError("배포 모형의 FP64 내적과 ORT INT8 내적이 다르다")
-        print(f"배포 가중치 {len(probe)}토큰 한 쌍의 FP64·ORT INT8 정수 점수 일치 ({got.item()})",flush=True)
+            raise ValueError("released model's FP64 dot products differ from ORT INT8")
+        print(f"Released weights: one {len(probe)}-token pair has matching FP64 and ORT INT8 integer scores ({got.item()})",flush=True)
     else:
         ops = NumpyOps(fp64_dot())
 
@@ -466,7 +466,7 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
             qi = scorer(ids,mask.astype(bool),net,ops=ops)
             for i,(key,value,size) in enumerate(zip(keys,qi.reshape(-1),mask.sum(axis=1))):
                 if cached is not None and min(cached["lens"][key],MAP_LENGTHS[-1]) != size:
-                    raise ValueError(f"토큰 길이가 첫 관문과 다르다 ({key})")
+                    raise ValueError(f"token length differs from the first gate ({key})")
                 original = fp32[i] if cached is None else cached["scores"][key]
                 result[key] = dict(float=original,int8=int(value),tokens=int(size))
                 if i in fp32:
@@ -485,7 +485,7 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
         partial = {}
         for group in groups:
             partial.update(score(group))
-            print(f"FiQA 상관 표본 갈래 {part}에서 {len(partial)}쌍",flush=True)
+            print(f"FiQA correlation shard {part} contains {len(partial)} pairs",flush=True)
         save(out/"correlation-shard.json",{"integer_gemm":gemm,
              "scores":[dict(value,query=q,doc=d) for (q,d),value in partial.items()]})
         return
@@ -495,18 +495,18 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
         previous = json.loads(corr_path.read_text(encoding="utf-8"))
         matched = {(r["query"],r["doc"]):r for r in previous["scores"]}
         if matched.keys() != correlation_set or previous["integer_gemm"] != gemm:
-            raise ValueError("이전 순위 상관의 표본이나 커널이 다르다")
+            raise ValueError("previous rank correlation sample or kernel differs")
     else:
         for c in focused:
             matched.update(score([c]))
-            print(f'FiQA 256토큰 상관 표본 {len(matched)}/{len(correlation)}쌍',flush=True)
+            print(f'FiQA 256-token correlation sample: {len(matched)}/{len(correlation)} pairs',flush=True)
     pairs = [matched[key] for key in correlation]
-    result = dict(integer_gemm=gemm,float_reference="첫 관문 FP16" if cached else "FP32",
+    result = dict(integer_gemm=gemm,float_reference="first-gate FP16" if cached else "FP32",
                   correlation_pairs=len(pairs),
                   spearman_fp32=spearman([r["fp32"] for r in pairs],[r["int8"] for r in pairs]),
                   spearman_float=spearman([r["float"] for r in pairs],[r["int8"] for r in pairs]))
     save(corr_path,dict(result,scores=[dict(matched[q,d],query=q,doc=d) for q,d in correlation]))
-    print(f'FiQA FP32 순위 상관 {result["spearman_fp32"]:.6f}',flush=True)
+    print(f'FiQA FP32 rank correlation {result["spearman_fp32"]:.6f}',flush=True)
     if correlation_only:
         return
 
@@ -515,7 +515,7 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
     scored = json.loads(all_path.read_text(encoding="utf-8")) if resume and all_path.exists() else []
     if len(scored) > len(scoring_cases) or any(r["id"] != c["id"] or r["pairs"].keys() != set(c["docs"])
                                                for r,c in zip(scored,scoring_cases)):
-        raise ValueError("이전 FiQA 점수의 후보가 다르다")
+        raise ValueError("previous FiQA scores use different candidates")
     for c in scoring_cases[len(scored):]:
         query = c["id"]
         missing = [doc for doc in c["docs"] if (query,doc) not in matched]
@@ -525,7 +525,7 @@ def modern_evaluate(data, model_path, bundle, audit, tok, out, gemm, threads, fl
         overlap = len(set(a[:10]) & set(b[:10]))
         scores = [ndcg(r,c["labels"]) for r in (a,b)]
         scored.append(dict(id=c["id"],overlap=overlap,ndcg_float=scores[0],ndcg_int8=scores[1],pairs=pairs))
-        print(f'FiQA {len(scored)}/{len(scoring_cases)} 물음 {c["id"]} 겹침 {overlap}/10 '
+        print(f'FiQA {len(scored)}/{len(scoring_cases)} query {c["id"]} overlap {overlap}/10 '
               f'nDCG {scores[0]:.4f} → {scores[1]:.4f}',flush=True)
         save(all_path,scored)
 
@@ -548,53 +548,53 @@ def main():
     p.add_argument("output",type=Path)
     p.add_argument("--config",type=Path)
     p.add_argument("--bundle",type=Path)
-    p.add_argument("--cases",type=Path,help="평가에 재사용할 기존 보정·평가 후보 목록")
+    p.add_argument("--cases",type=Path,help="existing calibration and evaluation candidate list to reuse")
     p.add_argument("--max-length",type=int,choices=MAP_LENGTHS,default=MAX_LENGTH)
     p.add_argument("--queries",type=int,choices=range(1,EVAL_QUERIES+1),metavar="N")
     p.add_argument("--candidates",type=int,choices=range(10,CANDIDATES+1),metavar="K")
-    p.add_argument("--full-length-correlation",action="store_true",help="상한까지 찬 쌍에서만 순위 상관을 잰다")
-    p.add_argument("--modern",action="store_true",help="첫 관문의 ModernBERT 배포 ONNX를 사용한다")
-    p.add_argument("--gate-cases",type=Path,help="첫 관문 검산의 물음·후보 JSON")
-    p.add_argument("--float-cache",type=Path,help="FiQA 상위 순위와 nDCG에 첫 관문의 FP16 점수를 재사용한다")
+    p.add_argument("--full-length-correlation",action="store_true",help="measure rank correlation only on pairs that fill the length limit")
+    p.add_argument("--modern",action="store_true",help="use the first gate's released ModernBERT ONNX")
+    p.add_argument("--gate-cases",type=Path,help="queries and candidates JSON from the first-gate cross-check")
+    p.add_argument("--float-cache",type=Path,help="reuse first-gate FP16 scores for FiQA top ranks and nDCG")
     p.add_argument("--gemm",choices=("fp64","ort-int8"),default="fp64",
-                   help="ModernBERT 검증 내적. ORT 사용 때 전체 모형을 FP64와 먼저 대조한다")
-    p.add_argument("--threads",type=int,choices=range(1,5),default=1,help="ModernBERT의 ORT 작업 스레드")
-    p.add_argument("--resume",action="store_true",help="같은 ModernBERT 가중치로 완료한 물음을 다시 쓰지 않는다")
+                   help="ModernBERT validation dot product. Check the full model against FP64 before using ORT")
+    p.add_argument("--threads",type=int,choices=range(1,5),default=1,help="ORT worker threads for ModernBERT")
+    p.add_argument("--resume",action="store_true",help="skip queries completed with the same ModernBERT weights")
     p.add_argument("--shard",nargs=2,type=int,metavar=("INDEX","TOTAL"),default=(0,1),
-                   help="FiQA 원본을 나눠 잴 물음의 번호와 전체 갈래 수")
-    p.add_argument("--correlation-only",action="store_true",help="정밀도 걸음의 고정 200쌍만 잰다")
-    p.add_argument("--fp32-samples",type=Path,help="같은 FP32 모델과 후보의 200쌍 점수를 재사용한다")
+                   help="shard index and shard count for FiQA queries")
+    p.add_argument("--correlation-only",action="store_true",help="measure only the fixed 200 pairs for precision comparisons")
+    p.add_argument("--fp32-samples",type=Path,help="reuse the 200 pair scores for the same FP32 model and candidates")
     precision = p.add_mutually_exclusive_group()
     precision.add_argument("--narrow",nargs="+",choices=MODERN_NARROW_GROUPS,default=(),
-                   help="W8A16에서 s8로 내릴 자리")
+                   help="W8A16 sites to narrow to s8")
     precision.add_argument("--dynamic-input",nargs="+",choices=MODERN_DYNAMIC_SITES,default=(),
-                           help="W8A16에서 토큰마다 밀기 폭을 골라 s8로 내릴 사상 입력")
+                           help="W8A16 projection inputs to narrow to s8 with per-token shifts")
     a = p.parse_args()
     if (a.narrow or a.dynamic_input) and (not a.modern or a.action != "evaluate"):
-        p.error("자리별 정밀도는 ModernBERT 품질 평가에서만 쓴다")
+        p.error("per-site precision is only for ModernBERT quality evaluation")
     tok = tokenizer(a.tokenizer,a.max_length)
     if a.action == "calibrate":
         if a.config is None:
-            p.error("calibrate에는 --config가 필요하다")
+            p.error("calibrate requires --config")
         if a.modern:
             if a.max_length != MAP_LENGTHS[-1]:
-                p.error("ModernBERT 보정은 지도에서 가장 긴 길이로 한다")
+                p.error("calibrate ModernBERT at the longest resolution-map length")
             a.output.mkdir(parents=True,exist_ok=True)
             modern_calibrate(a.data,a.onnx,a.config,tok,a.output)
             return
         if a.max_length != MAX_LENGTH:
-            p.error("기존 보정 길이를 유지한다. --max-length는 평가에서만 바꾼다")
+            p.error("keep the existing calibration length. Change --max-length only for evaluation")
         calibrate(a.data,a.onnx,a.config,tok,a.output)
     else:
         if a.bundle is None:
-            p.error("evaluate에는 --bundle이 필요하다")
+            p.error("evaluate requires --bundle")
         if a.modern:
             if a.gate_cases is None or a.max_length != MAP_LENGTHS[-1]:
-                p.error("ModernBERT 평가는 --gate-cases와 지도에서 가장 긴 길이가 필요하다")
+                p.error("ModernBERT evaluation requires --gate-cases and the longest resolution-map length")
             a.output.mkdir(parents=True,exist_ok=True)
             part,parts = a.shard
             if not 0 <= part < parts <= 30:
-                p.error("FiQA 갈래 번호의 범위가 맞지 않는다")
+                p.error("FiQA shard index is out of range")
             modern_evaluate(a.data,a.onnx,a.bundle,a.gate_cases,tok,a.output,a.gemm,a.threads,a.float_cache,
                             a.resume,a.shard,a.correlation_only,a.fp32_samples,a.narrow,a.dynamic_input)
             return

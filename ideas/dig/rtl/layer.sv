@@ -1,47 +1,47 @@
-// 층 하나: 토큰 L개의 s16 남김 X를 받아 ModernBERT 층 하나를 돌고 다음 층의 입력을 X 자리에 다시 쓴다. 정답 model/precision.py의 encode 안 층 하나(all16, 좁히지 않음).
-// 차례: (주의 앞 정규화) → 질의·키·값 사상 → 회전 위치 → 헤드와 질의마다 점수·주의 → 출력 사상 → 남김 더하기 → 정규화 → 앞먹임 앞 사상 → GeGLU → 앞먹임 뒤 사상 → 남김 더하기.
-// 메모리는 칩 밖의 넷이다(활성값, 가중치, 계수, 점수). 요청은 등록된 출력이고 읽은 값은 다음 클록에 온다. 크기와 주소는 계수 메모리 맨 앞의 상수 표(NHDR 낱말)에서 읽는다.
-// 같은 RTL이 작은 시험 설정과 실제 설정(L 16, 폭 768, 앞먹임 1152)을 상수 표만 바꿔 돈다. 폭과 앞먹임은 64의 배수다.
-// 사상은 출력 채널마다 가중치 한 줄을 row_q에 고정하고 토큰을 흘린다(결정 109). 내적 줄 P개(줄마다 곱 16개)가 이웃한 출력 채널 P개를 맡고,
-// 같은 활성값 묶음을 P개 줄에 한 번에 준다(NVDLA의 방송 꼴): 활성값 읽기와 사상의 클록이 P분의 1이 된다. 주의 점수(질의 x 키)는 첫 줄이 낸다. 후보는 하나다.
-// 가장 작은 고정형이라 단계마다 앞 단계가 다 끝난 뒤 시작하고 원소별 연산은 메모리를 거친다(줄여 낼 곳: 사상 사이의 겹침, 원소별 연산의 사상 출력 합치기).
-// 토큰마다 밀기(결정 122, 상수 표의 DYN이 1일 때): 질의·키·값, 앞먹임 첫 사상, GeGLU 출력 사상의 입력 행마다 dyn_shift로 밀기를 정해 s8 행을 N8 자리에 쓰고,
-// 그 사상은 s8 x s8 줄(AW 8) P개가 토큰의 밀기로 되밀어 낸다. 출력 사상과 주의 점수는 늘 s16 줄(AW 16)이다. DYN이 0이면 모든 사상이 s16(all16)이다.
-// 알려진 한계: 채움 토큰은 호스트가 뺀다(유효한 토큰만 돈다). 국소 창의 반경 0은 전역 주의다.
+// Run one ModernBERT layer on the s16 residual X for L tokens and write the next layer's input back to X. Golden model: one layer in model/precision.py encode (all16, no narrowing).
+// Order: optional pre-attention normalization, QKV projection, RoPE, scores and attention per head and query, output projection, residual add, normalization, FFN input projection, GeGLU, FFN output projection, residual add.
+// Four off-chip memories hold activations, weights, coefficients, and scores. Registered requests return data one cycle later. Dimensions and addresses are in the first NHDR coefficient words.
+// The same RTL runs the small test and real configuration (L 16, width 768, FFN 1152) by changing only the header. Both widths are multiples of 64.
+// For projection, hold one weight row per output channel in row_q and stream tokens (decision 109). P dot-product lanes, with 16 products each, handle P adjacent output channels.
+// Broadcast the same activation block to all P lanes as in NVDLA. Activation reads and projection cycles fall by a factor of P. Lane 0 computes Q × K scores. Process one candidate.
+// In this smallest fixed design each phase waits for the last one and elementwise operations go through memory. Future savings could come from overlapping projections and fusing elementwise work with projection output.
+// Per-token shift (decision 122, DYN=1 in the header): dyn_shift picks a shift per row before QKV, the first FFN projection, and the GeGLU output projection. Write the s8 row to N8.
+// P s8 × s8 lanes (AW 8) restore the per-token shift. The attention output projection and attention scores always use s16 lanes (AW 16). DYN=0 uses all16 for every projection.
+// Known limits: the host removes padding tokens. Local window radius 0 selects global attention.
 module layer #(
-    parameter  int P = 1,                   // 나란한 내적 줄 수. 1(줄 하나의 시험)과 16의 두 값. 출력 수는 P의 배수다
-    localparam int NHDR = 39,               // 상수 표의 낱말 수(layer_vec.py의 HEADER와 같은 차례)
-    localparam int ROWG = 72,               // 가중치 한 줄의 최대 묶음 수 = MODERN_INTERMEDIATE / 16
-    localparam int MAXL = 512               // 토큰 수의 끝 = POSITIONS(토큰마다의 밀기를 담는다)
+    parameter  int P = 1,                   // Parallel dot-product lanes: 1 (single-lane test) or 16. Output count is a multiple of P.
+    localparam int NHDR = 39,               // Header word count, in layer_vec.py HEADER order.
+    localparam int ROWG = 72,               // Maximum weight blocks per row = MODERN_INTERMEDIATE / 16.
+    localparam int MAXL = 512               // Maximum tokens = POSITIONS. Store one shift per token.
 ) (
     input  logic                clk,
     input  logic                rst,
     input  logic                start,
     output logic                done_q,
-    output logic                ar_en,      // 활성값 읽기: ar_addr부터 s16 64개가 다음 클록에 온다. ar_len은 쓰는 원소 수(1, 16, 64)
+    output logic                ar_en,      // Activation read: 64 s16 values from ar_addr return next cycle. ar_len is the used count (1, 16, or 64).
     output logic [23:0]         ar_addr,
     output logic [6:0]          ar_len,
-    output logic                ar_b8,      // 읽는 원소가 s8(N8 자리, 한 바이트씩)
+    output logic                ar_b8,      // Read s8 elements from N8, one byte each.
     input  logic [1023:0]       ar_data,
-    output logic                aw_en,      // 활성값 쓰기: aw_addr부터 s16 aw_len개(사상은 P개, 나머지는 하나)
+    output logic                aw_en,      // Activation write: aw_len s16 values from aw_addr (P for projection, one otherwise).
     output logic [23:0]         aw_addr,
     output logic [6:0]          aw_len,
     output logic                aw_b8,
     output logic [16*P-1:0]     aw_data,
-    output logic                wr_en,      // 가중치 읽기: 바이트 주소부터 s8 16개
+    output logic                wr_en,      // Weight read: 16 s8 values from a byte address.
     output logic [23:0]         wr_addr,
     input  logic [127:0]        wr_data,
-    output logic                cr_en,      // 계수 읽기: 128비트 낱말 하나
+    output logic                cr_en,      // Coefficient read: one 128-bit word.
     output logic [19:0]         cr_addr,
     input  logic [127:0]        cr_data,
-    output logic                sr_en,      // 점수 읽기와 쓰기: s48 하나(줄 하나의 점수 버퍼)
+    output logic                sr_en,      // Score read and write: one s48 value in the row score buffer.
     output logic [9:0]          sr_addr,
     input  logic signed [47:0]  sr_data,
     output logic                sw_en,
     output logic [9:0]          sw_addr,
     output logic signed [47:0]  sw_data
 );
-    // 상수 표의 낱말 번호
+    // Header word indices.
     localparam int HL = 0, HH = 1, HNH = 2, HI = 3, HR = 4, HNORM = 5;
     localparam int CQB = 6, CQM = 7, COB = 8, COM = 9, CIB = 10, CIM = 11, CMB = 12, CMM = 13;
     localparam int CN1 = 14, CE1 = 15, CN2 = 16, CE2 = 17, CGAIN = 18, CADD1 = 19, CADD2 = 20, CGATE = 21;
@@ -64,7 +64,7 @@ module layer #(
     kind_t       kind_q;
     logic [3:0]  pass_q;
     logic [23:0] hdr_q [NHDR];
-    logic [12:0] k_q;                       // 이 단계의 요청 번호
+    logic [12:0] k_q;                       // Request index within the current phase.
     logic [9:0]  t_q, i_q, lo_q, hi_q, n_q, sk_q, scnt_q;
     logic [11:0] j_q, ocnt_q;
     logic [10:0] e_q;
@@ -74,19 +74,19 @@ module layer #(
     logic [11:0] in_w_q, out_w_q, nout_q, width_q;
     logic [6:0]  groups_q, lin_n_q;
 
-    // 요청에 붙인 꼬리표와 한 클록 뒤 응답의 꼬리표
+    // Request tags and the corresponding one-cycle response tags.
     atag_t       areq_q, atag_q;
     ctag_t       creq_q, ctag_q;
     logic [12:0] aridx_q, aidx_q, cridx_q, cidx_q;
-    logic [9:0]  artok_q, atok_q;           // 사상의 묶음이 어느 토큰의 것인지(그 토큰의 밀기)
-    logic        dyn_q;                     // 이 사상이 s8 줄을 쓴다
+    logic [9:0]  artok_q, atok_q;           // Projection chunk's token index, for that token's shift.
+    logic        dyn_q;                     // This projection uses s8 lanes.
     logic [3:0]  sh_q [MAXL];
     logic        arfirst_q, afirst_q, wreq_q, wtag_q, sreq_q, stag_q, srfirst_q, sfirst_q;
-    logic [10:0] wridx_q, widx_q;         // 줄 x ROWG + 묶음
-    logic [4:0]  pl_q;                      // 가중치를 싣는 줄
+    logic [10:0] wridx_q, widx_q;         // lane × ROWG + block.
+    logic [4:0]  pl_q;                      // Lane receiving weights.
     logic [23:0] wline_q;
 
-    // 상수 표에서 읽은 크기
+    // Dimensions read from the header.
     logic [9:0]  cL, cNH;
     logic [11:0] cH, cI;
     logic [9:0]  cR;
@@ -96,9 +96,9 @@ module layer #(
     assign cI  = hdr_q[HI][11:0];
     assign cR  = hdr_q[HR][9:0];
 
-    // 연산 모듈
-    logic [255:0] row_q [P*ROWG];           // 줄마다 가중치 한 줄(s8을 s16으로 부호 확장). 첫 줄의 앞 네 칸은 주의에서 질의 한 헤드(s16 64개)
-    logic [1023:0] bufa_q, bufb_q;          // 원소별 연산의 두 입력 조각(64개씩)
+    // Compute modules.
+    logic [255:0] row_q [P*ROWG];           // One sign-extended s8 weight row per lane. The first four blocks of lane 0 hold one query head (64 s16) during attention.
+    logic [1023:0] bufa_q, bufb_q;          // Two 64-value chunks for elementwise operations.
     logic signed [47:0] bias_q [P];
     logic [39:0] mult_q [P];
     logic [30:0] eps_q, ma_q, mb_q;
@@ -116,7 +116,7 @@ module layer #(
                                .acc_q(lin_acc[p]), .accv_q(lin_accv[p]), .y_q(lin_y[16*p +: 16]), .done_q(lin_done[p]));
     end
 
-    // s8 줄: 활성값과 가중치는 16비트 칸의 아래 바이트다
+    // s8 lanes use the low byte of each 16-bit activation and weight slot.
     logic [127:0] x8;
     logic [P-1:0] lin8_done;
     logic [16*P-1:0] lin8_y;
@@ -166,12 +166,12 @@ module layer #(
     weighted_values mix (.clk(clk), .rst(rst), .start(stag_q && sfirst_q), .n(n_q), .gain(gain_q), .score(sr_data), .v(ar_data),
                          .we(ctag_q == C_EXP), .waddr(cidx_q), .wdata(cr_data[16:0]), .y_q(wv_y), .yv_q(wv_yv), .done_q(wv_done));
 
-    // 원소별 연산에 넣은 원소의 표시(회전 위치와 남김은 2클록, GeGLU는 5클록 뒤에 나온다)
+    // Track valid elementwise inputs. RoPE and residuals take 2 cycles, and GeGLU takes 5.
     logic        feed;
     logic [4:0]  ev_q;
     assign feed = (kind_q == K_ROPE && ctag_q == C_ROPE) || ((kind_q == K_RES || kind_q == K_GEGLU) && sub_q == U_ERUN);
 
-    // 응답 받기
+    // Receive responses.
     always_ff @(posedge clk) begin
         atag_q <= areq_q; aidx_q <= aridx_q; afirst_q <= arfirst_q; atok_q <= artok_q;
         ctag_q <= creq_q; cidx_q <= cridx_q;
@@ -192,7 +192,7 @@ module layer #(
         if (atag_q == A_BUFB) bufb_q <= ar_data;
     end
 
-    // 쓰기: 단계의 종류에 따라 한 곳에서 나온 값을 oaddr_q부터 차례로 쓴다
+    // Select the phase output and write sequentially from oaddr_q.
     logic        wr_out;
     logic signed [15:0] out_y;
     assign wr_out = kind_q == K_LIN ? (dyn_q ? lin8_done[0] : lin_done[0]) : kind_q == K_DYN ? ds_yv : kind_q == K_NORM ? ln_yv : kind_q == K_ATT ? wv_yv
@@ -200,9 +200,9 @@ module layer #(
     assign out_y  = kind_q == K_DYN ? 16'(ds_y) : kind_q == K_NORM ? ln_y : kind_q == K_ATT ? wv_y
                   : kind_q == K_GEGLU ? glu_y : kind_q == K_RES ? res_y : rot_y;
 
-    // 창: 반경 0이면 전역
+    // Window radius 0 selects global attention.
     logic        slide;
-    assign slide = cR != 0 && i_q + 10'd1 > cR;   // 다음 질의에서 창의 앞이 한 칸 민다
+    assign slide = cR != 0 && i_q + 10'd1 > cR;   // Advance the leading edge by one for the next query.
 
     always_ff @(posedge clk) begin
         ar_en <= 1'b0; ar_b8 <= 1'b0; cr_en <= 1'b0; wr_en <= 1'b0; sr_en <= 1'b0; aw_en <= 1'b0; sw_en <= 1'b0;
@@ -225,7 +225,7 @@ module layer #(
                 if (k_q == 13'(NHDR - 1)) begin sub_q <= U_NEXT; k_q <= 0; pass_q <= 0; end
                 else k_q <= k_q + 13'd1;
             end
-            U_NEXT:                          // 앞 단계의 마지막 응답이 닿을 때까지 두 클록 쉰다
+            U_NEXT:                          // Wait two cycles for the previous phase's last response.
                 if (k_q == 13'd2) begin sub_q <= U_SETUP; k_q <= 0; end
                 else k_q <= k_q + 13'd1;
             U_SETUP: begin
@@ -270,7 +270,7 @@ module layer #(
                 endcase
             end
 
-            // 표 싣기: GELU 1025칸, 지수 4097칸
+            // Load 1025 GELU entries and 4097 exponent entries.
             U_TABG: begin
                 cr_en <= 1'b1; cr_addr <= hdr_q[CGELU][19:0] + 20'(k_q); creq_q <= C_GELU; cridx_q <= k_q;
                 if (k_q == 13'd1024) begin sub_q <= U_TABE; k_q <= 0; end else k_q <= k_q + 13'd1;
@@ -280,7 +280,7 @@ module layer #(
                 if (k_q == 13'd4096) begin sub_q <= U_NEXT; k_q <= 0; pass_q <= pass_q + 4'd1; end else k_q <= k_q + 13'd1;
             end
 
-            // 사상: 출력 채널 P개마다 편향과 배율 P쌍, 가중치 P줄을 읽고 토큰 L개를 흘린다
+            // For every P output channels, read P bias/scale pairs and P weight rows, then stream L tokens.
             U_LCOEF: begin
                 cr_en <= 1'b1; cridx_q <= 13'(k_q % 13'(P));
                 if (k_q < 13'(P)) begin cr_addr <= cba_q + 20'(j_q) + 20'(k_q); creq_q <= C_BIAS; end
@@ -311,7 +311,7 @@ module layer #(
                     else begin j_q <= j_q + 12'(P); wrow_q <= wline_q; sub_q <= U_LCOEF; k_q <= 0; end
                 end
 
-            // 정규화: 토큰마다 행을 두 번 흘린다
+            // Stream each token row twice for normalization.
             U_NEPS: begin
                 cr_en <= 1'b1; cr_addr <= cbb_q; creq_q <= C_EPS;
                 sub_q <= U_NP1; k_q <= 0; t_q <= 0; arow_q <= src_q; oaddr_q <= dst_q; ocnt_q <= 0;
@@ -333,7 +333,7 @@ module layer #(
                     else begin t_q <= t_q + 10'd1; arow_q <= arow_q + 24'(cH); sub_q <= U_NP1; end
                 end
 
-            // 회전 위치: 토큰마다 질의와 키의 헤드 조각(64개)을 읽어 제자리에 돌려 쓴다
+            // Read each 64-value query and key head slice, rotate, and write back in place.
             U_RREAD: begin
                 ar_en <= 1'b1; ar_addr <= sbase_q; ar_len <= 7'd64; areq_q <= A_BUFA;
                 oaddr_q <= sbase_q; ocnt_q <= 0; k_q <= 0; sub_q <= U_RRUN;
@@ -352,7 +352,7 @@ module layer #(
                     end else begin sl_q <= sl_q + 6'd1; sbase_q <= sbase_q + 24'd64; end
                 end
 
-            // 주의: 헤드마다, 질의마다 점수를 줄 버퍼에 쓰고, 두 번 흘려 문맥 64개를 낸다
+            // For each head and query, buffer scores and stream them twice to produce 64 context values.
             U_AGAIN: begin
                 cr_en <= 1'b1; cr_addr <= hdr_q[CGAIN][19:0] + 20'(h_q); creq_q <= C_GAIN;
                 i_q <= 0; lo_q <= 0; hi_q <= (cR == 0 || cR + 10'd1 > cL) ? cL : cR + 10'd1;
@@ -374,7 +374,7 @@ module layer #(
             end
             U_ASC: if (scnt_q == n_q) begin sub_q <= U_AWV; e_q <= 0; sk_q <= 0; vaddr_q <= vlo_q; oaddr_q <= ctxb_q; ocnt_q <= 0; end
             U_AWV: begin
-                // 첫 흘림 e < n, 둘째 흘림 n <= e < 2n. 값 행은 그 점수보다 5클록 늦게 닿도록 e = n + 5 + 키에서 읽는다.
+                // Pass 1 is e < n. Pass 2 is n <= e < 2n. Read the value row at e = n + 5 + key so it arrives 5 cycles after its score.
                 if (e_q < 11'(2 * n_q)) begin
                     sr_en <= 1'b1; sr_addr <= sk_q; sreq_q <= 1'b1; srfirst_q <= e_q == 0;
                     sk_q <= sk_q + 10'd1 == n_q ? 10'd0 : sk_q + 10'd1;
@@ -397,7 +397,7 @@ module layer #(
                     end
                 end
 
-            // 원소별(남김 더하기, GeGLU): 배율을 읽고, 토큰마다 64개 조각 둘을 읽어 하나씩 넣는다
+            // For residual adds and GeGLU, read scales and two 64-value chunks per token, then feed one element at a time.
             U_EMUL: begin
                 cr_en <= 1'b1; cr_addr <= cba_q + 20'(k_q);
                 creq_q <= kind_q == K_GEGLU ? C_GATE : k_q == 0 ? C_MA : C_MB;
@@ -405,7 +405,7 @@ module layer #(
                     sub_q <= U_EREAD; k_q <= 0; t_q <= 0; j_q <= 0; arow_q <= src_q; rbase_q <= src2_q; oaddr_q <= dst_q;
                 end else k_q <= k_q + 13'd1;
             end
-            U_EREAD: begin                   // 0: 첫 조각, 1: 둘째 조각, 2·3: 둘째 조각이 버퍼에 닿기를 기다린다
+            U_EREAD: begin                   // 0: first chunk. 1: second chunk. 2–3: wait for the second chunk to reach its buffer.
                 if (k_q == 0) begin ar_en <= 1'b1; ar_addr <= arow_q; ar_len <= 7'd64; areq_q <= A_BUFA; end
                 if (k_q == 1) begin ar_en <= 1'b1; ar_addr <= rbase_q; ar_len <= 7'd64; areq_q <= A_BUFB; end
                 if (k_q == 13'd3) begin sub_q <= U_ERUN; k_q <= 0; ocnt_q <= 0; end else k_q <= k_q + 13'd1;
@@ -416,7 +416,7 @@ module layer #(
                     sub_q <= U_EREAD; k_q <= 0;
                     if (j_q == (width_q >> 6) - 12'd1) begin
                         j_q <= 0;
-                        // GeGLU는 한 토큰의 행이 두 절반(폭 2I)이라 행 끝에서 반 행을 건넌다
+                        // A GeGLU row has two halves (width 2I). Skip one half at the row boundary.
                         arow_q <= arow_q + 24'd64 + (kind_q == K_GEGLU ? 24'(cI) : 24'd0);
                         rbase_q <= rbase_q + 24'd64 + (kind_q == K_GEGLU ? 24'(cI) : 24'd0);
                         if (t_q == cL - 10'd1) begin sub_q <= U_NEXT; pass_q <= pass_q + 4'd1; end
@@ -424,7 +424,7 @@ module layer #(
                     end else begin j_q <= j_q + 12'd1; arow_q <= arow_q + 24'd64; rbase_q <= rbase_q + 24'd64; end
                 end
 
-            // 토큰마다 밀기: 행을 두 번 흘려 밀기를 sh_q에 담고 s8 행을 N8 자리에 쓴다
+            // Stream the row twice, store its shift in sh_q, and write the s8 row to N8.
             U_DP1: begin
                 ar_en <= 1'b1; ar_addr <= arow_q + 24'(k_q); ar_len <= 7'd1; areq_q <= A_D1; arfirst_q <= k_q == 0;
                 if (k_q == 13'(width_q) - 13'd1) begin sub_q <= U_DWAIT; k_q <= 0; end else k_q <= k_q + 13'd1;

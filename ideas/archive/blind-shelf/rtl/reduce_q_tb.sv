@@ -1,12 +1,12 @@
-// reduce_q의 시험대. reduce_q_vec.py가 쓴 정답(x % q)을 한 클록에 하나씩 흘려 대조하고 지연을 센다.
-// 찍는 글은 영문이다: 게이트가 vvp 출력을 시스템 인코딩으로 읽으므로 한글을 찍으면 게이트가 깨질 수 있다.
+// Stream one x % q golden vector per cycle from reduce_q_vec.py through reduce_q. Compare outputs and count latency.
+// English output because the gate decodes vvp with system encoding.
 module reduce_q_tb;
-    localparam int ROW = 3;           // 벡터 한 줄: 법 고르기 x x % q
-    localparam int CAP = 1 << 16;     // 읽을 수 있는 낱말 수의 상한
-    localparam int MAX_LATENCY = 8;   // 이만큼 기다려도 정답이 안 나오면 출력이 오지 않는 것으로 본다
+    localparam int ROW = 3;           // Vector fields: modulus selector, x, x % q.
+    localparam int CAP = 1 << 16;     // Maximum number of words to read.
+    localparam int MAX_LATENCY = 8;   // Treat a missing expected output after this many cycles as a failure.
 
-    logic [31:0] head [0:3];          // Q1 Q2 MU 벡터 개수
-    logic [63:0] mem [0:CAP-1];       // x가 56비트라 64비트로 받는다
+    logic [31:0] head [0:3];          // Q1, Q2, MU, and vector count.
+    logic [63:0] mem [0:CAP-1];       // Use 64-bit words for the 56-bit x.
     logic        clk = 1'b0;
     logic        sel;
     logic [55:0] x;

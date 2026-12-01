@@ -1,12 +1,12 @@
-"""서재를 훑는 칩의 곱하고 더하는 줄이 계수 하나에 하는 일. 그 줄의 정답이다.
+"""Golden model for one coefficient's multiply-accumulate in the chip shelf scan.
 
-변환된 서재 값 b와 질의 값 a를 곱해 누산기에 더한다. 공개 구현 spiral-rs의 multiply_reg_by_database는
-곱을 줄이지 않고 128비트 누산기에 DIM0개 쌓은 뒤 한 번만 법 q로 줄인다. 여기서는 더할 때마다 완전히 줄인다.
-나머지 셈이라 마지막 값이 같고, 시험이 공개 구현의 출력과 대조해 그것을 보인다.
-정답을 정하는 코드이고 상수 시간 실행 같은 부채널 방어는 하지 않는다.
+Multiply transformed shelf value b by query value a and add to the accumulator. spiral-rs multiply_reg_by_database
+accumulates DIM0 unreduced products in 128 bits and reduces once modulo q. Here each addition reduces fully.
+Modular arithmetic gives the same result. Tests compare with the published implementation.
+This is the golden model. It omits side-channel defenses such as constant-time execution.
 """
 
 
 def mul_add(acc, a, b, q):
-    """누산기 acc에 a * b를 더해 법 q로 줄인다. 값은 모두 [0, q)."""
+    """Add a * b to acc and reduce modulo q. All values are in [0, q)."""
     return (acc + a * b) % q

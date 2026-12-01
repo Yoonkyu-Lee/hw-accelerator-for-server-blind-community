@@ -1,22 +1,22 @@
-// 곱 하나(x < q^2)를 법 q로 완전히 줄인다. 나비와 곱하고 더하는 줄이 함께 쓴다.
-// 정답 함수가 model/에 없다(model/은 %를 쓴다). 그래서 reduce_q_vec.py가 x % q를 바로 계산해 시험대가 대조한다.
-// Q1 = 2^28 - 2^16 + 1: 2^28 ≡ 2^16 - 1이라 위 비트를 (H << 16) - H로 세 번 접고 한 번 뺀다(접은 값 < 2 Q1).
-// Q2 = 119 * 2^21 + 1: 접기에 맞지 않아 Barrett(HAC 14.42, b = 2, k = 28)로 몫을 어림하고 한 번 뺀다.
-//   x < Q2^2에서 몫 어림의 오차는 최대 1이라 r < 2 Q2다(측정: x >> 27의 모든 값을 전수 계산, 일반 상한인 2는 나오지 않는다).
-// 두 축약을 함께 두고 sel로 고른다. 법이 줄마다 고정되면(결정 36) 합성에서 쓰지 않는 쪽이 지워진다.
-// 단: 출력 레지스터 하나. 앞에 곱셈의 레지스터가 있다고 보고, 축약 하나가 한 클록이다(접기 4.0 ns, Barrett 3.4 ns, 추정: Yosys, Nangate45, 배선 없음).
+// Fully reduce one product x < q^2 modulo q. Shared by the butterfly and the MAC lane.
+// The model uses %. reduce_q_vec.py computes x % q directly for the testbench.
+// Q1 = 2^28 - 2^16 + 1: 2^28 ≡ 2^16 - 1, so fold high bits as (H << 16) - H three times and subtract once. The folded value is below 2 Q1.
+// Q2 = 119 * 2^21 + 1 does not suit folding. Estimate the quotient by Barrett reduction (HAC 14.42, b=2, k=28) and subtract once.
+// For x < Q2^2 the quotient estimate is off by at most 1, so r < 2 Q2. Exhaustive check over x >> 27 (measured) never reaches the general bound 2.
+// sel chooses the reduction. A modulus fixed per lane (decision 36) lets synthesis remove the unused logic.
+// One output register. With a registered product upstream, reduction takes one cycle (folding 4.0 ns, Barrett 3.4 ns, estimated with Yosys/Nangate45, no routing).
 module reduce_q (
     input  logic        clk,
-    input  logic        sel,      // 법 고르기: 0이면 Q1, 1이면 Q2 (params.MODULI의 차례)
-    input  logic [55:0] x,        // x < q^2 이라고 믿는다 (법보다 작은 두 값의 곱). 시험은 q^2 - 1까지 넣는다
+    input  logic        sel,      // Modulus: 0 for Q1, 1 for Q2, in params.MODULI order.
+    input  logic [55:0] x,        // Assume x < q^2 as a product of residues. Tests include q^2 - 1.
     output logic [27:0] y_q       // x mod q
 );
-    // 시험대가 Q1, Q2를 params.py와 대조하고, MU는 vec이 params.Q2로 계산한 값과 대조한다.
+    // The testbench checks Q1 and Q2 against params.py and MU against the vector generator's value from params.Q2.
     localparam logic [27:0] Q1 = 28'd268369921;
     localparam logic [27:0] Q2 = 28'd249561089;
     localparam logic [28:0] MU = 29'd288737296;   // floor(2^56 / Q2)
 
-    // Q1: 접을 때마다 폭이 45, 34, 29비트로 준다(28 + 16 + 1, 28 + 5 + 1, 28 + 1. 어림).
+    // Q1: folding reduces widths to 45, 34, and 29 bits (28 + 16 + 1, 28 + 5 + 1, 28 + 1, rough).
     logic [44:0] f1;
     logic [33:0] f2;
     logic [28:0] f3;
@@ -26,7 +26,7 @@ module reduce_q (
     assign f3 = 29'(f2[27:0]) + (29'(f2[33:28]) << 16) - 29'(f2[33:28]);
     assign y1 = f3 >= 29'(Q1) ? 28'(f3 - 29'(Q1)) : f3[27:0];
 
-    // Q2: 몫 어림 q3 = ((x >> 27) * MU) >> 29. 나머지 r < 2 Q2 < 2^29라 아래 29비트만 계산한다.
+    // Q2: quotient estimate q3 = ((x >> 27) * MU) >> 29. Compute just the low 29 bits since r < 2 Q2 < 2^29.
     logic [57:0] p;
     logic [28:0] r;
     logic [27:0] y2;

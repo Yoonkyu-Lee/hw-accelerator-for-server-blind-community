@@ -1,8 +1,8 @@
-"""첫 관문의 ModernBERT를 기존 MiniLM 칩과 같은 예산의 재설계에서 비교한다.
-결정 122의 동적 칩과 지도에 쓰는 수치는 dynamic_sizing.py에서 낸다.
-실행: python ideas/dig/emu/chip_medium.py --trial --out work/중간사양
-가정: s8 선형 연산은 같은 줄에서 실행한다. RoPE·GeGLU·평균 모으기는 후처리 단가를 빌린다.
-가정: 고정 칩의 중간값이 넘치면 층마다 초과량을 외부 메모리에 한 번 쓰고 한 번 읽는다.
+"""Compare the first gate's ModernBERT with a redesign that uses the existing MiniLM chip's budget.
+dynamic_sizing.py supplies the dynamic chip and resolution map numbers from decision 122.
+Run: python ideas/dig/emu/chip_medium.py --trial --out work/중간사양
+Assumed: s8 linear operations use the same lane. RoPE, GeGLU, and mean pooling use the post-processing cost.
+Assumed: when scratch values spill on the fixed chip, write and read the excess once per layer in external memory.
 """
 import argparse
 from collections import Counter
@@ -23,13 +23,13 @@ from params import (
 )
 from precision import narrow_norm
 
-ARCH_SOURCE = "Transformers v4.48.0 ModernBERT 및 첫 관문의 배포 설정 https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base"
+ARCH_SOURCE = "Transformers v4.48.0 ModernBERT and the first gate's deployed configuration https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base"
 FIELDS = ("design", "model") + POINT_FIELDS + ("external_bytes_pair", "external_share", "external_j_share", "bandwidth_pairs_s")
 MODERN_WORK_FIELDS = WORK_FIELDS + ("rotary_products", "gate_products")
 PRECISION_MAC_FIELDS = ("precision", "reference", "length", "mac_8x8", "mac_16x8", "mac_16x16",
                         "qk_s16xs16", "av_u16xs16", "qk_s8xs8", "av_u16xs8",
                         "gate_8x8", "gate_16x16", "rotary_16x16", "kind", "source")
-SRAM_BANK_BYTES = 128*1024  # 가정: 재설계에서 시험할 중간값 저장 공간의 간격.
+SRAM_BANK_BYTES = 128*1024  # Assumed step size for scratch storage in the redesign search.
 
 
 def key_widths(length, layer):
@@ -39,7 +39,7 @@ def key_widths(length, layer):
 
 @lru_cache
 def modern_workload(length):
-    """제한된 창은 실제 점 쌍만 센다. 평균 모으기는 마지막 층의 모든 토큰을 쓴다."""
+    """Count only actual score pairs within the limited window. Mean pooling uses every final-layer token."""
     d, f, h = MODERN_HIDDEN, MODERN_INTERMEDIATE, MODERN_HEADS
     a, r, s = ACT_BITS//8, RESIDUAL_BITS//8, ACC_BITS//8
     norm_coeff = (d+1)*s
@@ -59,7 +59,7 @@ def modern_workload(length):
         widths = key_widths(length, layer)
         logits = sum(widths)
         norm_count = 1 if layer == 0 else 2
-        # RoPE의 cos/sin은 위치·헤드 폭마다 s16 한 벌을 만들고 모든 헤드가 함께 쓴다고 둔다.
+        # Assume one s16 RoPE cos/sin table per position and head width, shared by all heads.
         rope = length*(d//h)*r
         main = length*d*a
         scores = logits*(s+a)+length*s
@@ -74,9 +74,9 @@ def modern_workload(length):
                         attention_macs=2*logits*d, attention_heads=h, lookup_values=length*f, softmax_rows=h*length,
                         softmax_values=h*logits, softmax_widths=tuple((w,n*h) for w,n in Counter(widths).items()),
                         rotary_products=4*length*d, gate_products=length*f,
-                        # 사상 재양자화, RoPE, 잔차, 문맥 나눗셈과 GeGLU 곱.
+                        # Projection requantization, RoPE, residuals, context division, and GeGLU multiplication.
                         post_values=length*(10*d+3*f)+h*logits, requant_values=length*(5*d+2*f)))
-    # 마지막 LayerNorm과 평균, 분류 머리의 Linear–GELU–LayerNorm–Linear.
+    # Final LayerNorm and mean, then Linear–GELU–LayerNorm–Linear in the classifier head.
     rows.append(row("score", length+1, (d*d+d)*a+(d+2)*s+2*norm_coeff+activation_table,
                     length*d*(a+r), 2*length*d*(a+r)+4*d*a, query_rows=1,
                     dense_macs=(d*d,d), lookup_values=d, post_values=(length+1)*d+1, requant_values=d))
@@ -89,12 +89,12 @@ def matrix_weight_bytes():
 
 
 def precision_macs(length):
-    """사상과 주의의 내적 항을 폭별로 센다. 넓은 줄의 에너지 숫자는 여기서 환산하지 않는다."""
+    """Count projection and attention dot-product terms by width. Wide-lane energy is out of scope here."""
     rows=modern_workload(length)
     dense=sum(sum(row["dense_macs"]) for row in rows)
     attention=sum(row["attention_macs"] for row in rows)
     output=MODERN_LAYERS*length*MODERN_HIDDEN**2
-    source="model/precision.py의 사상 입력 폭과 배포 주의 창"
+    source="projection input widths and deployed attention window from model/precision.py"
     for mode,m8,m16,mwide in (("s8",dense+attention,0,0),
                               ("attention16",dense-output,output,attention),
                               ("all16",0,dense,attention)):
@@ -110,7 +110,7 @@ def precision_macs(length):
 
 
 def mixed_macs(length, groups, *, dynamic_inputs=()):
-    """정적 Q·K·V는 RoPE 뒤에 줄인다. 문맥과 주의 출력 사상 사이에는 s16을 쓴다."""
+    """Narrow static Q, K, and V after RoPE. Keep s16 between context and the attention output projection."""
     rows = modern_workload(length)
     dense = sum(sum(row["dense_macs"]) for row in rows)
     dense8 = 0
@@ -138,7 +138,7 @@ def mixed_macs(length, groups, *, dynamic_inputs=()):
 
 
 def minimum_sram(length):
-    # 가정: s16 남김과 K·V는 SRAM에 둔다. Q·문맥은 행 단위로 흘리거나 초과분을 외부에 둔다.
+    # Assumed: s16 residuals, K, and V stay in SRAM. Stream Q and context a row at a time or spill the excess.
     a,r = ACT_BITS//8,RESIDUAL_BITS//8
     return length*((2*a+r)*MODERN_HIDDEN+(MODERN_HIDDEN//MODERN_HEADS)*r)
 
@@ -160,18 +160,18 @@ def fixed_grades(small, values):
             continue
         scratch = max(r["scratch_bytes"] for r in baseline)
         n = original["lanes"]
-        # 이미 작은 모형용으로 정한 줄·SRAM을 쓰고, 투입 묶음은 원래 후보 수까지 고른다.
+        # Reuse the small model's lanes and SRAM. Try input batches up to the original candidate count.
         candidates = [tuple(point(length,n,b,values,modern_workload,scratch) for length in MAP_LENGTHS)
                       for b in range(1,original["batch"]+1)
                       if b*max(minimum_sram(length) for length in MAP_LENGTHS) <= scratch]
-        fits = [p for p in candidates if limit(p,base["budget_w"],base["area_limit_mm2"],"면적") == "허용"]
+        fits = [p for p in candidates if limit(p,base["budget_w"],base["area_limit_mm2"],"area") == "fits"]
         if not fits:
             for length in MAP_LENGTHS:
-                yield dict(base,length=length,kind=UNKNOWN,source="고정 칩에서 최소 SRAM 또는 전력·면적 한도를 맞춘 묶음이 없음")
+                yield dict(base,length=length,kind=UNKNOWN,source="no batch meets minimum SRAM or power and area limits on the fixed chip")
             continue
         for p in max(fits,key=lambda group:min(row["pairs_s"] for row in group)):
             yield dict(base, **p, kind=ROUGH,
-                       source=f"{MODERN_MODEL} 모형 환산, MiniLM의 줄·SRAM 재사용 및 초과량 외부 왕복")
+                       source=f"{MODERN_MODEL} model estimate reusing MiniLM lanes and SRAM, with external spill traffic")
 
 
 def summarize(design, rows, values):
@@ -201,7 +201,7 @@ def main():
     sizes = {row["scratch_reserved_bytes"] for row in baseline if "lanes" in row}
     resized = choose(entries,args.power_w,args.area_mm2,modern_workload,MODERN_MODEL,
                      lambda batch,full:sram_choices(batch,full,sizes))
-    comparison = list(summarize("MiniLM 고정",fixed,values)) + list(summarize("중간 재설계",resized,values))
+    comparison = list(summarize("Fixed MiniLM",fixed,values)) + list(summarize("Medium redesign",resized,values))
     args.out.mkdir(parents=True,exist_ok=True)
     write_rows(args.out/"medium_sizing.csv",FIELDS,comparison)
     write_rows(args.out/"medium_workload.csv",MODERN_WORK_FIELDS,(
@@ -210,17 +210,17 @@ def main():
     ))
     write_rows(args.out/"medium_precision_macs.csv",PRECISION_MAC_FIELDS,
                (row for length in MAP_LENGTHS for row in precision_macs(length)))
-    print(f"{MODERN_MODEL}의 s8 줄 사양 어림. 전체 s8 가중치 행렬 {matrix_weight_bytes()/10**6:.2f} MB.")
+    print(f"{MODERN_MODEL} s8 lane sizing (rough). Total s8 weight matrices: {matrix_weight_bytes()/10**6:.2f} MB.")
     for row in comparison:
-        name = f'{row["design"]} · {row["device"]} · {row["length"]}토큰 · {row["kind"]}'
+        name = f'{row["design"]} · {row["device"]} · {row["length"]} tokens · {row["kind"]}'
         if "pairs_s" not in row:
             print(f'{name} | {row["source"]}')
             continue
-        print(f'{name} | 줄 {row["lanes"]:,}, 후보 {row["batch"]} | {row["pairs_s"]:.2f}쌍/초 '
-              f'| {row["j_pair"]*1000:.2f} mJ/쌍 | {row["watts"]:.3f} W | {row["area_mm2"]:.2f} mm² '
+        print(f'{name} | lanes {row["lanes"]:,}, candidates {row["batch"]} | {row["pairs_s"]:.2f} pairs/s '
+              f'| {row["j_pair"]*1000:.2f} mJ/pair | {row["watts"]:.3f} W | {row["area_mm2"]:.2f} mm² '
               f'| SRAM {row["scratch_reserved_bytes"]/1024:,.0f} KiB '
-              f'| 외부 {row["external_bytes_pair"]/10**6:.2f} MB/쌍, 시간 {row["external_share"]:.1%}, '
-              f'에너지 {row["external_j_share"]:.1%} | 가장 느린 몫 {row["time_bound"]}')
+              f'| external {row["external_bytes_pair"]/10**6:.2f} MB/pair, time {row["external_share"]:.1%}, '
+              f'energy {row["external_j_share"]:.1%} | bottleneck {row["time_bound"]}')
 
 
 if __name__ == "__main__":

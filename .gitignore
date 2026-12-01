@@ -1,6 +1,9 @@
-# 지시문, 보고, 측정 원본, 시뮬레이션 산출물. 지워도 다시 만들 수 있다.
+# Instructions, reports, raw measurements, and simulation outputs can be regenerated.
 work/
 __pycache__/
 target/
-# 사용자가 넣어 둔 참고 자료. 저장소에는 올리지 않는다.
+# User-supplied reference material is not committed.
 curation/
+/AGENTS.md
+/CLAUDE.md
+/남은일.md

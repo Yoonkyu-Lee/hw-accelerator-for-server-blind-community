@@ -1,19 +1,19 @@
-//! 범용 프로세서 기준선: 서재 크기를 바꿔 가며 눈 가리고 조각 하나를 꺼내는 데 걸리는 시간을 잰다.
-//! 쓰는 법: shelf-bench <서재 크기 지수...>   (조각 수 = 2^(9+지수), 조각 하나는 32 KiB)
-//! 답이 맞는지도 확인한다. 틀린 답을 낸 구성의 시간은 의미가 없다.
+//! CPU baseline: time private retrieval of one fragment across shelf sizes.
+//! Usage: shelf-bench <shelf size exponents...>   (2^(9+exponent) fragments, 32 KiB each)
+//! Verify results as well. A configuration's timing is meaningful only with correct answers.
 use spiral_rs::arith::log2_ceil;
 use spiral_rs::client::Client;
 use spiral_rs::server::{generate_random_db_and_get_item, process_query};
 use spiral_rs::util::params_from_json;
 use std::time::Instant;
 
-/// 조각 하나의 크기. spiral-rs 저자의 시험이 쓰는 구성에서 가져왔다.
+/// Fragment size from a spiral-rs author's test configuration.
 const ITEM_BYTES: usize = 32768;
-/// 한 구성을 몇 번 재는가. 가장 빠른 값을 쓴다.
+/// Repetitions per configuration. Use the fastest result.
 const RUNS: usize = 3;
 
 fn main() {
-    let exps: Vec<usize> = std::env::args().skip(1).map(|a| a.parse().expect("지수는 정수")).collect();
+    let exps: Vec<usize> = std::env::args().skip(1).map(|a| a.parse().expect("exponent must be an integer")).collect();
     println!("items,item_bytes,shelf_mib,shelf_ram_mib,keys_bytes,query_bytes,response_bytes,best_s,mib_per_s,correct");
     for nu_2 in exps {
         let cfg = format!(

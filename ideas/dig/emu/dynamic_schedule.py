@@ -1,7 +1,7 @@
-"""Icarus 층 실행의 단계별 사이클과 메모리 트래픽을 토큰 수와 줄 수로 늘린다.
+"""Scale Icarus layer phase cycles and memory traffic with token count and lane count.
 
-기준은 9df6598의 실제 계수 L=16, P=16, all16 시뮬레이션이다. 동적 밀기,
-보조 회로 복제, 점수 머리와 LateOn은 단계식의 추정이다. 한 후보씩 처리한다.
+The baseline is the 9df6598 simulation with real coefficients at L=16, P=16, all16. Dynamic shifts,
+auxiliary replication, the score head, and LateOn use estimates by phase. Process one candidate at a time.
 """
 from collections import Counter
 from functools import lru_cache
@@ -14,13 +14,13 @@ from params import (
 
 H, I, HEADS = MODERN_HIDDEN, MODERN_INTERMEDIATE, MODERN_HEADS
 HEAD_WIDTH = H // HEADS
-LATEON_PROJECTIONS = ((H, 1536), (1536, H), (H, 128))  # 미리계산의 LateOn 투영 세 개.
-LATEON_QUERY_TOKENS = (32, 256)  # 미리계산의 두 질의 길이.
-VECTOR_POOL = 100  # 첫 관문의 고정 MaxSim 후보 풀.
+LATEON_PROJECTIONS = ((H, 1536), (1536, H), (H, 128))  # Three LateOn projections from the precomputation experiment.
+LATEON_QUERY_TOKENS = (32, 256)  # Two query lengths from the precomputation experiment.
+VECTOR_POOL = 100  # Fixed MaxSim candidate pool from the first gate.
 EXP = (65536 // WIDE_EXP_STEP + 1)
 GELU = (65536 // WIDE_GELU_STEP + 1)
-ANCHOR_LENGTH = 16  # 측정, rtl16/layer-real/sim16.log
-ANCHOR_LINES = CHIP_LANES  # 같은 파일의 줄 수.
+ANCHOR_LENGTH = 16  # measured, rtl16/layer-real/sim16.log
+ANCHOR_LINES = CHIP_LANES  # Lane count from the same log.
 
 
 def ceildiv(n, d):
@@ -37,8 +37,8 @@ def stage(name, cycles, *, dot=None, dot_ticks=0, post=None, post_ticks=0,
 def projection(name, tokens, inputs, outputs, lines, src, dst, *, narrow=False, score=False, pipeline=6):
     packs = ceildiv(inputs, CHIP_LANES)
     tiles = ceildiv(outputs, lines)
-    # 계수 두 개와 가중치 묶음은 직렬, 같은 활성값 입력은 한 타일에 방송한다.
-    # 추적의 타일 끝 8클록은 내적의 이전 5단과 제어 3클록이다. 새 되돌리기는 6단이다.
+    # Load two coefficients and the weight block in series. Broadcast each activation input across a tile.
+    # The trace's 8-cycle tile tail was 5 dot-product stages plus 3 control cycles. The new requantizer has 6 stages.
     weights = inputs * outputs
     out_bytes = (6 if score else 2) * tokens * outputs
     return stage(name, 4 + outputs*(packs+2) + tiles*(tokens*packs+pipeline+3),
@@ -48,13 +48,13 @@ def projection(name, tokens, inputs, outputs, lines, src, dst, *, narrow=False, 
 
 
 def norm(name, length, aux, src, dst):
-    # 행마다 2H+87클록(모듈 시험), 층 제어에서 행마다 6과 시작/끝 5 추가.
+    # The module test takes 2H+87 cycles per row. Layer control adds 6 per row and 5 for setup and finish.
     return stage(name, 5 + ceildiv(length, aux)*(2*H+93), post="norm", post_ticks=length*(2*H+87),
                  coeff=10*length*H+4, coeff_load=10*H+4, reads={src:4*length*H}, writes={dst:2*length*H})
 
 
 def narrow(name, length, width, aux, src):
-    # 독립 시험은 행당 2W+3클록. 7623274 L8/W128 층 추적은 제어 5클록/행과 전환 4까지 재현한다.
+    # The standalone test takes 2W+3 cycles per row. The 7623274 L8/W128 layer trace also includes 5 per row and 4 for transitions.
     return stage(name, 4 + ceildiv(length, aux)*(2*width+8), post="shift", post_ticks=length*(2*width+3),
                  reads={src:4*length*width}, writes={"n8":length*width})
 
@@ -63,10 +63,10 @@ def attention(length, layer, aux):
     keys = key_widths(length, layer)
     head_rows = length*HEADS
     key_rows = HEADS*sum(keys)
-    # QK와 AV를 합쳐 키당 6클록. 135는 행 제어/출력, 나머지는 머리와 단계 전환.
+    # QK and AV together take 6 cycles per key. Count 135 for row control/output and the rest for head and phase transitions.
     ticks = 6*key_rows + 135*head_rows
     parallel_ticks = max(ceildiv(ticks, aux), 6*max(keys)+135)
-    # Q·K·V는 같은 물리 버퍼, 48비트 점수는 키마다 1회 쓰고 2회 읽는다.
+    # Q, K, and V share one physical buffer. Write the 48-bit score once and read it twice per key.
     return stage("attention", 4+HEADS+parallel_ticks, dot="dot16x16",
                  dot_ticks=key_rows*(HEAD_WIDTH//CHIP_LANES)+6*head_rows,
                  post="attention", post_ticks=2*key_rows+121*head_rows,
@@ -82,14 +82,14 @@ def residual(name, length, aux, src, dst):
 
 @lru_cache
 def layer_schedule(length, layer, lines, aux=1, *, dynamic=True):
-    """layer=0은 첫 전역 층, 1은 국소 층, 3은 정규화가 있는 전역 층이다."""
+    """Layer 0 is the first global layer, 1 is local, and 3 is global with normalization."""
     before = layer != 0
     pipeline = 6 if dynamic else 5
     jobs_rotary = 2*length*HEADS
     jobs_geglu = length*I//HEAD_WIDTH
     first = "y" if before else "x"
     rows = [
-        stage("control", 45 if dynamic else 43),  # 동적 헤더에 두 낱말 추가.
+        stage("control", 45 if dynamic else 43),  # The dynamic header has two extra words.
         stage("tables", 4+EXP+GELU, load=(("attention", EXP), ("geglu", GELU)),
               coeff=(EXP+GELU)*2+(156 if dynamic else 148)),
         norm("norm1", length, aux, "x", "y") if before else stage("norm1",4),
@@ -141,7 +141,7 @@ def workload(length, lines, aux=1, *, lateon=False):
 
 
 def activation_read_requests(stage_row):
-    """SRAM에 읽기를 내는 횟수. L16 원본의 ar_en은 380,352회다."""
+    """Count SRAM read requests. The raw L16 trace shows 380,352 ar_en assertions."""
     transfers = stage_row["reads"]
     name = stage_row["stage"]
     if name=="attention":
@@ -158,7 +158,7 @@ def activation_read_requests(stage_row):
 
 
 def row_load_ticks(stage_row):
-    """한 클록에 가중치 16바이트를 싣는다. 주의의 Q도 같은 행 레지스터에 쓴다."""
+    """Load 16 weight bytes per cycle. Attention writes Q into the same row registers."""
     if stage_row["stage"]=="attention":
         q_bytes = stage_row["reads"]["qkv"]-4*HEAD_WIDTH*stage_row["score_writes"]
         return q_bytes//(2*CHIP_LANES)
@@ -166,7 +166,7 @@ def row_load_ticks(stage_row):
 
 
 def resident_fractions(length, capacity):
-    """칩 주소 배치는 쌍 전체에서 고정. 끝에 걸친 영역의 접근은 균등하다고 둔다."""
+    """The chip address map is fixed throughout the pair. Assume uniform accesses in any partly resident region."""
     sizes = dict(n8=length*max(H,I), qkv=6*length*H, x=2*length*H, ctx=2*length*H,
                  y=2*length*H, x2=2*length*H, u=4*length*I, g=2*length*I, z=2*length*H)
     fractions = {}
@@ -178,7 +178,7 @@ def resident_fractions(length, capacity):
 
 
 def lane_options():
-    # 현재 층은 마지막 타일이 차므로 폭 H를 나누는 구성만 고른다.
+    # The current layer fills the final tile, so choose only lane counts that divide width H.
     return tuple(n for n in range(1,H+1) if H%n == 0)
 
 

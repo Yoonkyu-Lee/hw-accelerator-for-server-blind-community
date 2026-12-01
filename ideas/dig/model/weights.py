@@ -1,4 +1,4 @@
-"""정수 계수 꾸러미를 표준 라이브러리로 읽는다. 넓은 배율은 little-endian s64에 담는다."""
+"""Read integer coefficient bundles using the standard library. Store wide scales as little-endian s64."""
 from json import loads
 from math import prod
 from struct import iter_unpack
@@ -6,11 +6,11 @@ from zipfile import ZipFile
 
 
 def unpack_rows(data, shape, fmt):
-    """s8/s16/s32/s64 배열을 정수 행·벡터로 읽는다."""
+    """Read s8, s16, s32, or s64 arrays as integer rows or vectors."""
     code = {"i1":"<b","i2":"<h","i4":"<i","i8":"<q"}[fmt]
     width = int(fmt[1])
     if len(shape) not in (1,2) or not all(n>0 for n in shape) or len(data) != width*prod(shape):
-        raise ValueError("저장된 배열 크기가 다르다")
+        raise ValueError("stored array has the wrong size")
     result = [n for n, in iter_unpack(code,data)]
     if len(shape) == 1:
         return result
@@ -18,11 +18,11 @@ def unpack_rows(data, shape, fmt):
 
 
 def load(path, *, unpack=unpack_rows):
-    """계수 파일의 평평한 배열과 인코더 트리를 연결한다."""
+    """Connect flat arrays from the coefficient file to the encoder tree."""
     with ZipFile(path) as bundle:
         manifest = loads(bundle.read("manifest.json"))
         if manifest["version"] != 1:
-            raise ValueError("읽을 수 없는 계수 형식이다")
+            raise ValueError("unsupported coefficient format")
 
         def resolve(item):
             if isinstance(item,list):

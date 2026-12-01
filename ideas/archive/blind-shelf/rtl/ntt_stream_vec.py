@@ -1,20 +1,20 @@
-"""ntt_stream 시험대의 정답 벡터와 회전 인자 표를 쓴다. 정답은 ntt.forward, 표는 params.PSI에서 만든다. 모두 16진수.
+"""Golden hex vectors and twiddles for ntt_stream. Use ntt.forward and params.PSI.
 
-ntt_stream_head.hex: Q1 Q2 N 법마다 다항식 수.
-ntt_stream_tw.hex: 법 차례대로 N칸씩, k칸에 psi^bitrev(k) mod q (k = 0은 쓰지 않는다).
-ntt_stream.hex: 법 차례대로, 다항식마다 입력 N칸과 출력 N칸. 시험대는 한 법의 다항식들을 쉬지 않고 이어 흘린다.
+ntt_stream_head.hex: Q1, Q2, N, polynomials per modulus.
+ntt_stream_tw.hex: N entries per modulus in order, psi^bitrev(k) mod q at k. Entry 0 is unused.
+ntt_stream.hex: N inputs and N outputs per polynomial, in modulus order. Stream consecutive polynomials without gaps.
 """
 import random
 
 import ntt
 from params import MODULI, N, PSI
 
-RANDOM_PER_MODULUS = 3  # 법마다 넣는 무작위 다항식 수
-SEED = 20261128  # 고정 시드: 돌릴 때마다 같은 벡터
+RANDOM_PER_MODULUS = 3  # Random polynomials per modulus.
+SEED = 20261128  # Fixed seed for reproducibility.
 
 
 def polys(q, rng):
-    """경계(전부 0, 첫 칸만 1, 전부 q-1)와 무작위. 무작위를 경계 사이에 두어 이어 흘릴 때 앞 다항식이 남는지 본다."""
+    """Interleave boundary cases (all zeros, first entry one, all q-1) and random cases to catch state from preceding polynomials."""
     first = [1] + [0] * (N - 1)
     rand = [[rng.randrange(q) for _ in range(N)] for _ in range(RANDOM_PER_MODULUS)]
     return [rand[0], [0] * N, rand[1], first, [q - 1] * N] + rand[2:]

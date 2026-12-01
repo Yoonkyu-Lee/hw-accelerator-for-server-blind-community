@@ -1,4 +1,4 @@
-"""Rust가 읽는 검색 벡터를 현재 Python 모델에서 다시 만들어 대조한다."""
+"""Regenerate Rust's search vector with the current Python golden model and compare bytes."""
 from pathlib import Path
 import subprocess
 import sys

@@ -1,10 +1,10 @@
-// 뒤 변환의 나비 하나(Gentleman-Sande): (u + v) mod q와 (u - v) * w mod q를 입력 세 클록 뒤에 낸다.
-// 정답은 model/ntt.py의 butterfly_gs. 시험은 옆의 butterfly_gs_tb.sv이고, intt_stream의 시험대가 inverse 전체로 한 번 더 덮는다.
-// 단 셋, 단마다 끊는 길: 더하기·빼기와 한 번 빼기 | 곱셈 | 축약(reduce_q). butterfly(앞 변환)와 지연이 같아 ntt_stage가 함께 쓴다.
+// Inverse Gentleman-Sande butterfly: output (u + v) mod q and (u - v) * w mod q after three cycles.
+// Golden model: model/ntt.py butterfly_gs. The adjacent testbench checks it directly, and intt_stream covers it again through inverse.
+// Three stages: add/subtract and one conditional subtraction, multiply, then reduce_q. It matches forward butterfly latency so ntt_stage can use either.
 module butterfly_gs (
     input  logic        clk,
-    input  logic        sel,      // 법 고르기: 0이면 Q1, 1이면 Q2 (params.MODULI의 차례)
-    input  logic [27:0] u,        // 셋 다 법보다 작다고 믿는다 (변환 안에서 도는 값)
+    input  logic        sel,      // Modulus: 0 for Q1, 1 for Q2, in params.MODULI order.
+    input  logic [27:0] u,        // All three transform inputs are assumed below the modulus.
     input  logic [27:0] v,
     input  logic [27:0] w,
     output logic [27:0] plus_q,   // (u + v) mod q

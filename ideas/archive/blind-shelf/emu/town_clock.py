@@ -1,4 +1,4 @@
-"""동네의 회선과 내주는 작업 자리를 시각 순으로 예약한다."""
+"""Reserve neighborhood links and serving slots in time order."""
 from params import TOWN_DAY_S
 
 

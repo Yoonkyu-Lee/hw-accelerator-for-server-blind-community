@@ -1,12 +1,12 @@
-// butterfly_gs의 시험대. butterfly_gs_vec.py가 쓴 정답(model/ntt.py의 butterfly_gs)을 한 클록에 하나씩 흘려 대조하고 지연을 센다.
-// 찍는 글은 영문이다: 게이트가 vvp 출력을 시스템 인코딩으로 읽으므로 한글을 찍으면 게이트가 깨질 수 있다.
+// Stream one golden vector per cycle from butterfly_gs_vec.py (model/ntt.py butterfly_gs) through butterfly_gs. Compare outputs and count latency.
+// English output because the gate decodes vvp with system encoding.
 module butterfly_gs_tb;
-    localparam int ROW = 6;           // 벡터 한 줄: 법 고르기 u v w 합 차
-    localparam int CAP = 1 << 16;     // 읽을 수 있는 낱말 수의 상한
-    localparam int MAX_LATENCY = 8;   // 이만큼 기다려도 정답이 안 나오면 출력이 오지 않는 것으로 본다
+    localparam int ROW = 6;           // Vector fields: modulus selector, u, v, w, sum, difference.
+    localparam int CAP = 1 << 16;     // Maximum number of words to read.
+    localparam int MAX_LATENCY = 8;   // Treat a missing expected output after this many cycles as a failure.
 
-    // 32비트로 받는다: params.py의 법이 28비트를 넘게 바뀌면 잘리지 않고 법 대조에서 걸린다.
-    logic [31:0] head [0:2];          // Q1 Q2 벡터 개수
+    // Keep 32 bits so a params.py modulus wider than 28 bits fails the comparison without truncation.
+    logic [31:0] head [0:2];          // Q1, Q2, and vector count.
     logic [31:0] mem [0:CAP-1];
     logic        clk = 1'b0;
     logic        sel;
@@ -39,7 +39,7 @@ module butterfly_gs_tb;
             $fatal(1, "FAIL vector count %0d is empty or exceeds the bench capacity", n);
         $readmemh("butterfly_gs.hex", mem, 0, n * ROW - 1);
 
-        // 지연 세기: 첫 벡터를 넣고 출력이 정답이 되기까지 지나간 클록을 센다.
+        // Measure cycles from the first vector to its expected output.
         @(negedge clk);
         drive(0);
         lat = 0;
@@ -49,7 +49,7 @@ module butterfly_gs_tb;
             if (lat > MAX_LATENCY) $fatal(1, "FAIL no correct output within %0d cycles", MAX_LATENCY);
         end
 
-        // 흘려 넣기: 클록마다 벡터 하나를 넣고, 센 지연만큼 뒤의 출력을 대조한다.
+        // Feed one vector per cycle and compare the output after the measured latency.
         for (int s = 0; s < n + lat; s++) begin
             @(negedge clk);
             if (s >= lat && !ok(s - lat))

@@ -1,4 +1,4 @@
-// rotary의 시험대. rotary_vec.py의 원소들을 한 클록에 하나씩 흘려 두 클록 뒤의 출력을 대조한다. 찍는 글은 영문이다.
+// Stream rotary_vec.py elements through rotary, one per cycle, and check outputs two cycles later. Output is in English.
 module rotary_tb;
     localparam int CAP = 1 << 15;
     localparam int LATENCY = 2;

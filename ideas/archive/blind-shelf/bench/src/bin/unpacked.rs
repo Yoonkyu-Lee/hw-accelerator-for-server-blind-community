@@ -1,18 +1,18 @@
-//! 서재를 부풀리지 않고 원래 크기로 둘 때 조각 하나마다 추가로 드는 일을 잰다.
-//! 공개 구현은 서재를 미리 변환(NTT)해 8배 크기로 둔다. 원래 크기로 두면 요청마다 서재 전체를 변환해야 한다.
-//! 같은 다항식을 되풀이해 변환하므로 메모리나 저장 장치에서 읽어 오는 비용은 빠진 값이다.
-//! 쓰는 법: unpacked <서재 MiB> <스레드 수>
+//! Measure the extra work per retrieved fragment when the shelf stays at its original size.
+//! The published implementation pretransforms the shelf (NTT), making it 8× larger. At original size, transform it on every request.
+//! Transform the same polynomial repeatedly, so this excludes reading from memory or storage.
+//! Usage: unpacked <shelf MiB> <threads>
 use spiral_rs::poly::{to_ntt, PolyMatrix, PolyMatrixNTT, PolyMatrixRaw};
 use spiral_rs::util::{get_seeded_rng, params_from_json};
 use std::time::Instant;
 
-/// 다항식 하나가 담는 원본 바이트. 계수 2048개에 계수마다 8비트다.
+/// Original bytes per polynomial: 2048 coefficients at 8 bits each.
 const BYTES_PER_POLY: usize = 2048;
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let mib: usize = args.next().expect("서재 MiB").parse().expect("정수");
-    let threads: usize = args.next().expect("스레드 수").parse().expect("정수");
+    let mib: usize = args.next().expect("shelf MiB").parse().expect("expected an integer");
+    let threads: usize = args.next().expect("thread count").parse().expect("expected an integer");
     let params = params_from_json(
         r#"{"n": 2, "nu_1": 9, "nu_2": 5, "p": 256, "q2_bits": 22, "t_gsw": 7,
             "t_conv": 3, "t_exp_left": 5, "t_exp_right": 5, "instances": 4, "db_item_size": 32768}"#,

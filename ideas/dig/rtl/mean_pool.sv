@@ -1,15 +1,15 @@
-// 평균 풀링: 토큰 n개의 s16 행을 열마다 더해 하나의 역배율로 되돌려 s16 한 행을 낸다. 정답 model/integer.py의 masked_mean(wide, W8A16의 model/precision.py가 부르는 꼴).
-// 차례: start가 든 클록에 n, 배율, 열 수를 받아 역수 = (배율 << 15)을 n으로 반올림 나눈 것(round_div 46/10, 47클록)을 낸다. 그동안 ready_q가 내려가 있다.
-// ready_q가 오르면 호스트가 다시 start와 함께 열 하나씩 그 열의 n개를 잇달아 준다(열 우선, 열 사이에 쉬지 않는다). 열마다 마지막 값 뒤 2클록에 yv_q, 마지막 열과 함께 done_q.
-// 누산기는 하나다(열 우선으로 읽어 부분합 버퍼를 두지 않는다). 유효한 토큰만 흘린다(채움 토큰은 호스트가 뺀다).
-// 버린 안: 행 우선으로 받아 열 768개의 부분합을 쌓기(부분합 버퍼 768 x 25비트).
+// Mean pooling: sum n s16 token rows column-wise, then use one reciprocal scale to produce an s16 row. Golden model: model/integer.py masked_mean in wide mode, as used by model/precision.py W8A16.
+// start supplies n, scale, and column count. Compute rounded reciprocal (scale << 15) / n (round_div 46/10, 47 cycles). ready_q stays low until then.
+// Once ready_q asserts, pulse start again and send n values per column, column-major, without gaps. yv_q follows the last value of each column by 2 cycles. done_q marks the last column.
+// Column-major input needs one accumulator and no partial-sum buffer. The host removes padding before streaming.
+// Discarded option: row-major input with a 768 × 25-bit partial-sum buffer.
 module mean_pool (
     input  logic               clk,
     input  logic               rst,
     input  logic               start,
-    input  logic [9:0]         n,           // 토큰 수, 1..512, 첫 start와 함께
-    input  logic [9:0]         cols,        // 열 수, 1..768, 첫 start와 함께
-    input  logic        [30:0] mult,        // u31 Q23 평균 배율, 첫 start와 함께
+    input  logic [9:0]         n,           // Token count 1..512, supplied with first start.
+    input  logic [9:0]         cols,        // Column count 1..768, supplied with first start.
+    input  logic        [30:0] mult,        // u31 Q23 mean scale, supplied with first start.
     input  logic signed [15:0] x,
     output logic               ready_q,
     output logic signed [15:0] y_q,
@@ -21,7 +21,7 @@ module mean_pool (
 
     typedef enum logic [1:0] {IDLE, DIVIDING, WAIT, SUM} phase_t;
     phase_t      phase_q;
-    logic [9:0]  n_q, cols_q, left_q, col_left_q;   // left_q: 이 열에서 지금 값 뒤에 남은 수
+    logic [9:0]  n_q, cols_q, left_q, col_left_q;   // left_q counts values remaining in this column after the current value.
     logic [30:0] mult_q;
     logic [46:0] q;
     logic [45:0] inv_q;                     // (2^31 - 1) x 2^15 / 1 < 2^46
@@ -34,7 +34,7 @@ module mean_pool (
     assign first = (phase_q == WAIT && start) || (phase_q == SUM && left_q == n_q - 10'd1);
     assign last  = take && (phase_q == WAIT ? n_q == 10'd1 : left_q == 0);
 
-    // 1단: 열의 합, 2단: x 역수, 3단: 38자리 반올림 밀기와 s16 포화
+    // Stage 1 sums the column, stage 2 multiplies by reciprocal, stage 3 rounds, shifts 38, and saturates to s16.
     logic signed [24:0] sum_q;              // 512 x 2^15 = 2^24
     logic signed [70:0] p_q;
     logic [70:0] mag;

@@ -1,15 +1,15 @@
-//! 범용 프로세서 기준선: 글 N건의 int8 토큰 벡터와 물음 토큰 벡터의 MaxSim, 위 10건 고르기.
-//! 커널은 AVX-VNNI(vpdpbusd)로 물음 토큰 8개를 한 레지스터의 칸에 두고, 글 토큰의 4바이트를 모든 칸에 펼쳐 곱하고 더한다.
-//! 곱과 같은 흐름에서 물음 토큰마다 글 안의 최댓값을 레지스터에 모은다(중간 행렬을 메모리에 쓰지 않는다).
-//! 색인의 약속(첫 관문의 index_N.bin): n(i64) T(i64) 글 시작 n개(i64) 토큰 T x 128(i8) 토큰 배율 T(f32).
-//! 점수 = 물음 토큰 i마다 qs_i x max_j (s_j x (q8_i · d8_j))의 합. 물음 토큰은 같은 규칙(최대 절댓값/127, 짝수 쪽 반올림)으로 int8.
+//! CPU baseline: MaxSim and top-10 selection over N documents with int8 document and query token vectors.
+//! AVX-VNNI (vpdpbusd) packs eight query tokens into one register and broadcasts four document-token bytes for the multiply-accumulate.
+//! Keep each query token's running maximum in registers during the scan, without writing the intermediate matrix to memory.
+//! Index layout (first-gate index_N.bin): n (i64), T (i64), n document offsets (i64), T x 128 token values (i8), T scales (f32).
+//! Score: sum of qs_i x max_j (s_j x (q8_i · d8_j)) over query tokens i. The same int8 quantizer uses max absolute value / 127 and rounds ties to even.
 
 use std::arch::x86_64::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub const DIM: usize = 128;
 pub const TOPK: usize = 10;
-const BLOCK_DOCS: usize = 64; // 스레드가 한 번에 가져가는 글 수(P 코어와 E 코어가 섞여 있어 고르게 나눈다)
+const BLOCK_DOCS: usize = 64; // Documents per task. Small tasks balance work across P-cores and E-cores.
 
 pub struct Index<'a> {
     pub n: usize,
@@ -19,22 +19,22 @@ pub struct Index<'a> {
     pub scale: &'a [f32],
 }
 
-/// 색인 파일은 신뢰 경계다: 크기의 셈이 넘치지 않는지, 글 시작이 0에서 시작해 늘어나는 차례인지(빈 글 없음),
-/// 마지막 글이 토큰 영역 안인지, 파일이 잘리지 않았는지를 여기서 보고 어긋나면 멈춘다. 커널은 이것을 믿는다.
+/// The index file is a trust boundary. Check size arithmetic, a first offset of zero, strictly increasing starts (no empty documents),
+/// a last start within the token range, and an untruncated file. Reject invalid files before the kernel reads them.
 pub fn parse(buf: &[u8]) -> Index<'_> {
-    assert!(buf.len() >= 16, "색인 파일이 머리보다 짧다");
-    assert!(buf.as_ptr() as usize % 8 == 0, "색인 버퍼가 8바이트에 맞지 않는다");
+    assert!(buf.len() >= 16, "index file is shorter than its header");
+    assert!(buf.as_ptr() as usize % 8 == 0, "index buffer is not 8-byte aligned");
     let rd = |o: usize| i64::from_le_bytes(buf[o..o + 8].try_into().unwrap());
     let (n, t) = (rd(0), rd(8));
-    assert!(n > 0 && t > 0, "글 수와 토큰 수는 양수여야 한다");
+    assert!(n > 0 && t > 0, "document and token counts must be positive");
     let (n, t) = (n as usize, t as usize);
     let need = (|| 16usize.checked_add(n.checked_mul(8)?)?.checked_add(t.checked_mul(DIM + 4)?))();
-    assert!(need.is_some_and(|need| buf.len() >= need), "색인 파일이 잘렸거나 크기의 셈이 넘친다");
+    assert!(need.is_some_and(|need| buf.len() >= need), "index file is truncated or its size overflowed");
     let off = 16 + 8 * n;
     let starts = unsafe { std::slice::from_raw_parts(buf.as_ptr().add(16) as *const i64, n) };
-    assert!(starts[0] == 0, "첫 글이 토큰 0에서 시작하지 않는다");
-    assert!(starts.windows(2).all(|w| w[0] < w[1]), "글 시작이 늘어나는 차례가 아니다(빈 글 포함)");
-    assert!((starts[n - 1] as u64) < t as u64, "마지막 글이 토큰 영역 밖이다");
+    assert!(starts[0] == 0, "first document does not start at token 0");
+    assert!(starts.windows(2).all(|w| w[0] < w[1]), "document starts are not strictly increasing (empty documents are invalid)");
+    assert!((starts[n - 1] as u64) < t as u64, "last document starts outside the token range");
     unsafe {
         Index {
             n,
@@ -54,7 +54,7 @@ impl Index<'_> {
     }
 }
 
-/// 물음: 토큰마다 int8과 배율. 토큰 수는 32의 배수로 채운다(빈 토큰은 배율 0이라 합에 들지 않는다).
+/// Per-token int8 query values and scales. Pad to a multiple of 32 tokens with zero scales.
 pub struct Query {
     pub q8: Vec<i8>,
     pub qs: Vec<f32>,
@@ -76,7 +76,7 @@ pub fn quantize(q: &[f32], nq_real: usize) -> Query {
     Query { q8, qs, nq }
 }
 
-/// 정답: 곱과 최댓값을 정수와 f32로 그대로 셈한 것(시험이 커널과 대조한다).
+/// Golden score: direct integer products and f32 maxima. The kernel test compares against it.
 pub fn score_scalar(ix: &Index, q: &Query, d: usize) -> f32 {
     let (a, b) = ix.bounds(d);
     let mut total = 0f32;
@@ -94,9 +94,9 @@ pub fn score_scalar(ix: &Index, q: &Query, d: usize) -> f32 {
     total
 }
 
-/// 물음 토큰 32개 묶음마다: 칸 k에 토큰 8a+k의 c..c+4바이트를 둔 레지스터 [g][a], 그리고 u8로 옮긴 몫의 보정 128 x 합.
+/// Each block of 32 query tokens packs bytes c..c+4 of token 8a+k into lane k of register [g][a], with u8 offset correction 128 x sum.
 struct Packed {
-    w: Vec<[i32; 8]>, // [묶음][g 32][a 4]
+    w: Vec<[i32; 8]>, // [block][g 32][a 4]
     corr: Vec<[i32; 8]>,
     qs: Vec<[f32; 8]>,
 }
@@ -133,7 +133,7 @@ unsafe fn score_vnni(ix: &Index, p: &Packed, blocks: usize, d: usize) -> f32 {
         let mut best = [_mm256_set1_ps(f32::NEG_INFINITY); 4];
         for j in a0..b0 {
             let t = ix.tok.as_ptr().add(j * DIM) as *const i32;
-            // 짝수와 홀수 g로 누산기를 갈라 사슬 여덟 개(vpdpbusd의 지연을 가린다)
+            // Split even and odd g into eight accumulator chains to hide vpdpbusd latency.
             let mut acc = [_mm256_setzero_si256(); 8];
             for g in (0..32).step_by(2) {
                 let x0 = _mm256_xor_si256(_mm256_set1_epi32(t.add(g).read_unaligned()), flip);
@@ -163,11 +163,11 @@ pub fn has_vnni() -> bool {
     is_x86_feature_detected!("avx2") && is_x86_feature_detected!("avxvnni")
 }
 
-/// 위 k건: (점수, 글 번호), 점수가 큰 차례. 점수가 같으면 번호가 작은 것이 앞.
+/// Top-k (score, document ID) ordered by descending score, then ascending document ID.
 fn push(top: &mut Vec<(f32, u32)>, s: f32, d: u32) {
     if let Some(&(v, i)) = top.get(TOPK - 1) {
         if !(s > v || (s == v && d < i)) {
-            return; // 10위보다 앞서지 못한다(점수가 같으면 번호가 작은 쪽이 앞)
+            return; // The candidate ranks behind the 10th result, with smaller IDs breaking ties.
         }
     }
     let at = top.partition_point(|&(v, i)| v > s || (v == s && i < d));
@@ -175,16 +175,16 @@ fn push(top: &mut Vec<(f32, u32)>, s: f32, d: u32) {
     top.truncate(TOPK);
 }
 
-/// 모든 글의 점수(시험과 대조용).
+/// Scores for all documents, for tests and comparisons.
 pub fn all_scores(ix: &Index, q: &Query) -> Vec<f32> {
     assert!(has_vnni());
     let p = pack(q);
     (0..ix.n).map(|d| unsafe { score_vnni(ix, &p, q.nq / 32, d) }).collect()
 }
 
-/// 스레드 threads개가 BLOCK_DOCS건씩 가져가 점수를 내고, 스레드마다의 위 10건을 끝에 합친다.
+/// Each thread scores BLOCK_DOCS documents at a time. Merge the per-thread top 10 at the end.
 pub fn search(ix: &Index, q: &Query, threads: usize) -> Vec<(f32, u32)> {
-    assert!(has_vnni(), "이 프로세서에 AVX-VNNI가 없다");
+    assert!(has_vnni(), "this CPU lacks AVX-VNNI");
     let p = pack(q);
     let blocks = q.nq / 32;
     let next = AtomicUsize::new(0);
@@ -226,7 +226,7 @@ mod tests {
         (*state >> 33) as u32
     }
 
-    /// 작은 무작위 색인(글 길이 1~40, 토큰 값의 끝 -127과 127 포함)을 첫 관문의 약속대로 만든다.
+    /// Build a small index in the first-gate format, with 1–40 tokens per document and both -127 and 127.
     fn synthetic(n: usize, seed: u64) -> Vec<u8> {
         let mut st = seed;
         let lens: Vec<usize> = (0..n).map(|_| 1 + (lcg(&mut st) % 40) as usize).collect();
@@ -258,7 +258,7 @@ mod tests {
     #[test]
     fn kernel_matches_scalar_reference() {
         if !has_vnni() {
-            eprintln!("AVX-VNNI가 없어 커널 시험을 건너뛴다");
+            eprintln!("AVX-VNNI unavailable, skipping kernel test");
             return;
         }
         let mut buf = synthetic(300, 7);
@@ -269,7 +269,7 @@ mod tests {
             let got = all_scores(&ix, &q);
             for d in 0..ix.n {
                 let want = score_scalar(&ix, &q, d);
-                assert!((got[d] - want).abs() <= 1e-4 * want.abs().max(1.0), "글 {d}: {} != {}", got[d], want);
+                assert!((got[d] - want).abs() <= 1e-4 * want.abs().max(1.0), "document {d}: {} != {}", got[d], want);
             }
         }
     }
@@ -321,7 +321,7 @@ mod tests {
         assert!(rejects(big));
     }
 
-    /// 모든 글이 같은 색인: 점수가 모두 같으므로 위 10건은 번호 0~9여야 한다(스레드 수와 무관).
+    /// All documents tie, so the top 10 must be IDs 0 through 9 for every thread count.
     #[test]
     fn ties_break_by_document_number_for_any_thread_count() {
         if !has_vnni() {
@@ -349,7 +349,7 @@ mod tests {
         for _ in 0..20 {
             for threads in [1, 2, 8, 22] {
                 let got: Vec<u32> = search(&ix, &q, threads).iter().map(|x| x.1).collect();
-                assert_eq!(got, want, "스레드 {threads}");
+                assert_eq!(got, want, "threads: {threads}");
             }
         }
     }
@@ -366,7 +366,7 @@ mod tests {
         let mut want: Vec<(f32, u32)> = all.iter().enumerate().map(|(d, &s)| (s, d as u32)).collect();
         want.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap().then(x.1.cmp(&y.1)));
         for threads in [1, 3, 8] {
-            assert_eq!(search(&ix, &q, threads), want[..TOPK].to_vec(), "스레드 {threads}");
+            assert_eq!(search(&ix, &q, threads), want[..TOPK].to_vec(), "threads: {threads}");
         }
     }
 }

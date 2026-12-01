@@ -1,6 +1,6 @@
-"""round_div 시험대의 정답 벡터. 정답은 model/integer.py의 round_div. 쓰이는 세 폭(주의 47/25, 층 정규화 43/32, 평균 46/10)을 함께 본다. 64비트 16진수.
+"""Golden vectors for round_div from model/integer.py round_div, covering attention 47/25, layer normalization 43/32, and mean 46/10. 64-bit hex.
 
-round_div_head.hex: 폭마다의 경우 수(주의, 층 정규화, 평균). round_div.hex: 경우마다 num den q (같은 차례).
+round_div_head.hex: case count per width (attention, layer normalization, mean). round_div.hex: num, den, q in that order for each case.
 """
 import random
 
@@ -12,7 +12,7 @@ rng = random.Random(SEED)
 
 
 def cases(nw, dw, fixed_num=None):
-    """분모의 끝(1, 2, 홀짝, 최대), 몫이 정확히 절반에 걸리는 분자와 그 이웃, 분자의 끝, 무작위."""
+    """Denominator boundaries (1, 2, odd, even, max), halfway quotients and neighbors, numerator extremes, and random inputs."""
     out = []
     dens = [1, 2, 3, 255, 256, (1 << dw) - 1, (1 << (dw - 1)) + 1]
     for d in dens:
