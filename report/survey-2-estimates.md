@@ -1,54 +1,54 @@
-# 이 노트북에서 잰 Semaphore 익명 게시 증명
+# Semaphore anonymous-posting proofs measured on this laptop
 
-**결론.** 게시 범위와 가입 목록을 미리 알면 글 한 건의 증명은 논리 CPU 하나에서 **0.948초**, 전체에서 **0.182초**였다(직접 측정). 매번 준비부터 시작해도 하루 **30건**에 논리 CPU 하나를 약 **32 CPU초** 쓴다(어림). 이 부하만으로 별도 증명 가속기를 둘 근거는 나오지 않았다. 한 글의 대기 시간이 중요한 서비스라면 한 코어에서 걸리는 약 **1초**를 따로 봐야 한다.
+**Conclusion.** If the posting scope and the membership list are known in advance, the proof for one post took **0.948 seconds** on one logical CPU and **0.182 seconds** on all of them (measured directly). Even if we start from preparation every time, 30 posts per day use about **32 CPU-seconds** of one logical CPU (rough). This load alone gives no grounds for a separate proof accelerator. If the service is one where the waiting time of one post matters, the roughly **1 second** on a single core must be examined separately.
 
-## 무엇을 돌렸나
+## What we ran
 
-Semaphore **v4.14.5**가 기본으로 요청하는 **v4.13.0** 산출물, snarkjs **0.7.5**의 **BN254 Groth16**, ffjavascript **0.3.1**을 썼다(공개 코드와 설치본에서 확인함). 회로 깊이는 **10**, 그룹은 합성 가입 항목 **1,024개**다(실험 설정). 제약 **3,971개**, 증인 항목 **3,984개**, 공개 입력·출력 **4개**, NTT 도메인 **4,096점**은 배포된 `zkey`에서 확인했다. 계수 섹션의 끝에 붙은 공개 신호 행을 식별하고 첫 행의 번호로 제약 수를 얻었다. 소스와 배포 파일을 직접 읽었다. [증명 생성기](https://github.com/semaphore-protocol/semaphore/blob/v4.14.5/packages/proof/src/generate-proof.ts) · [회로 원문](https://github.com/semaphore-protocol/semaphore/blob/v4.13.0/packages/circuits/src/semaphore.circom) · [배포 zkey](https://snark-artifacts.pse.dev/semaphore/4.13.0/semaphore-10.zkey) · [snarkjs 키 작성 코드](https://github.com/iden3/snarkjs/blob/v0.7.5/src/zkey_new.js) · [파일 해시와 판독 값](../외부/2026-11-29-semaphore-견적/artifacts.txt)
+We used the **v4.13.0** artifacts that Semaphore **v4.14.5** requests by default, snarkjs **0.7.5** **BN254 Groth16**, and ffjavascript **0.3.1** (checked in public code and the installed copy). The circuit depth is **10**, and the group is **1,024** synthetic membership entries (experiment setting). **3,971** constraints, **3,984** witness entries, **4** public inputs and outputs, and an NTT domain of **4,096 points** were confirmed from the distributed `zkey`. We identified the public-signal rows appended to the end of the coefficient section and obtained the constraint count from the number of the first row. We read the source and the distributed files directly. [proof generator](https://github.com/semaphore-protocol/semaphore/blob/v4.14.5/packages/proof/src/generate-proof.ts) · [circuit source](https://github.com/semaphore-protocol/semaphore/blob/v4.13.0/packages/circuits/src/semaphore.circom) · [distributed zkey](https://snark-artifacts.pse.dev/semaphore/4.13.0/semaphore-10.zkey) · [snarkjs key-writing code](https://github.com/iden3/snarkjs/blob/v0.7.5/src/zkey_new.js) · [file hashes and read values](../work/외부/2026-11-29-semaphore-견적/artifacts.txt)
 
-기기는 Intel Core Ultra 9 185H(물리 **16코어**, 논리 CPU **22개**)의 Windows 11 Pro, Node **v26.13.1**이다(기기에서 확인함). 단일 조건은 snarkjs의 `singleThread`와 Windows 프로세스 친화도를 함께 적용해 성능 등급이 가장 높은 논리 CPU 중 하나에 고정했다. 전체 조건은 snarkjs 기본 멀티스레드로 모든 논리 CPU를 열었다. 조건마다 글을 바꿔 새 프로세스에서 **3회** 순차 실행했다(실험 설정). Node 프로세스 시작, 의존성 다운로드와 가입 목록을 만드는 시간은 게시 지연에서 뺐다. 운영체제 파일 캐시는 비우지 않았다. 다른 에이전트가 쉬고 있었는지는 확인하지 못했다. [기기와 실행 환경](../외부/2026-11-29-semaphore-견적/machine.json) · [친화도를 걸고 재는 코드](../외부/2026-11-29-semaphore-견적/measure.py)
+The device is Windows 11 Pro on an Intel Core Ultra 9 185H (**16** physical cores, **22** logical CPUs), Node **v26.13.1** (checked on the device). The single condition applied snarkjs `singleThread` together with Windows process affinity and pinned the run to one of the logical CPUs with the highest performance class. The all condition opened every logical CPU with snarkjs's default multithreading. For each condition we changed the post and ran **3 times** in sequence in a fresh process (experiment setting). Node process start, dependency download, and the time to build the membership list were subtracted from the posting delay. We did not clear the operating system file cache. We could not confirm whether other agents were idle. [device and runtime environment](../work/외부/2026-11-29-semaphore-견적/machine.json) · [code that measures with affinity set](../work/외부/2026-11-29-semaphore-견적/measure.py)
 
-## 시간과 메모리
+## Time and memory
 
-모두 **직접 측정**, 조건별 **3회 중앙값**이다. 준비 있음은 가입 경로, 로컬 WASM·증명 키 바이트, 곡선 엔진을 글이 정해지기 전에 준비한 경우다. 증인까지 준비는 게시 범위와 가입 루트도 미리 정해져 있을 때다. 검증은 곡선 엔진을 켠 상태의 공식 `verifyProof` 호출이다. 메모리는 생성 직후 읽은 Node 프로세스의 최고 RSS다. RSS에는 사전 준비와 워커가 포함된다. [원시 표본](../외부/2026-11-29-semaphore-견적/measurements.jsonl) · [집계](../외부/2026-11-29-semaphore-견적/summary.txt) · [검증기 원문](https://github.com/semaphore-protocol/semaphore/blob/v4.14.5/packages/proof/src/verify-proof.ts)
+All are **measured directly**, as the **median of 3 runs** per condition. "Prepared" means the membership path, local WASM and proving-key bytes, and the curve engine were prepared before the post was fixed. "Prepared up to the witness" is when the posting scope and the membership root are also fixed in advance. Verification is the official `verifyProof` call with the curve engine already on. Memory is the peak RSS of the Node process read right after generation. RSS includes the preparation and the workers. [raw samples](../work/외부/2026-11-29-semaphore-견적/measurements.jsonl) · [aggregate](../work/외부/2026-11-29-semaphore-견적/summary.txt) · [verifier source](https://github.com/semaphore-protocol/semaphore/blob/v4.14.5/packages/proof/src/verify-proof.ts)
 
-| CPU | 준비 | 게시 뒤 생성 | 검증 | 최고 RSS | 게시 전 준비 |
+| CPU | Preparation | Generation after posting | Verification | Peak RSS | Preparation before posting |
 |---|---|---:|---:|---:|---:|
-| 논리 CPU 하나 | 없음 | 1,182.6 ms | 13.26 ms | 150.9 MiB | — |
-| 전체 | 없음 | 398.7 ms | 18.98 ms | 451.3 MiB | — |
-| 논리 CPU 하나 | 경로·키·엔진 | 1,026.7 ms | 12.84 ms | 131.6 MiB | 154.3 ms |
-| 전체 | 경로·키·엔진 | 223.4 ms | 21.69 ms | 450.9 MiB | 165.5 ms |
-| 논리 CPU 하나 | 증인까지 | 947.8 ms | 13.47 ms | 131.5 MiB | 221.6 ms |
-| 전체 | 증인까지 | 182.4 ms | 21.99 ms | 444.9 MiB | 216.9 ms |
+| One logical CPU | None | 1,182.6 ms | 13.26 ms | 150.9 MiB | — |
+| All | None | 398.7 ms | 18.98 ms | 451.3 MiB | — |
+| One logical CPU | Path, key, engine | 1,026.7 ms | 12.84 ms | 131.6 MiB | 154.3 ms |
+| All | Path, key, engine | 223.4 ms | 21.69 ms | 450.9 MiB | 165.5 ms |
+| One logical CPU | Up to the witness | 947.8 ms | 13.47 ms | 131.5 MiB | 221.6 ms |
+| All | Up to the witness | 182.4 ms | 21.99 ms | 444.9 MiB | 216.9 ms |
 
-증명 본체는 ABI로 담은 점 좌표가 **256바이트**였다. 깊이, 루트, 중복 게시 식별값(nullifier), 메시지, 범위를 고정폭 ABI 필드로 함께 담으면 **416바이트**였다(직접 측정, 이 실험의 직렬화). [측정 코드](../외부/2026-11-29-semaphore-견적/bench.mjs) · [원시 표본](../외부/2026-11-29-semaphore-견적/measurements.jsonl)
+The proof body, with point coordinates packed by ABI, was **256 bytes**. Packing depth, root, the duplicate-posting identifier (nullifier), message, and scope together as fixed-width ABI fields gave **416 bytes** (measured directly, this experiment's serialization). [measurement code](../work/외부/2026-11-29-semaphore-견적/bench.mjs) · [raw samples](../work/외부/2026-11-29-semaphore-견적/measurements.jsonl)
 
-### 생성 시간의 몫
+### Share of generation time
 
-생성 시간이 중앙값인 실행의 단계 시간을 같은 실행의 전체 시간으로 나눴다(직접 측정). MSM은 다중 스칼라 곱, NTT는 앞·뒤 유한체 변환, 증인은 Circom의 증인 계산 호출이다. 키 읽기, 곡선·워커 초기화, WASM 준비, 변환점 이동의 곱셈, 증명 마무리는 그 밖에 들어간다. [snarkjs 증명 단계 원문](https://github.com/iden3/snarkjs/blob/v0.7.5/src/groth16_prove.js) · [계측 코드](../외부/2026-11-29-semaphore-견적/instrument.py) · [집계](../외부/2026-11-29-semaphore-견적/summary.txt)
+We divided the stage times of the run whose generation time is the median by the total time of the same run (measured directly). MSM is the multi-scalar multiplication, NTT is the forward and inverse finite-field transform, and witness is Circom's witness computation call. Key reading, curve and worker initialization, WASM preparation, the multiplications for moving the transform points, and proof finalization are counted in "other". [snarkjs proving stages source](https://github.com/iden3/snarkjs/blob/v0.7.5/src/groth16_prove.js) · [instrumentation code](../work/외부/2026-11-29-semaphore-견적/instrument.py) · [aggregate](../work/외부/2026-11-29-semaphore-견적/summary.txt)
 
-| CPU | 준비 | MSM | NTT | 증인 계산 | 그 밖 |
+| CPU | Preparation | MSM | NTT | Witness computation | Other |
 |---|---|---:|---:|---:|---:|
-| 논리 CPU 하나 | 없음 | 70.4% | 3.4% | 3.8% | 22.4% |
-| 전체 | 없음 | 27.0% | 7.0% | 8.6% | 57.4% |
-| 논리 CPU 하나 | 경로·키·엔진 | 84.5% | 4.0% | 4.1% | 7.3% |
-| 전체 | 경로·키·엔진 | 48.3% | 13.2% | 14.9% | 23.7% |
-| 논리 CPU 하나 | 증인까지 | 90.9% | 4.2% | 0.0% | 4.9% |
-| 전체 | 증인까지 | 61.2% | 22.0% | 0.0% | 16.8% |
+| One logical CPU | None | 70.4% | 3.4% | 3.8% | 22.4% |
+| All | None | 27.0% | 7.0% | 8.6% | 57.4% |
+| One logical CPU | Path, key, engine | 84.5% | 4.0% | 4.1% | 7.3% |
+| All | Path, key, engine | 48.3% | 13.2% | 14.9% | 23.7% |
+| One logical CPU | Up to the witness | 90.9% | 4.2% | 0.0% | 4.9% |
+| All | Up to the witness | 61.2% | 22.0% | 0.0% | 16.8% |
 
-## 게시 전에 어디까지 할 수 있나
+## How far can we go before posting?
 
-- 글의 해시는 글이 확정될 때 정해진다. `scope`는 게시 규칙이 정한다. 예컨대 하루와 게시 슬롯을 미리 합의했다면 범위도 미리 알 수 있다. 같은 신원과 범위는 같은 중복 게시 식별값을 만들므로 검증자가 범위에서 이미 사용된 값을 거부한다. 실제로 증명은 그대로 두고 글이나 범위만 바꾸면 공식 검증기가 각각 거부했다(직접 확인). [회로 원문](https://github.com/semaphore-protocol/semaphore/blob/v4.13.0/packages/circuits/src/semaphore.circom) · [공식 생성·검증 시험](../외부/2026-11-29-semaphore-견적/bench.mjs)
-- **글과 범위를 둘 다 모르는 경우**에도 가입 루트가 유지되면 경로와 키·엔진을 준비할 수 있다. 이 준비를 앞당기자 게시 후 중앙값이 논리 CPU 하나에서 **13.2%**, 전체에서 **44.0%** 줄었다(실측 중앙값의 차이). 상시 켜 둔 박스는 초기화 비용을 여러 글에 나눌 수 있다. [원시 표본](../외부/2026-11-29-semaphore-견적/measurements.jsonl)
-- **게시 범위와 가입 루트가 고정된 경우**에는 임시 메시지로 증인도 준비했다. 같은 회로에서 실제 메시지로 바꾸니 증인 **3,984칸 중 2칸**이 달라졌다. 공개 메시지와 그 제곱이다. 범위만 바꾼 대조에서는 **238칸**이 달라졌다(직접 확인). 메시지 관련 두 칸만 제때 채워도 일반 생성으로 얻은 증인과 모든 바이트가 같았고, 같은 snarkjs가 만든 증명을 공식 검증기가 받아들였다. 게시 후 시간은 준비 없는 경우보다 논리 CPU 하나에서 **19.9%**, 전체에서 **54.3%** 줄었다(실측 중앙값의 차이). 범위나 가입 루트가 바뀌면 증인을 새로 만든다. MSM과 NTT를 앞당기는 별도 구현은 이번 수치에 포함되지 않았다. [회로 원문](https://github.com/semaphore-protocol/semaphore/blob/v4.13.0/packages/circuits/src/semaphore.circom) · [바이트 대조 코드와 계측](../외부/2026-11-29-semaphore-견적/bench.mjs) · [집계](../외부/2026-11-29-semaphore-견적/summary.txt)
+- The hash of the post is fixed when the post is finalized. `scope` is set by the posting rule. For example, if the day and the posting slot are agreed in advance, the scope is also known in advance. The same identity and scope produce the same duplicate-posting identifier, so the verifier rejects a value already used in a scope. In practice, when we left the proof as it was and changed only the post or only the scope, the official verifier rejected each (confirmed directly). [circuit source](https://github.com/semaphore-protocol/semaphore/blob/v4.13.0/packages/circuits/src/semaphore.circom) · [official generation and verification test](../work/외부/2026-11-29-semaphore-견적/bench.mjs)
+- **Even when neither the post nor the scope is known**, if the membership root is kept, the path, key, and engine can be prepared. When we brought this preparation forward, the median after posting dropped by **13.2%** on one logical CPU and **44.0%** on all of them (difference of measured medians). A box that stays on can spread the initialization cost over several posts. [raw samples](../work/외부/2026-11-29-semaphore-견적/measurements.jsonl)
+- **When the posting scope and the membership root are fixed**, we also prepared the witness with a temporary message. Replacing it with the real message in the same circuit changed **2 of the 3,984 cells** of the witness. They are the public message and its square. In a control that changed only the scope, **238 cells** changed (confirmed directly). Filling in only the two message-related cells at the right time gave every byte the same as a witness obtained by ordinary generation, and the official verifier accepted the proof made by the same snarkjs. The time after posting dropped by **19.9%** on one logical CPU and **54.3%** on all of them compared with the case without preparation (difference of measured medians). If the scope or the membership root changes, the witness is made again. A separate implementation that brings MSM and NTT forward is not included in these numbers. [circuit source](https://github.com/semaphore-protocol/semaphore/blob/v4.13.0/packages/circuits/src/semaphore.circom) · [byte comparison code and instrumentation](../work/외부/2026-11-29-semaphore-견적/bench.mjs) · [aggregate](../work/외부/2026-11-29-semaphore-견적/summary.txt)
 
-## 어느 게시량부터 부담인가
+## From what posting volume does it become a burden?
 
-증인까지 준비한 조건에서 게시 후 한 건에 드는 총 CPU 시간은 논리 CPU 하나에서 **0.860 CPU초**, 전체에서 **1.595 CPU초**였다(직접 측정). 하루 **30건(예시)**의 게시 후 비용은 각각 약 **26 CPU초**, **48 CPU초**다(어림). 게시 슬롯마다 쓸 증인을 미리 만드는 데 드는 CPU 시간은 이 두 수치에 빠져 있다. 부담의 시작을 논리 CPU 하나가 하루 동안 내는 시간의 **1%**, 즉 **864 CPU초**로 놓으면(가정), 미리 준비한 범위·루트에서 각각 하루 약 **1,005건**, **542건**부터다(어림). 게시할 때마다 준비부터 시작하는 측정값으로는 각각 하루 약 **802건**, **367건**이다(어림). 이 경우 논리 CPU 하나에서 하루 **30건**은 약 **32 CPU초**다(어림). 이 견적은 한 사람의 증명 생성 비용을 다룬다. 다른 박스에서 들어오는 증명의 검증 부하와 배터리 소비는 따로 재야 한다. [CPU 시간 원본](../외부/2026-11-29-semaphore-견적/measurements.jsonl) · [계산](../외부/2026-11-29-semaphore-견적/summarize.py)
+In the condition prepared up to the witness, the total CPU time for one post after posting was **0.860 CPU-seconds** on one logical CPU and **1.595 CPU-seconds** on all of them (measured directly). The after-posting cost of **30 posts per day (example)** is about **26 CPU-seconds** and **48 CPU-seconds** respectively (rough). The CPU time to prepare in advance the witness for each posting slot is missing from these two numbers. If we set the start of the burden at **1%** of the time one logical CPU gives in a day, that is **864 CPU-seconds** (assumed), it starts from about **1,005 posts** and **542 posts** per day respectively with the scope and root prepared in advance (rough). With the values measured when we start from preparation at every posting, it is about **802 posts** and **367 posts** per day respectively (rough). In this case **30 posts** per day on one logical CPU is about **32 CPU-seconds** (rough). This estimate covers the cost of generating one person's proofs. The verification load of proofs coming in from other boxes and the battery consumption must be measured separately. [CPU time originals](../work/외부/2026-11-29-semaphore-견적/measurements.jsonl) · [calculation](../work/외부/2026-11-29-semaphore-견적/summarize.py)
 
-## 재현
+## Reproduction
 
-[원본 폴더](../외부/2026-11-29-semaphore-견적/)를 저장소 밖 임시 폴더로 복사한 뒤 Windows PowerShell에서 실행한다. `measure.py`는 작업 폴더의 `measurements.jsonl`에 다시 쓴다. 잠금 파일로 깨끗하게 설치한 뒤 공식 생성·검증과 증인 대조를 다시 실행해 확인했다.
+Copy the [original folder](../work/외부/2026-11-29-semaphore-견적/) to a temporary folder outside the repository and run it in Windows PowerShell. `measure.py` writes again to `measurements.jsonl` in the working folder. After a clean install from the lock file, we ran the official generation and verification and the witness comparison again to confirm.
 
 ```powershell
 npm.cmd ci --no-audit --no-fund

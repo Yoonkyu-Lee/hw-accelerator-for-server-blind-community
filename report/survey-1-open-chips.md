@@ -37,7 +37,7 @@ One-line judgments:
 **2. CoFHEE** (GPL-3.0, Verilog). Why we chose it:
 
 - It is the only public RTL with silicon measurements. Compared with our "synthesis results are rough", the real chip value is a reference point.
-- A synthesis script for DC already exists. If Apporto has DC, we can put our module through the same flow (needs the result of checking Apporto tools in TODO.md).
+- A synthesis script for DC already exists. If Apporto has DC, we can put our module through the same flow (needs the Apporto tool check recorded in the working notes).
 - Caution: it is GPL-3.0, so we do not copy it into this repository's `ideas/` but keep it in `work/외부/` (untracked). The Cortex-M0 RTL is left out under an NDA, so the repository's top level `ccs0302` may not run as it is (README). The realistic way is to detach and use only the NTT and multiplication pool part (`modules/multpool/rtl/`). To be fair we must also state the disadvantage of the large-area "128-bit modulus".
 
 Reserve candidate: **acmert/parametric-ntt**. It is plain Verilog, so it has the advantage of running right away in open tools such as Icarus and Yosys. It has no license so we cannot put it in the repository, and it publishes no synthesis results or cycle counts. It is the alternative if the two above do not work on Apporto.
