@@ -1,6 +1,6 @@
-// 되돌리기: s48 누산 x u40 Q30 배율 -> 30자리 밀며 절반은 0에서 멀어지게 반올림 -> s16 포화. 정답 model/precision.py의 linear16(배율이 있을 때의 끝).
-// 세 단으로 흘린다(누산과 배율을 저마다 반으로 갈라 낸 부분곱 넷, 부분곱의 합, 반올림과 포화). 클록마다 하나를 받고 세 클록 뒤에 낸다.
-// 곱 하나를 한 단에 두면 가장 긴 길이 4.36 ns(이 모듈만은 slack -0.34), 배율만 둘로 가르면 slack -0.80이었다(DC gscl45nm, 커밋 ca27375와 c4c70eb, 추정).
+// Requantization: multiply s48 accumulator by u40 Q30 scale, round while shifting 30 bits with ties away from zero, then saturate to s16. Golden model: scaled tail of model/precision.py linear16.
+// Three pipeline stages: four partial products from splitting both inputs in half, sum, then round and saturate. Accept one per cycle, return it after three cycles.
+// One product in one stage gave a 4.36 ns critical path (module-only slack -0.34). Splitting only the scale gave slack -0.80 (DC gscl45nm, ca27375 and c4c70eb, estimated).
 module requantize (
     input  logic               clk,
     input  logic signed [47:0] acc,
@@ -9,8 +9,8 @@ module requantize (
 );
     localparam int MULT_FRAC = 30;      // WIDE_MULT_FRAC
 
-    logic signed [45:0] ll_q, lh_q;     // 누산의 아래 24비트(부호 없음) x 배율의 아래·위 20비트
-    logic signed [45:0] hl_q, hh_q;     // 누산의 위 24비트(부호 있음) x 배율의 아래·위 20비트
+    logic signed [45:0] ll_q, lh_q;     // Unsigned low 24 accumulator bits × low and high 20 scale bits.
+    logic signed [45:0] hl_q, hh_q;     // Signed high 24 accumulator bits × low and high 20 scale bits.
     logic signed [87:0] prod_q;         // |acc x mult| < 2^87
     logic               neg;
     logic        [87:0] mag;

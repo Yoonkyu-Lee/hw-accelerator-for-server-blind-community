@@ -1,7 +1,7 @@
-// 회전 위치(RoPE): 헤드의 앞 절반 원소 a와 뒤 절반 원소 b의 짝을 s16 Q14 sin/cos로 돌린다. 앞 절반은 a·cos − b·sin, 뒤 절반은 b·cos + a·sin.
-// 정답 model/integer.py의 rotary(wide, W8A16의 model/precision.py가 부르는 꼴). 한 번 반올림해 s16으로 포화한다.
-// 원소 하나씩: v는 이 원소, w는 짝 원소, neg는 앞 절반(뺀다). 클록마다 하나를 받고 두 클록 뒤에 낸다.
-// 버린 안: 짝 둘을 한 클록에(곱셈기 넷). 앞의 사상이 출력 하나에 48클록이라 하나로 충분하다.
+// RoPE: rotate paired head elements a from the first half and b from the second half using s16 Q14 sin/cos. First half: a·cos − b·sin. Second: b·cos + a·sin.
+// Golden model: model/integer.py rotary in wide mode, as used by model/precision.py W8A16. Round once and saturate to s16.
+// Process one element at a time: v is the element, w its partner, neg selects subtraction for the first half. Accept one per cycle and return it after two cycles.
+// Discarded option: both elements per cycle, needing four multipliers. The previous projection takes 48 cycles per output, so one suffices.
 module rotary (
     input  logic               clk,
     input  logic signed [15:0] v,

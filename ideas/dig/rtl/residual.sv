@@ -1,5 +1,5 @@
-// 남김 더하기: s16 남김 a와 s16 가지 b를 저마다 u31 Q23 배율로 같은 단위에 맞춰 더하고 23자리 반올림해 s16으로 포화한다. 정답 model/precision.py의 wide_residual.
-// 원소 하나씩: 클록마다 하나를 받고 두 클록 뒤에 낸다. 두 배율은 층 안에서 바꾸지 않는다.
+// Residual add: align s16 residual a and s16 branch b with their u31 Q23 scales, add, round and shift 23 bits, then saturate to s16. Golden model: model/precision.py wide_residual.
+// Accept one element per cycle and return it two cycles later. Both scales stay fixed within a layer.
 module residual (
     input  logic               clk,
     input  logic signed [15:0] a,

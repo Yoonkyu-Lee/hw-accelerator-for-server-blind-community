@@ -1,6 +1,6 @@
-"""residual 시험대의 정답 벡터. 정답은 model/precision.py의 wide_residual. 64비트 2의 보수 16진수.
+"""Golden vectors for residual from model/precision.py wide_residual, in 64-bit two's complement hex.
 
-residual_head.hex: MULT_FRAC 벡터 수. residual.hex: 벡터마다 a b ma mb 정답.
+residual_head.hex: MULT_FRAC and vector count. residual.hex: a, b, ma, mb, and expected output per vector.
 """
 import random
 
