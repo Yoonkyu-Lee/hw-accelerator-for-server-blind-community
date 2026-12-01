@@ -1,7 +1,7 @@
-"""고정 문장 모델로 서재와 질의 벡터를 만든다. 이 분기에서 외부 Python 라이브러리를 쓰는 유일한 파일이다.
+"""Build shelf and query vectors with the fixed sentence model. This is the only file in this idea branch with external Python dependencies.
 
-출처는 CPython 표준 라이브러리 문서, Python Software Foundation License v2다.
-임베딩은 intfloat/multilingual-e5-small(MIT)의 Xenova ONNX 변환판을 쓴다.
+Source: CPython standard library documentation, Python Software Foundation License v2.
+Embeddings use Xenova's ONNX conversion of intfloat/multilingual-e5-small (MIT).
 """
 import argparse
 import json
@@ -53,7 +53,7 @@ QUESTIONS = (
 
 
 def load_embedder(model_dir):
-    """공개 모델의 검색 지시어, 마스크 평균, 정규화를 적용한다."""
+    """Apply the published model's retrieval prefixes, masked mean pooling, and normalization."""
     import numpy as np
     import onnxruntime as ort
     from tokenizers import Tokenizer
@@ -61,7 +61,7 @@ def load_embedder(model_dir):
     for name, digest in MODEL_FILES.items():
         with (model_dir / name).open("rb") as file:
             if file_digest(file, "sha256").hexdigest() != digest:
-                raise ValueError(f"고정 임베딩 모델의 파일이 다르다: {name}")
+                raise ValueError(f"fixed embedding model file differs: {name}")
     tokenizer = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
     tokenizer.enable_truncation(max_length=512)
     tokenizer.enable_padding(pad_id=tokenizer.token_to_id("<pad>"), pad_token="<pad>")
@@ -87,7 +87,7 @@ def plain_text(html):
 
 
 def entries(docs):
-    """문서 경로 순서로 공개 기호와 첫 설명 문단을 모은다."""
+    """Collect public symbols and their first descriptive paragraphs in document-path order."""
     symbols = {}
     for page in sorted((docs / "library").glob("*.html")):
         for name, html in ENTRY.findall(page.read_text(encoding="utf-8")):
@@ -96,7 +96,7 @@ def entries(docs):
                 symbols.setdefault(name, f"{name}: {description}")
     total = SEARCH_GROUPS * SEARCH_DOCS_PER_GROUP
     if len(symbols) < total:
-        raise ValueError("표준 라이브러리 문서에서 읽은 항목이 고정 서재보다 적다")
+        raise ValueError("standard library documentation has fewer entries than the fixed shelf needs")
     items = list(symbols.items())
     return [items[i * len(items) // total] for i in range(total)]
 
@@ -112,7 +112,7 @@ def write_vectors(path, meta, titles, vectors):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--docs", type=Path, required=True, help="CPython의 Doc/html 경로")
+    parser.add_argument("--docs", type=Path, required=True, help="path to CPython Doc/html")
     parser.add_argument("--model-dir", type=Path, required=True)
     args = parser.parse_args()
     docs = entries(args.docs)
@@ -129,11 +129,11 @@ def main():
                    "license_text": unescape(TAGS.sub("", license_text)).strip(),
                    "changes": "기호 이름과 첫 설명 문단을 골라 제목과 양자화 임베딩으로 변환.",
                    "embedding": MODEL}, titles, embed(descriptions, "passage"))
-    # 동적 양자화가 배치에 따라 달라지므로 시험 질의도 실제 입력처럼 문장마다 실행한다.
+    # Dynamic quantization depends on the batch. Run each test query separately, as for live input.
     queries = (next(embed([question], "query")) for question in QUESTIONS)
     write_vectors(here / "queries.jsonl", {"source": "이 저장소의 고정 한국어 질의", "embedding": MODEL},
                   QUESTIONS, queries)
-    print(f"측정: 문서 {len(docs)}개, 질의 {len(QUESTIONS)}개")
+    print(f"measured: {len(docs)} documents, {len(QUESTIONS)} queries")
 
 
 if __name__ == "__main__":

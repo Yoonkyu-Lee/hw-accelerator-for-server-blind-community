@@ -1,4 +1,4 @@
-"""쓸모지도를 CSV로 쓴다. 아래 명령은 저장소 루트의 PowerShell에서 돌린다.
+"""Write the usefulness map to CSV. Run the command below in PowerShell from the repository root.
 
     $env:PYTHONPATH='ideas/blind-shelf/model'; python -X utf8 ideas/blind-shelf/emu/use_map.py work/demo-map
 """
@@ -42,7 +42,7 @@ def csv_writer(directory, name, header, stack):
 
 def chip_power(method, pairs):
     if not pairs or method not in ACCELERATED:
-        return (0, "해당 없음", "칩 작업 없음")
+        return (0, "not applicable", "no chip work")
     watts, kind, source = CHIP_REDUCED_PAIR_W if method == REDUCED else CHIP_PAIR_W
     return (pairs * watts, kind, source)
 
@@ -58,7 +58,7 @@ def energy_stats(stats, chip_w):
 
 
 def comparison(cpu, chip):
-    """같은 프로토콜에서 CPU 전체와 대비한다. 불완료나 에너지 분모가 영인 칸은 빈 값으로 둔다."""
+    """Compare with all CPU cores for the same protocol. Leave incomplete cells or zero energy denominators blank."""
     cpu_median, cpu_p95 = cpu[:2]
     chip_median, chip_p95 = chip[:2]
     cpu_energy = cpu[-1]
@@ -76,26 +76,26 @@ def comparison(cpu, chip):
 
 
 def hardware_rows(writer):
-    for label, unit, entry in (("목표 주파수", "Hz", CHIP_CLOCK), ("서재 훑기", "cycle/byte", CHIP_SCAN),
-                              ("흘림 변환", "cycle/polynomial", CHIP_TRANSFORM),
-                              ("별도 곱·누산", "cycle/coefficient", CHIP_FOLD_MAC),
-                              ("줄이지 않은 질의 짝 전력", "W", CHIP_PAIR_W),
-                              ("줄인 질의 짝 전력", "W", CHIP_REDUCED_PAIR_W),
-                              ("뒤 나비 한 개", "W", INVERSE_BUTTERFLY_W), ("뒤 변환 정규화 축약", "W", INVERSE_SCALE_W),
-                              ("DFF 셀 누설", "W", DFF_LEAK_W), ("MUX2 셀 누설", "W", MUX2_LEAK_W),
-                              ("호스트 패키지 전력", "W", PACKAGE_W)):
+    for label, unit, entry in (("Target frequency", "Hz", CHIP_CLOCK), ("Shelf scan", "cycle/byte", CHIP_SCAN),
+                              ("Streaming transform", "cycle/polynomial", CHIP_TRANSFORM),
+                              ("Separate MAC", "cycle/coefficient", CHIP_FOLD_MAC),
+                              ("Unreduced-query pair power", "W", CHIP_PAIR_W),
+                              ("Reduced-query pair power", "W", CHIP_REDUCED_PAIR_W),
+                              ("One inverse butterfly", "W", INVERSE_BUTTERFLY_W), ("Inverse transform normalization reduction", "W", INVERSE_SCALE_W),
+                              ("DFF cell leakage", "W", DFF_LEAK_W), ("MUX2 cell leakage", "W", MUX2_LEAK_W),
+                              ("Host package power", "W", PACKAGE_W)):
         writer.writerow((label, entry[0], unit, *entry[1:]))
-    writer.writerow(("한 법 뒤 나비 수", INVERSE_BUTTERFLIES, "count", "센 값", "Icarus에서 검증한 intt_stream의 단 수"))
-    writer.writerow(("한 법 뒤 변환 지연 줄", INVERSE_DELAY_BITS, "bit", "센 값", "ntt_stage 지연 줄 둘의 폭을 합함"))
-    writer.writerow(("한 법 뒤 변환 회전 인자", INVERSE_TWIDDLE_BITS, "bit", "센 값", "ntt_stage 회전 인자 표의 폭을 합함"))
-    for edge, watts in zip(("가", "나"), HOST_DURING_CHIP_W):
-        writer.writerow((f"칩 작동 중 호스트 전력 {edge}", watts, "W", "가정", "호스트 대기 전력을 재지 않아 잡은 비교 경계"))
+    writer.writerow(("Inverse butterflies per modulus", INVERSE_BUTTERFLIES, "count", "counted", "intt_stream stages verified in Icarus"))
+    writer.writerow(("Inverse transform delay lines per modulus", INVERSE_DELAY_BITS, "bit", "counted", "Combined width of the two ntt_stage delay lines"))
+    writer.writerow(("Inverse transform twiddles per modulus", INVERSE_TWIDDLE_BITS, "bit", "counted", "Combined width of ntt_stage twiddle tables"))
+    for edge, watts in zip(("A", "B"), HOST_DURING_CHIP_W):
+        writer.writerow((f"Host power while chip runs, edge {edge}", watts, "W", "assumed", "Comparison bounds because host idle power was not measured"))
     for pairs, kind, source in CHIP_PAIR_COUNTS:
-        writer.writerow((f"칩 {pairs}짝", pairs, "pair", kind, source))
-    for stage, counts in (("펼치기·싸기", SPIRAL_EXPAND_PACK), ("접기", SPIRAL_FOLD)):
-        for operation, value in zip(("앞 변환", "뒤 변환", "곱·누산"), counts):
-            writer.writerow((f"{stage} {operation}", value, "operation", "센 값",
-                             "count_fetch(e31f9d1), 384 MiB 조각 받기의 두 법 합계"))
+        writer.writerow((f"chip {pairs} pairs", pairs, "pair", kind, source))
+    for stage, counts in (("Expansion and packing", SPIRAL_EXPAND_PACK), ("Folding", SPIRAL_FOLD)):
+        for operation, value in zip(("Forward transform", "Inverse transform", "MAC"), counts):
+            writer.writerow((f"{stage} {operation}", value, "operation", "counted",
+                             "count_fetch(e31f9d1), 384 MiB fragment fetch summed over both moduli"))
 
 
 def write_grade_summary(writer, comparisons_by_device):
@@ -113,8 +113,8 @@ def write_grade_summary(writer, comparisons_by_device):
             ratio_spans.append((min(numeric), max(numeric)) if numeric else (None, None))
         writer.writerow((label, faster, slower, tied, unavailable, *ratio_spans[0], *ratio_spans[1]))
         spans = [f"{lo:.2f}–{hi:.2f}×" if lo is not None else "—" for lo, hi in ratio_spans]
-        print(f"{label} | 지연 감소 {faster}칸 | 증가 {slower}칸 | 같음 {tied}칸 | 비교 불가 {unavailable}칸 | "
-              f"에너지 가 {spans[0]} ~ 나 {spans[1]}", flush=True)
+        print(f"{label} | lower latency {faster} cells | higher {slower} cells | ties {tied} cells | unavailable {unavailable} cells | "
+              f"energy A {spans[0]} ~ B {spans[1]}", flush=True)
 
 
 def write_map(directory):
@@ -174,7 +174,7 @@ def write_map(directory):
                                                                       profile, template_sizes))
                         stats = energy_stats(compared[key], powers[method, device][0])
                         grades[method, device] = stats
-                        results.writerow((*coordinates, name, label, "추정", *stats))
+                        results.writerow((*coordinates, name, label, "estimated", *stats))
 
                     matched_rows = {(method, device): comparison(grades[method, CPU_ALL], grades[method, device])
                                     for method, device in product(methods, CHIP_DEVICES)}
@@ -216,14 +216,14 @@ def write_map(directory):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="쓸모지도를 실행하고 CSV로 쓴다.")
+    parser = argparse.ArgumentParser(description="Run the usefulness map and write CSV.")
     parser.add_argument("directory", type=Path)
     args = parser.parse_args()
-    print(f"에너지 양 경계(가·나)는 칩 작동 중 호스트 {HOST_DURING_CHIP_W[0]}·{HOST_DURING_CHIP_W[1]} W를 둔 모형 추정입니다. "
-          "측정 입력은 CPU 기준선 시간과 실제 암호문 길이입니다.",
+    print(f"Energy bounds A and B are model estimates with host-power bounds {HOST_DURING_CHIP_W[0]}·{HOST_DURING_CHIP_W[1]} W while the chip runs. "
+          "Measured inputs are CPU baseline timings and real ciphertext lengths.",
           flush=True)
-    print("칸은 전체 최속 / 최속 칩의 방식·등급, 같은 방식의 CPU 전체 대비 지연 감소율과 에너지 배수 가~나입니다.", flush=True)
-    print("박스", "서재 문서", "박스당 하루 검색", *(f"상향 {bps:,} bps" for bps in MAP_UP_BPS), sep=" | ", flush=True)
+    print("Cells show the fastest method and grade overall and on chip, plus latency reduction and energy ratio A~B versus all CPU cores using the same method.", flush=True)
+    print("Boxes", "Shelf documents", "Daily searches per box", *(f"Upload {bps:,} bps" for bps in MAP_UP_BPS), sep=" | ", flush=True)
     write_map(args.directory)
 
 
