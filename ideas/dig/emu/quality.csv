@@ -323,84 +323,84 @@ arguana,gte,256,0,lateon/int8-q256,0.4446116123588051,measured,work/측정/dig/2
 arguana,gte,256,5,lateon/int8-q256,0.5284207826477325,measured,work/측정/dig/2026-11-29-미리계산/late_q256.json#/datasets/arguana/configs/lateon/int8+gte5/ndcg10,,open,work/측정/dig/2026-11-29-미리계산/late_q256.json#/datasets/arguana/configs/lateon/int8+gte5/hits10
 arguana,gte,256,10,lateon/int8-q256,0.5555520124511752,measured,work/측정/dig/2026-11-29-미리계산/late_q256.json#/datasets/arguana/configs/lateon/int8+gte10/ndcg10,,open,work/측정/dig/2026-11-29-미리계산/late_q256.json#/datasets/arguana/configs/lateon/int8+gte10/hits10
 arguana,gte,256,20,lateon/int8-q256,0.567574263078705,measured,work/측정/dig/2026-11-29-미리계산/late_q256.json#/datasets/arguana/configs/lateon/int8+gte20/ndcg10,,open,work/측정/dig/2026-11-29-미리계산/late_q256.json#/datasets/arguana/configs/lateon/int8+gte20/hits10
-mean,cheap,64,0,,0.4874571644034409175,rough,Equal-weight mean over the four first-gate datasets,0.9125,rough,Equal-weight mean over the four first-gate datasets
-mean,cheap,128,0,,0.4874571644034409175,rough,Equal-weight mean over the four first-gate datasets,0.9125,rough,Equal-weight mean over the four first-gate datasets
-mean,cheap,256,0,,0.4874571644034409175,rough,Equal-weight mean over the four first-gate datasets,0.9125,rough,Equal-weight mean over the four first-gate datasets
-mean,small,256,10,,0.4911911727785662175,rough,Equal-weight mean over the four first-gate datasets,0.9125,rough,Equal-weight mean over the four first-gate datasets
-mean,small,256,30,,0.4836584457781078675,rough,Equal-weight mean over the four first-gate datasets,0.9125,rough,Equal-weight mean over the four first-gate datasets
-mean,small,256,100,,0.4664461818225485575,rough,Equal-weight mean over the four first-gate datasets,0.88,rough,Equal-weight mean over the four first-gate datasets
-mean,small,256,300,,0.4610122271560117575,rough,Equal-weight mean over the four first-gate datasets,0.86,rough,Equal-weight mean over the four first-gate datasets
-mean,small,256,1000,,,open,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,10,,0.53680319585626655,rough,Equal-weight mean over the four first-gate datasets,0.9125,rough,Equal-weight mean over the four first-gate datasets
-mean,gte,256,30,,0.55657854943136975,rough,Equal-weight mean over the four first-gate datasets,1.0125,rough,Equal-weight mean over the four first-gate datasets
-mean,gte,256,100,,0.56647646234701586,rough,Equal-weight mean over the four first-gate datasets,1.045,rough,Equal-weight mean over the four first-gate datasets
-mean,ettin17,256,100,,0.5180623232431393925,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin32,256,100,,0.536703953590896925,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin68,256,100,,0.5439674287601748175,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,jinatiny,256,100,,0.4426130963127345375,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,jinaturbo,256,100,,0.4844339957270223025,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,minilm12,256,100,,0.4474497963843131775,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,mxbaixs,256,100,,0.3993051001749127525,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,50,,0.555295499535902775,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,128,10,,0.5187785416952420825,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,128,30,,0.50872008746013303,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,128,50,,0.5087652628095498025,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,128,100,,0.50834911455441554,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,64,10,,0.47692026426658514,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,64,30,,0.4453141355579194775,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,64,50,,0.44231268373682356,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,64,100,,0.43432560043533086,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin32,256,10,,0.53181575129655695,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin32,256,30,,0.538232913425795135,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin32,256,50,,0.5348398450211258375,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin32,128,10,,0.5049671649218991375,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin32,128,30,,0.4978535778658306975,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin32,128,50,,0.487528715647888735,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin32,128,100,,0.48376287122148080,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin32,64,10,,0.4706193581846594875,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin32,64,30,,0.4258455362912552025,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin32,64,50,,0.4180951259882419,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin32,64,100,,0.4058943529113603625,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin68,256,10,,0.529634087611537375,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin68,256,30,,0.538452069588676675,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin68,256,50,,0.54140865680118320,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin68,128,10,,0.513838401326745635,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin68,128,30,,0.5053523106568090525,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin68,128,50,,0.4976636955110231825,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin68,128,100,,0.4947238653380659025,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin68,64,10,,0.4731017966063263225,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin68,64,30,,0.4423039852633568275,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin68,64,50,,0.4284309463044749725,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,ettin68,64,100,,0.4208348973843180475,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,0,colbert-q32,0.4806133453874524,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,5,colbert-q32,0.5088808802530349875,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,10,colbert-q32,0.5209174072383255625,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,20,colbert-q32,0.5506200589495577625,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,0,colbert/int8-q32,0.4795719593878801575,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,5,colbert/int8-q32,0.5081817262830968175,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,10,colbert/int8-q32,0.520281495375583825,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,20,colbert/int8-q32,0.5527101538895178225,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,0,lateon-q32,0.538668544842222425,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,5,lateon-q32,0.5454096992502856225,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,10,lateon-q32,0.5538952870351832,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,20,lateon-q32,0.5644831809852922925,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,0,lateon/int8-q32,0.5430592404272996625,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,5,lateon/int8-q32,0.546309639904231315,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,10,lateon/int8-q32,0.560256732043246285,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,20,lateon/int8-q32,0.5614782500478951825,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,0,colbert-q256,0.4946292624940888,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,5,colbert-q256,0.5208987170966954825,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,10,colbert-q256,0.529931293853829475,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,20,colbert-q256,0.5522611596787730375,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,0,colbert/int8-q256,0.49403726757509585,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,5,colbert/int8-q256,0.52014832121859156,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,10,colbert/int8-q256,0.529761881020428965,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,20,colbert/int8-q256,0.5533924917998573725,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,0,lateon-q256,0.538141949167744175,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,5,lateon-q256,0.5514545572091297625,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,10,lateon-q256,0.555277639313779775,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,20,lateon-q256,0.5627873499088754425,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,0,lateon/int8-q256,0.5393011535828810375,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,5,lateon/int8-q256,0.551787277915774515,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,10,lateon/int8-q256,0.560405235271523685,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
-mean,gte,256,20,lateon/int8-q256,0.5584250010202234575,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,cheap,64,0,,0.4874571644034409175,rough,Equal-weight mean over the four first-gate datasets,0.9125,rough,Equal-weight mean over the four first-gate datasets
+whole-set mean,cheap,128,0,,0.4874571644034409175,rough,Equal-weight mean over the four first-gate datasets,0.9125,rough,Equal-weight mean over the four first-gate datasets
+whole-set mean,cheap,256,0,,0.4874571644034409175,rough,Equal-weight mean over the four first-gate datasets,0.9125,rough,Equal-weight mean over the four first-gate datasets
+whole-set mean,small,256,10,,0.4911911727785662175,rough,Equal-weight mean over the four first-gate datasets,0.9125,rough,Equal-weight mean over the four first-gate datasets
+whole-set mean,small,256,30,,0.4836584457781078675,rough,Equal-weight mean over the four first-gate datasets,0.9125,rough,Equal-weight mean over the four first-gate datasets
+whole-set mean,small,256,100,,0.4664461818225485575,rough,Equal-weight mean over the four first-gate datasets,0.88,rough,Equal-weight mean over the four first-gate datasets
+whole-set mean,small,256,300,,0.4610122271560117575,rough,Equal-weight mean over the four first-gate datasets,0.86,rough,Equal-weight mean over the four first-gate datasets
+whole-set mean,small,256,1000,,,open,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,10,,0.53680319585626655,rough,Equal-weight mean over the four first-gate datasets,0.9125,rough,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,30,,0.55657854943136975,rough,Equal-weight mean over the four first-gate datasets,1.0125,rough,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,100,,0.56647646234701586,rough,Equal-weight mean over the four first-gate datasets,1.045,rough,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin17,256,100,,0.5180623232431393925,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin32,256,100,,0.536703953590896925,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin68,256,100,,0.5439674287601748175,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,jinatiny,256,100,,0.4426130963127345375,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,jinaturbo,256,100,,0.4844339957270223025,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,minilm12,256,100,,0.4474497963843131775,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,mxbaixs,256,100,,0.3993051001749127525,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,50,,0.555295499535902775,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,128,10,,0.5187785416952420825,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,128,30,,0.50872008746013303,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,128,50,,0.5087652628095498025,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,128,100,,0.50834911455441554,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,64,10,,0.47692026426658514,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,64,30,,0.4453141355579194775,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,64,50,,0.44231268373682356,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,64,100,,0.43432560043533086,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin32,256,10,,0.53181575129655695,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin32,256,30,,0.538232913425795135,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin32,256,50,,0.5348398450211258375,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin32,128,10,,0.5049671649218991375,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin32,128,30,,0.4978535778658306975,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin32,128,50,,0.487528715647888735,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin32,128,100,,0.48376287122148080,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin32,64,10,,0.4706193581846594875,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin32,64,30,,0.4258455362912552025,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin32,64,50,,0.4180951259882419,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin32,64,100,,0.4058943529113603625,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin68,256,10,,0.529634087611537375,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin68,256,30,,0.538452069588676675,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin68,256,50,,0.54140865680118320,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin68,128,10,,0.513838401326745635,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin68,128,30,,0.5053523106568090525,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin68,128,50,,0.4976636955110231825,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin68,128,100,,0.4947238653380659025,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin68,64,10,,0.4731017966063263225,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin68,64,30,,0.4423039852633568275,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin68,64,50,,0.4284309463044749725,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,ettin68,64,100,,0.4208348973843180475,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,0,colbert-q32,0.4806133453874524,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,5,colbert-q32,0.5088808802530349875,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,10,colbert-q32,0.5209174072383255625,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,20,colbert-q32,0.5506200589495577625,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,0,colbert/int8-q32,0.4795719593878801575,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,5,colbert/int8-q32,0.5081817262830968175,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,10,colbert/int8-q32,0.520281495375583825,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,20,colbert/int8-q32,0.5527101538895178225,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,0,lateon-q32,0.538668544842222425,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,5,lateon-q32,0.5454096992502856225,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,10,lateon-q32,0.5538952870351832,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,20,lateon-q32,0.5644831809852922925,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,0,lateon/int8-q32,0.5430592404272996625,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,5,lateon/int8-q32,0.546309639904231315,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,10,lateon/int8-q32,0.560256732043246285,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,20,lateon/int8-q32,0.5614782500478951825,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,0,colbert-q256,0.4946292624940888,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,5,colbert-q256,0.5208987170966954825,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,10,colbert-q256,0.529931293853829475,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,20,colbert-q256,0.5522611596787730375,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,0,colbert/int8-q256,0.49403726757509585,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,5,colbert/int8-q256,0.52014832121859156,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,10,colbert/int8-q256,0.529761881020428965,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,20,colbert/int8-q256,0.5533924917998573725,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,0,lateon-q256,0.538141949167744175,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,5,lateon-q256,0.5514545572091297625,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,10,lateon-q256,0.555277639313779775,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,20,lateon-q256,0.5627873499088754425,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,0,lateon/int8-q256,0.5393011535828810375,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,5,lateon/int8-q256,0.551787277915774515,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,10,lateon/int8-q256,0.560405235271523685,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets
+whole-set mean,gte,256,20,lateon/int8-q256,0.5584250010202234575,rough,Equal-weight mean over the four first-gate datasets,,open,Equal-weight mean over the four first-gate datasets

@@ -116,7 +116,7 @@ def quality_rows(root):
         by_config.setdefault(tuple(config),{})[dataset]=row
         yield row
     for config,group in by_config.items():
-        row = dict(zip(QUALITY_FIELDS[1:5],config),dataset="mean")
+        row = dict(zip(QUALITY_FIELDS[1:5],config),dataset="whole-set mean")
         for metric in ("ndcg10","hits10"):
             scores = [group.get(d,{}).get(metric) for d in MAP_DATASETS]
             row[metric] = sum(scores)/len(scores) if all(x is not None for x in scores) else None
