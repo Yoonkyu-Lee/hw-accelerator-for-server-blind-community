@@ -2,12 +2,12 @@ parameter,unit,value,kind,source
 reference_ns,ns,4,estimated,"Design Compiler default activity, gscl45nm clock"
 slow_ns,ns,4.42,estimated,The raw 60db618 timing.rpt missed the 4 ns target by about 0.42 ns. The cba3045 dot product met 4 ns. Retain the former result for full-layer timing sensitivity
 host_w,W,0.5,assumed,"Host power from decision 124, applied during both execution and standby"
-dram_low,pJ/bit,10,assumed,report/survey-3-architecture-22-layer-estimate.md 1 low value of modern LPDDR
-dram_high,pJ/bit,40,estimated,"report/survey-3-architecture-22-layer-estimate.md Chapter one, the transition of the Pedram 45 nm paper quantity"
+dram_low,pJ/bit,10,assumed,Low estimate for modern LPDDR from report/survey-3-architecture-22-layer-estimate.md section 1
+dram_high,pJ/bit,40,estimated,Converted from Pedram's published 45 nm result in report/survey-3-architecture-22-layer-estimate.md section 1
 dram_bandwidth,GB/s,12.8,assumed,Use the theoretical LPDDR bandwidth in chip_inputs.csv as an assumed access limit
 controller_bit_area,µm²/bit,6.384,assumed,Local Nangate45 typical DFF_X1 4.522 + MUX2_X1 1.862. Models weight-row storage for each increment in P
-old_arithmetic_mj,mJ/pair,68.616,estimated,report/survey-5-specification-review.md의 Multiply the old numerical unit to the differential MAC
-old_query_j,J/30,5.036,estimated,report/survey-5-specification-review.md의 High memory 160 rows home
+old_arithmetic_mj,mJ/pair,68.616,estimated,Multiply old arithmetic costs from report/survey-5-specification-review.md by MAC counts for each width
+old_query_j,J/30,5.036,estimated,High-memory 160-lane assumption from report/survey-5-specification-review.md
 old_query_s,s/30,2.54617836,estimated,work/측정/dig/2026-11-29-지도채우기/dynamic_requests.csv
 dot8_dynamic_mw,mW,5.2734,estimated,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig5-linear-aw8q-4ns/power.rpt (cba3045. Default activity, 4 ns)"
 dot8_leak_mw,mW,0.263599,estimated,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig5-linear-aw8q-4ns/power.rpt (cba3045. Default activity, 4 ns)"
@@ -23,7 +23,7 @@ norm_leak_mw,mW,0.3588923,estimated,"work/측정/dig/2026-11-29-합성-apporto-w
 norm_area_um2,µm²,71394.609079,estimated,work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-layer_norm-4ns/area.rpt (ca27375)
 attention_dynamic_mw,mW,,open,Pending Design Compiler dynamic power at the same width and configuration
 attention_leak_mw,mW,,open,Pending Design Compiler cell leakage at the same width and configuration
-attention_area_um2,µm²,898393.720002,estimated,"work/측정/dig/2026-11-29-합성-layer/stat_weighted_values.txt (W8A16, including the exponent table)"
+attention_area_um2,µm²,898393.720002,estimated,"work/측정/dig/2026-11-29-합성-layer/stat_weighted_values.txt (W8A16, including the exponent table)"
 rotary_dynamic_mw,mW,2.0508,estimated,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-rotary-4ns/power.rpt (ca27375. Default activity, 4 ns)"
 rotary_leak_mw,mW,0.042448,estimated,"work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-rotary-4ns/power.rpt (ca27375. Default activity, 4 ns)"
 rotary_area_um2,µm²,8135.784871,estimated,work/측정/dig/2026-11-29-합성-apporto-w8a16/out/dig4-rotary-4ns/area.rpt (ca27375)
@@ -92,9 +92,9 @@ routed_wires,J,,open,Dynamic and static power of physical routing
 controller_glitch,J,,open,Difference between proxy activity and actual control glitches
 embedding,J,,open,Off-chip preparation for token embeddings and initial normalization
 tokenization,J,,open,Text tokenization
-lookup,J,,open,"Index construction, candidate retrieval, and storage"
+lookup,J,,open,"Index construction, candidate retrieval, and storage"
 dram_idle,W,,open,External DRAM idle energy and multi-bank overhead
-lateon_l2,J,,open,"LateOn L2, maximum-similarity comparisons, and flash writes"
-paper_area,mm²,,open,"Physical area for RTL placement, memory banking, and power delivery"
+lateon_l2,J,,open,"LateOn L2, maximum-similarity comparisons, and flash writes"
+paper_area,mm²,,open,"Physical area for RTL placement, memory banking, and power delivery"
 full_layer_power,W,,open,Synthesis and effective bandwidth of the layer and full chip with dynamic width 1152 and the outer loop
 activity_factors,ratio,,open,SAIF power from real data at the current widths and requantization structure
