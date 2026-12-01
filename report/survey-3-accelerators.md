@@ -1,88 +1,88 @@
-# 가속기의 선행 연구
+﻿# Prior accelerator research
 
-조사일 2026-11-29. 지시문 3번. 표시: **논문 수치**(원문 PDF를 읽고 적음), **초록 수준**(초록이나 검색 요약만), **저장소에서 확인함**, **2차 출처**, **어림**, **옮겨 적음**(표가 흩어져 짐작). 못 찾은 것은 "못 찾음".
+Survey date 2026-11-29. Task 3. Labels: **paper figure** (original PDF read), **abstract level** (abstract or search summary only), **checked in repository**, **secondary source**, **rough**, **transcribed** (inferred from scattered tables). Missing items say "not found."
 
-## 0. 핵심 물음에 대한 먼저의 답
+## 0. First answer to the central question
 
-**"같은 질의에 짧은 글 수백~수천 건을 묶어 채점하는 꼴"에 맞춘 가속기 설계는 이번에 못 찾았다.** 변환기 추론 가속기와 벡터 검색 가속기는 많다. 둘을 이어 "후보 풀을 다시 읽는" 재순위화를 겨눈 칩은 검색에 걸리지 않았다. 재순위는 범용 NPU나 GPU 위의 소프트웨어 문제로만 다뤄진다(PRISM, 3절). 이것은 "공백이라 우리에게 유리"일 수도 있고 "수요가 없어 아무도 안 만들었다"일 수도 있다. 이번 조사로는 가릴 수 없다.
+**No accelerator designed for "scoring hundreds to thousands of short texts for the same query in a batch" was found here.** There are many transformer-inference and vector-search accelerators. Search did not find a chip targeting reranking that joins the two to reread a candidate pool. Reranking is treated as a software problem on general NPUs or GPUs (PRISM, section 3). This might be a gap favorable to us, or nobody may have built one for lack of demand. This survey cannot distinguish them.
 
-**범용 NPU가 이 꼴에서 무엇을 낭비하는가**: 근거 있는 것은 정적 shape 패딩 하나뿐이고(낭비 크기는 못 잼), 나머지(가중치 되풀이 읽기, 질의 쪽 되풀이, 후보 가지치기 부재)는 **소프트웨어로 이미 풀렸거나, 후보를 크게 묶으면 사라지거나, 모형을 바꿔야 하는 것**이다(4절). 우리 칩의 차별점이 될 만한 것은 5절에 후보로만 적었다.
+**What a general NPU wastes in this pattern**: the only supported waste is static-shape padding (magnitude not measured). The rest (repeated weight reads, repeated query-side work, no candidate pruning) are **already addressed in software, disappear with large batches, or require changing the model** (section 4). Section 5 lists possible chip differentiators only as candidates.
 
-## 1. 변환기 추론 가속기 (엣지용 ASIC)
+## 1. Transformer inference accelerators (edge ASICs)
 
-| 이름(발표) | 무엇을 가속했나 | 공정, 면적, 전력, 처리량 | 기준선과 이득 | RTL |
+| Name (publication) | Accelerated work | Process, area, power, throughput | Baseline and gain | RTL |
 |---|---|---|---|---|
-| **EdgeBERT** (MICRO 2021, [arXiv 2011.14203](https://arxiv.org/abs/2011.14203)) | 문장 하나의 BERT류 추론. **문장 단위 조기 종료**(엔트로피로 일찍 멈출 층 예측)와 **DVFS**, 적응 어텐션 폭, 가지치기, 부동소수 양자화. 공유 가중치를 eNVM에 둠 | **12nm, 배치배선까지 마친 설계가 1.4 mm², 평균 86 mW**(MAC 벡터 n=16의 에너지 최적 구성, 논문 수치). 지연 목표 50 ms | 에너지가 최적화 없는 추론의 **7배**, 지연을 모르는 조기 종료의 2.5배, **Jetson TX2 모바일 GPU의 53배** 적음(논문 수치) | SystemC(MatchLib, HLSLibs) → Catapult HLS가 Verilog 생성. 저장소 [harvard-acc/EdgeBERT](https://github.com/harvard-acc/EdgeBERT)(Python, 라이선스 표시 NOASSERTION, 2024-03). **RTL이 저장소에 있는지 못 확인** |
-| **SpAtten** (HPCA 2021, [arXiv 2012.09852](https://arxiv.org/abs/2012.09852)) | 어텐션의 **토큰과 헤드를 층마다 연쇄로 가지치기**, 점진 양자화 | 40nm TSMC(2차 출처). 면적과 전력은 못 읽음 | 에너지가 A3의 1.4배, MNNFast의 3.2배, TITAN Xp GPU의 1,193배, Xeon CPU의 4,059배 적음(초록 수준) | [mit-han-lab/spatten](https://github.com/mit-han-lab/spatten) Scala(Chisel), **MIT**(저장소에서 확인함) |
-| **Sanger** (MICRO 2021) | 동적 희소 어텐션, 재구성 가능한 배열 | 못 읽음 | 못 읽음 | Chisel로 쓰고 Verilog로 변환(2차 출처). 저장소 못 확인 |
-| **ESACT** ([arXiv 2512.02403](https://arxiv.org/abs/2512.02403), 2025) | 국소 유사성으로 희소성을 예측해 연산을 줄임 | 종단 **3.27 TOPS/W** | 연산 51.7% 감소에 정확도 손실 1% 미만(26개 벤치). 어텐션 수준 에너지 효율이 SpAtten의 2.95배, Sanger의 2.26배(초록 수준) | 못 찾음 |
-| **NVDLA**, **Gemmini** | 범용 딥러닝 가속기. **RTL 공개**(NVDLA는 Verilog, Gemmini는 Chisel) | - | 비교용 범용 NPU 모형의 후보 | [nvdla/hw](https://github.com/nvdla/hw)(Verilog, 라이선스 표시 NOASSERTION), [ucb-bar/gemmini](https://github.com/ucb-bar/gemmini)(Scala, NOASSERTION). 파일 안 라이선스는 못 읽음 |
+| **EdgeBERT** (MICRO 2021, [arXiv 2011.14203](https://arxiv.org/abs/2011.14203)) | BERT-like inference for one sentence. **Sentence-level early exit** (entropy predicts exit layer), **DVFS**, adaptive attention span, pruning, floating-point quantization. Shared weights in eNVM | **12 nm, placed-and-routed design 1.4 mm², average 86 mW** (energy-optimal MAC vector n=16, paper figure). Latency target 50 ms | Energy **7 times** lower than unoptimized inference, 2.5 times lower than latency-oblivious early exit, **53 times** lower than Jetson TX2 mobile GPU (paper figure) | SystemC (MatchLib, HLSLibs) → Catapult HLS generates Verilog. [harvard-acc/EdgeBERT](https://github.com/harvard-acc/EdgeBERT) (Python, license marked NOASSERTION, 2024-03). **Could not confirm RTL in repository** |
+| **SpAtten** (HPCA 2021, [arXiv 2012.09852](https://arxiv.org/abs/2012.09852)) | **Cascaded token and head pruning across attention layers**, progressive quantization | TSMC 40 nm (secondary source). Area and power not read | Energy 1.4 times lower than A3, 3.2 times MNNFast, 1,193 times TITAN Xp GPU, 4,059 times Xeon CPU (abstract level) | [mit-han-lab/spatten](https://github.com/mit-han-lab/spatten) Scala (Chisel), **MIT** (checked in repository) |
+| **Sanger** (MICRO 2021) | Dynamic sparse attention, reconfigurable array | Not read | Not read | Chisel converted to Verilog (secondary source). Repository not confirmed |
+| **ESACT** ([arXiv 2512.02403](https://arxiv.org/abs/2512.02403), 2025) | Predicts sparsity from local similarity to reduce operations | End-to-end **3.27 TOPS/W** | 51.7% fewer operations with under 1% accuracy loss (26 benchmarks). Attention-level energy efficiency 2.95 times SpAtten, 2.26 times Sanger (abstract level) | Not found |
+| **NVDLA**, **Gemmini** | General deep-learning accelerators. **Open RTL** (NVDLA Verilog, Gemmini Chisel) | - | Candidates for general NPU comparison model | [nvdla/hw](https://github.com/nvdla/hw) (Verilog, license marked NOASSERTION), [ucb-bar/gemmini](https://github.com/ucb-bar/gemmini) (Scala, NOASSERTION). Licenses inside files not read |
 
-- **관찰**: EdgeBERT는 **문장 단위로 층을 일찍 끊는 것**을 칩의 제어와 전압으로 푼다. 이것은 우리가 재순위에서 보는 **후보 단위의 조기 종료**와 모양이 닮았다(3.2절). 단 EdgeBERT는 **한 번에 한 문장**이고 **같은 질의의 후보 수천 개를 묶는 일**이 아니다. 86 mW 대에서 BERT급이 도는 설계가 있다는 점이 **전력 예산 쪽 근거**다(주의: 어떤 모형 크기인지, 쌍당 시간은 이번에 못 읽음).
-- **희소 어텐션 계열(SpAtten, Sanger, ESACT)이 우리에게 안 맞을 수 있는 까닭**: 이들은 긴 문맥에서 토큰이 중복이라는 가정을 쓴다. 재순위 입력은 **짧고 밀도가 높아 토큰 희소성의 이득이 거의 없다**는 것이 PRISM 논문의 서술이다(논문 수치 아닌 서술).
-- **기준선이 낡았다**: 이 계열은 TITAN Xp, Xeon, A3, Jetson TX2와 견줬다. 2026년의 폰·태블릿 NPU(수십 TOPS)와는 견주지 않았다. "1,000배" 같은 값은 오늘의 기준선에서 같지 않다(내 읽기).
+- **Observation**: EdgeBERT solves **sentence-level early layer exit** using chip control and voltage. Its shape resembles our **candidate-level early exit** for reranking (3.2). But EdgeBERT handles **one sentence at a time**, not **batches of thousands of candidates for the same query**. A BERT-class design at 86 mW supports the **power budget** (caution: model size and per-pair time were not read).
+- **Why sparse-attention methods (SpAtten, Sanger, ESACT) may not fit**: they assume redundant tokens in long contexts. PRISM says reranking inputs are **short and dense, leaving little benefit from token sparsity** (statement, not paper figure).
+- **Old baselines**: these compare with TITAN Xp, Xeon, A3, Jetson TX2, not 2026 phone/tablet NPUs (tens of TOPS). Figures such as "1,000 times" are not the same against today's baselines (my reading).
 
-## 2. 벡터 검색 가속기와 저장 장치 가까이에서 하는 검색
+## 2. Vector-search and near-storage accelerators
 
-| 이름(발표) | 무엇을 가속했나 | 공정, 면적, 전력 | 기준선과 이득 | RTL |
+| Name (publication) | Accelerated work | Process, area, power | Baseline and gain | RTL |
 |---|---|---|---|---|
-| **ANNA** (HPCA 2022, [논문](https://yjyjlee.github.io/assets/pdf/hpca22_anna.pdf)) | 곱 양자화(PQ) 기반 근사 최근접 검색(Faiss, ScaNN와 호환). 데이터 재사용 | **TSMC 40nm, 1 GHz**, Chisel로 구현해 VCS로 검증. 가속기 1개 **17.51 mm²**, 12개 묶음 **210.12 mm²**, 피크 전력 12개 약 64.8 W(표가 흩어져 옮겨 적음). 서버급이다 | CPU와 GPU(V100) 대비 처리량 **2.3~61.6배**, 지연 **4.3~82.1배**, 에너지는 **수 자릿수**(논문 수치) | 저장소 못 찾음 |
-| **Falcon** (PVLDB 2025, [논문](https://www.vldb.org/pvldb/vol18/p3797-jiang.pdf)) | 그래프 벡터 검색(HNSW 등). 지연 동기화 탐색, 온칩 블룸 필터로 탐색 상태 추적 | FPGA 시제품 | 초록 수준 | 못 확인 |
-| **NDSearch** (ISCA 2024, [arXiv 2312.03141](https://arxiv.org/abs/2312.03141)) | 그래프 탐색 ANN을 **SmartSSD 안**에서. 두 단계 스케줄링, 추측 탐색, 새 그래프 형식 | SmartSSD(FPGA+SSD) | 처리량이 CPU의 **31.7배**, GPU의 14.6배, SmartSSD만의 설계의 7.4배, DeepStore의 2.9배. 에너지 효율은 CPU·GPU의 **두 자릿수 배**(초록 수준) | 못 확인 |
-| **Proxima** ([arXiv 2312.04257](https://arxiv.org/abs/2312.04257)) | 3D NAND 플래시 가까이에서 그래프 ANN | - | CPU·GPU 대비 처리량·에너지 **한 자릿수 이상 배**(초록 수준) | 못 확인 |
-| **REIS** (ISCA 2025, [arXiv 2506.16444](https://arxiv.org/abs/2506.16444)) | RAG용 검색을 **SSD 안에서**. 이미 SSD에 있는 자원을 쓰고 추가 하드웨어가 없다는 것이 주장. IVF 알고리즘을 저장 장치에 맞춤 | - | 서버급 시스템 대비 검색 성능 평균 **13배**, 에너지 효율 **55배**(초록 수준) | 못 확인 |
-| **Chameleon** (PVLDB 2024, [arXiv 2310.09949](https://arxiv.org/abs/2310.09949)) | RAG용 이질 분산 시스템. 양자화 벡터를 DRAM에 둔 **FPGA 근메모리 검색기**와 GPU 언어 모형 | FPGA | CPU와 CPU-GPU 벡터 검색 대비 최대 **23.72배** 빠르고 에너지 **26.2배**(초록 수준) | 못 확인 |
-| **IKS** (ASPLOS 2025) | CXL 근메모리의 정확한 최근접 검색 | - | 512 GB 벡터 DB에서 Sapphire Rapids 온칩 가속기보다 **18~52배**(두 판이 다름: 13.4~27.9배도 있음. 어느 판을 쓸지 정할 것) | 못 확인 |
-| **소형 엣지 RAG** | **DIRC-RAG**([arXiv 2510.25278](https://arxiv.org/abs/2510.25278), ReRAM 안에서 디지털 계산), **웨어러블 RAG 검색기**([arXiv 2510.27107](https://arxiv.org/abs/2510.27107), INT4 근사 1차 + INT8 정밀 2차의 2단 검색, 오프칩 DRAM 접근이 병목), **RoCR**([arXiv 2405.04700](https://arxiv.org/abs/2405.04700), 메모리 안 계산) | - | 수치 못 읽음 | 못 확인 |
-| **EdgeRAG** ([arXiv 2412.21023](https://arxiv.org/abs/2412.21023)) | **소프트웨어**: 클러스터 안 임베딩을 가지치기하고 온라인으로 생성해 메모리 제약을 넘음 | - | - | - |
+| **ANNA** (HPCA 2022, [paper](https://yjyjlee.github.io/assets/pdf/hpca22_anna.pdf)) | Product-quantization (PQ) approximate nearest-neighbor search (Faiss and ScaNN compatible). Data reuse | **TSMC 40 nm, 1 GHz**, implemented in Chisel and verified with VCS. One accelerator **17.51 mm²**, 12 together **210.12 mm²**, peak power about 64.8 W for 12 (transcribed from scattered table). Server class | Against CPU and GPU (V100), throughput **2.3–61.6 times**, latency **4.3–82.1 times**, energy **orders of magnitude** (paper figure) | Repository not found |
+| **Falcon** (PVLDB 2025, [paper](https://www.vldb.org/pvldb/vol18/p3797-jiang.pdf)) | Graph vector search (HNSW etc.), delayed synchronous traversal, on-chip Bloom filter tracks traversal state | FPGA prototype | Abstract level | Not confirmed |
+| **NDSearch** (ISCA 2024, [arXiv 2312.03141](https://arxiv.org/abs/2312.03141)) | Graph-traversal ANN **inside SmartSSD**. Two-stage scheduling, speculative search, new graph format | SmartSSD (FPGA + SSD) | Throughput **31.7 times CPU**, 14.6 GPU, 7.4 SmartSSD-only design, 2.9 DeepStore. Energy efficiency **tens of times** CPU/GPU (abstract level) | Not confirmed |
+| **Proxima** ([arXiv 2312.04257](https://arxiv.org/abs/2312.04257)) | Graph ANN near 3D NAND flash | - | Throughput and energy **at least single-digit multiples** over CPU/GPU (abstract level) | Not confirmed |
+| **REIS** (ISCA 2025, [arXiv 2506.16444](https://arxiv.org/abs/2506.16444)) | RAG retrieval **inside SSD**. Claims to use existing SSD resources without extra hardware. IVF adapted for storage | - | Mean retrieval performance **13 times**, energy efficiency **55 times** server system (abstract level) | Not confirmed |
+| **Chameleon** (PVLDB 2024, [arXiv 2310.09949](https://arxiv.org/abs/2310.09949)) | Heterogeneous distributed RAG: **FPGA near-memory retriever** with quantized vectors in DRAM and GPU language model | FPGA | Up to **23.72 times** faster and **26.2 times** energy improvement over CPU and CPU-GPU vector retrieval (abstract level) | Not confirmed |
+| **IKS** (ASPLOS 2025) | Exact nearest-neighbor search near CXL memory | - | **18–52 times** Sapphire Rapids on-chip accelerator on 512 GB vector DB (versions differ: 13.4–27.9 times also reported; choose which version to use) | Not confirmed |
+| **Small edge RAG** | **DIRC-RAG** ([arXiv 2510.25278](https://arxiv.org/abs/2510.25278), digital compute in ReRAM), **wearable RAG retriever** ([arXiv 2510.27107](https://arxiv.org/abs/2510.27107), INT4 approximate first stage + INT8 precise second stage, off-chip DRAM access bottleneck), **RoCR** ([arXiv 2405.04700](https://arxiv.org/abs/2405.04700), compute in memory) | - | Figures not read | Not confirmed |
+| **EdgeRAG** ([arXiv 2412.21023](https://arxiv.org/abs/2412.21023)) | **Software**: prunes embeddings within clusters and generates them online to overcome memory limits | - | - | - |
 
-- **공통점**: 이들은 모두 **벡터 검색(색인 훑기, 첫 단계)** 을 가속한다. 병목은 메모리 대역폭과 불규칙 접근이다. **재순위(쌍을 깊게 읽기)** 를 가속하는 설계는 없다.
-- **저장 장치 가까이(NDSearch, REIS, Proxima)**: 서재가 RAM보다 클 때의 해법이다. 태블릿에서 글 100만 건의 벡터 색인은 수백 MB~수 GB다(어림, 768차원 INT8이면 건당 768바이트로 100만 건 약 0.77 GB). 즉 **원본이 이 규모면 색인은 DRAM에 들어간다.** 이 계열의 이득은 서재가 DRAM을 넘는 (십억 건) 규모에서 크다(내 읽기).
-- **ColBERT의 MaxSim용 가속기**: ASIC나 FPGA는 못 찾았고 GPU 커널만 나왔다. FLASH-MaxSim은 A100에서 최대 3.9배, TileMaxSim은 나이브가 HBM 대역의 5~18%만 쓴다고 보고한다(초록 수준, 소프트웨어).
+- **Common feature**: all accelerate **vector retrieval (index scan, first stage)**. Bottlenecks are memory bandwidth and irregular access. None accelerates **reranking (deep reading of pairs)**.
+- **Near storage (NDSearch, REIS, Proxima)**: a solution when the library exceeds RAM. A vector index for one million tablet documents is hundreds of MB to several GB (rough: 768-dimensional INT8 is 768 bytes each, about 0.77 GB for one million). Thus **at this scale the index fits in DRAM**. This family gains more when the library exceeds DRAM (billions of items) (my reading).
+- **ColBERT MaxSim accelerators**: no ASIC or FPGA found, only GPU kernels. FLASH-MaxSim up to 3.9 times on A100; TileMaxSim reports naive code uses 5–18% of HBM bandwidth (abstract level, software).
 
-## 3. 재순위화와 검색 증강을 겨눈 가속기
+## 3. Accelerators for reranking and retrieval augmentation
 
-### 3.1 있는 것
-- 위 Chameleon, REIS가 **RAG 검색**을 가속한다. 재순위기와 언어 모형은 GPU나 SSD 밖에 둔다.
-- **기기 안 RAG의 벤치마크**: Snapdragon X Elite NPU에서 임베딩, 교차 인코더 재순위, LLM 생성을 한 NPU로 돌린 첫 종단 파이프라인. 재순위기는 **OpenCL 백엔드의 배치 채점 결함 때문에 NPU에 고정**. 저자는 NPU가 이 부류에서 유일하게 쓸 만한 온칩 가속기라고 쓴다([arXiv 2606.11257](https://arxiv.org/abs/2606.11257), 논문 수치, 2026-06).
-- **전용 재순위 칩은 못 찾음.**
+### 3.1 What exists
+- Chameleon and REIS above accelerate **RAG retrieval**; reranker and language model are on GPU or outside the SSD.
+- **On-device RAG benchmark**: first end-to-end pipeline running embeddings, cross-encoder reranking, and LLM generation on one Snapdragon X Elite NPU. Reranker **fixed on NPU due to an OpenCL backend batch-scoring defect**. Authors call NPU the only viable on-chip accelerator for this class ([arXiv 2606.11257](https://arxiv.org/abs/2606.11257), paper figure, 2026-06).
+- **No dedicated reranking chip found.**
 
-### 3.2 PRISM (EuroSys 2026): 이 꼴의 소프트웨어 해법
-- 문제를 이렇게 적는다: "재순위 입력은 짧고 정보가 밀집, 후보마다 독립 전방 통과, 지연이 후보 수에 선형, 최대 메모리가 배치 안 후보 수에 비례". 디코딩 위주 최적화(KV 캐시, 추측 디코딩)는 **재순위의 prefill 위주 일에 안 맞고**, 토큰 희소성은 이득이 없고, 압축과 조기 종료는 **재학습이 필요**하다(서술).
-- 해법: **후보를 하나의 큰 묶음으로 올리고(monolithic forwarding) 층마다 점수 분포를 군집화해, 순위가 안정된 후보는 확정하거나 버리고** 층 가중치는 SSD에서 계산과 겹쳐 스트리밍(최대 두 층 분량만 메모리에). 훈련 불필요.
-- 결과: **지연 최대 89.2%, 최대 메모리 91.3% 감소**(Apple M2와 RTX 5070 Laptop, 재순위기 0.6B~8B, 논문 수치). 세 응용에서 지연 11.6~51.0% 감소.
-- **핵심 관찰**: 순위가 층 중간에서 안정되는 **시퀀스 수준의 희소성**을 쓴다. 이것은 **하드웨어 연산 제어가 겨눌 수 있는 구조**이지만, 이미 **소프트웨어로 되고 있어서** 칩이 그 위에서 더 얻는지는 별개의 물음이다.
+### 3.2 PRISM (EuroSys 2026): software solution for this pattern
+- Problem: reranking inputs are short and information dense; independent forward pass per candidate; latency linear in candidates; peak memory proportional to candidates in batch. Decoding optimizations (KV cache, speculative decoding) **do not fit prefill-heavy reranking**, token sparsity gives no gain, and compression and early exit **require retraining** (statements).
+- Solution: **put candidates in one large batch (monolithic forwarding), cluster score distributions per layer, and confirm or discard candidates whose rank has stabilized**. Stream layer weights from SSD overlapping computation (at most two layers in memory). No training.
+- Result: **up to 89.2% less latency and 91.3% less peak memory** (Apple M2 and RTX 5070 Laptop, 0.6B–8B rerankers, paper figure). Latency down 11.6–51.0% in three applications.
+- **Key observation**: uses **sequence-level sparsity** when rank stabilizes midway through layers. This is a **structure hardware control could target**, but **software already does it**, so further chip benefit is a separate question.
 
-## 4. 범용 신경망 장치가 이 꼴에서 낭비하는 것 (근거의 상태)
+## 4. Waste in general neural devices for this pattern (evidence status)
 
-| 낭비 후보 | 근거 | 낭비의 크기 | 소프트웨어나 모형 변경으로 풀리는가 | 칩의 몫 |
+| Possible waste | Evidence | Magnitude | Solved by software or model change? | Chip's share |
 |---|---|---|---|---|
-| **정적 shape에 맞춘 패딩** (짧은 입력의 채움) | **있음**: Intel NPU는 정적 모형만, Qualcomm은 정적 그래프를 미리 컴파일([arXiv 2412.11053](https://arxiv.org/abs/2412.11053), arXiv 2606.11257). Apple ANE는 미확인 | **못 잼.** 글 길이 분포와 패딩 정책에 달림. 측정 필요 | 길이별 그래프 여럿을 미리 컴파일(메모리 늘어남), 후보 길이 정렬 | 길이가 들쭉날쭉한 입력을 그대로 받는 데이터 경로 |
-| **가중치 되풀이 읽기** | PRISM이 "기존 시스템은 메모리 때문에 입력을 여러 묶음으로 나눈다"고 서술 | **작음(어림)**: MiniLM 6층 INT8 가중치는 약 10.6 MB. 후보 1,000개를 한 번 읽으면 가중치는 10.6 MB를 한 번, 일은 약 6 TFLOP이다. 산술 강도가 매우 커 **계산에 묶임**. 0.6B(INT8 약 600 MB)도 후보를 크게 묶으면 같음 | 후보를 크게 묶고 층 단위로 스트리밍(PRISM) | 작은 모형은 가중치를 온칩에 상주시킬 수 있음. 이득은 **후보가 적을 때**(K가 수십 이하)와 **큰 모형을 DRAM에서 스트리밍**할 때 |
-| **질의 쪽 되풀이 계산** | 교차 인코더는 질의 토큰이 첫 층부터 후보와 섞여 공유가 어렵다(PreTTR식 모형 변경이 필요) | 질의는 짧아(수~수십 토큰) 쌍 전체의 작은 비율(어림) | **모형을 바꿔야 함**(학습 필요) | 칩이 아니라 모형의 일 |
-| **후보 가지치기 부재** (순위가 정해진 후보도 끝 층까지 계산) | PRISM이 존재와 크기를 보임(지연 최대 89.2%). **NPU 위에서 되는지는 못 찾음**(PRISM은 M2와 RTX 5070에서 잼) | 큼(소프트웨어 수치) | **되고 있음**(PRISM, 훈련 없음) | **NPU의 정적 그래프가 층마다 후보를 줄이는 동적 제어를 막는지 확인 필요**(내 추정, 근거 없음) |
-| **입력을 점수 정밀도로 계산** | PRISM: 필요한 것은 상대 순위뿐 | 위 가지치기와 같은 얘기 | 위와 같음 | 위와 같음 |
+| **Padding to static shape** (filling short inputs) | **Yes**: Intel NPU static models only; Qualcomm precompiles static graphs ([arXiv 2412.11053](https://arxiv.org/abs/2412.11053), arXiv 2606.11257). Apple ANE unconfirmed | **Not measured.** Depends on length distribution and padding policy; measure | Precompile several length-specific graphs (more memory), sort candidates by length | Datapath accepting variable-length inputs directly |
+| **Repeated weight reads** | PRISM says existing systems split inputs into batches because of memory | **Small (rough)**: 6-layer MiniLM INT8 weights about 10.6 MB. One pass over 1,000 candidates reads 10.6 MB once for about 6 TFLOP; arithmetic intensity is very high, **compute-bound**. Same for 0.6B (about 600 MB INT8) with large batches | Large batches and layerwise streaming (PRISM) | Small model weights can reside on chip. Gain when **few candidates** (K tens or fewer) and **streaming a large model from DRAM** |
+| **Repeated query-side computation** | Cross-encoder mixes query tokens with candidate from first layer; hard to share (requires PreTTR-like model change) | Query is short (a few to tens of tokens), small share of pair (rough) | **Requires model change** (training) | Model's job, not chip's |
+| **No candidate pruning** (compute even settled candidates to final layer) | PRISM shows existence and size (up to 89.2% latency). **Not found whether it works on NPU** (PRISM measured M2 and RTX 5070) | Large (software figure) | **Already solved** (PRISM, no training) | **Need to check whether static NPU graphs prevent dynamic control reducing candidates each layer** (my unsupported estimate) |
+| **Compute inputs to score precision** | PRISM: only relative order needed | Same as pruning above | Same | Same |
 
-**읽는 법**: 후보를 크게 묶고 층 중간에서 가지치기하는 **실행 방식**이 이 꼴의 낭비를 이미 크게 줄였다(소프트웨어). 정적 shape 패딩의 크기를 못 쟀고, **정적 그래프 NPU 위에서 가지치기가 되는지**가 칩의 차별점이 있는지를 정하는 가장 가까운 물음이다. 지금은 확인된 낭비가 약하다.
+**Reading**: an **execution method** with large batches and intermediate pruning already greatly reduces this waste in software. Static-shape padding has not been measured, and **whether pruning works on static-graph NPUs** is the nearest question deciding whether the chip can differentiate. Currently confirmed waste is weak.
 
-## 5. 칩의 차별점으로 세울 수 있는 후보 (근거 약한 순서 그대로)
+## 5. Candidate chip differentiators (kept in order of weak evidence)
 
-1. **후보 풀 전용 채점기**: 질의를 고정하고 후보 수백~수천을 흘리며, 층마다 점수를 보고 후보를 줄이는 하드웨어 제어. 근거: PRISM의 시퀀스 희소성, EdgeBERT의 문장 단위 조기 종료. 약점: PRISM이 소프트웨어로 이미 한다. NPU의 동적 제어 제약이 실제로 장벽인지 못 쟀다.
-2. **문서 표현을 저장 장치에서 읽어 윗층만 계산(PreTTR식)**: 받아 둔 글의 하위층 표현을 미리 계산해 저장, 질의 때 윗층만. 42배(재순위 단계, 논문 수치). 약점: 모형을 고쳐 학습해야 하고, 저장량이 늘며(압축 95~97.5%), 서재가 바뀔 때 다시 계산한다. 근거 위치: REIS와 NDSearch가 "저장 장치에서 읽으며 계산"하는 선례.
-3. **전력**: 86 mW급 BERT 가속기(EdgeBERT, 12nm)가 있다는 사실. 단 모형 크기와 쌍당 시간을 못 읽었고, 기준선(Jetson TX2)이 낡았다.
+1. **Candidate-pool scorer**: fix query and stream hundreds to thousands of candidates, with hardware control reading scores and reducing candidates each layer. Basis: PRISM sequence sparsity, EdgeBERT sentence-level early exit. Weakness: PRISM already does this in software. Whether dynamic control constraints on NPU are a real barrier is unmeasured.
+2. **Read document representations from storage and compute upper layers only (PreTTR)**: precompute and store lower-layer representations of received texts, compute only upper layers at query time. 42 times (reranking stage, paper figure). Weakness: model must be modified and trained, storage rises (95–97.5% compression), recompute when library changes. REIS and NDSearch provide precedent for computing while reading storage.
+3. **Power**: existence of 86 mW BERT-class accelerator (EdgeBERT, 12 nm). Model size and per-pair time were not read; baseline Jetson TX2 is old.
 
-## 6. 우리에게 불리한 것
+## 6. Evidence unfavorable to us
 
-1. **발굴 꼴에 맞춘 선행 설계가 없다는 것이 근거를 만들어 주지 못한다.** 아무도 안 만든 이유(수요 부족)를 이번에 가리지 못했다.
-2. **선행 가속기의 기준선이 낡았다**(TITAN Xp, Jetson TX2, Xeon). 오늘의 폰·태블릿 NPU에 대한 이득은 그 숫자와 다르다.
-3. **재순위의 낭비를 소프트웨어가 이미 줄였다**(PRISM, 최대 89.2%). 칩이 얻을 몫이 줄었다.
-4. **범용 NPU 대비 전력당 처리량 차이를 보인 선행이 없다.** X Elite RAG 논문은 NPU 대 CPU와 GPU만 쟀고, 에너지 이득은 시간 단축에서 나왔다(시스템 전력은 거의 같음).
-5. **희소 어텐션 계열은 안 맞는다**(짧고 밀집한 입력).
-6. **공개 RTL이 적다**: 확인한 것은 SpAtten(Scala, MIT), NVDLA(Verilog), Gemmini(Scala). EdgeBERT는 Verilog를 HLS로 생성하는 방식이라 저장소에 RTL이 있는지 못 확인. ANNA, Falcon, NDSearch, REIS는 저장소를 못 찾았다. **같은 도구로 합성해 견줄 후보는 NVDLA와 Gemmini 정도**이고, 둘 다 재순위용이 아닌 범용이다.
+1. **Lack of prior design for discovery does not establish a case.** We did not distinguish why none was built, including lack of demand.
+2. **Prior baselines are old** (TITAN Xp, Jetson TX2, Xeon). Gains versus today's phone/tablet NPUs differ.
+3. **Software already reduced reranking waste** (PRISM, up to 89.2%), leaving less for a chip.
+4. **No prior work showed throughput-per-watt advantage over general NPUs.** X Elite RAG compared NPU only against CPU and GPU; energy savings came from shorter time (system power almost equal).
+5. **Sparse attention does not fit** short, dense inputs.
+6. **Little open RTL**: confirmed SpAtten (Scala, MIT), NVDLA (Verilog), Gemmini (Scala). EdgeBERT generates Verilog with HLS; RTL in repository unconfirmed. Repositories for ANNA, Falcon, NDSearch, REIS not found. **NVDLA and Gemmini are about the only candidates for synthesis with the same tools**, and both are general-purpose, not reranking.
 
-## 7. 못 찾은 것
-- 재순위화 전용 하드웨어, MaxSim ASIC, 짧은 글 묶음 채점 전용 칩.
-- EdgeBERT의 쌍당 시간·처리량·모형 크기, SpAtten과 Sanger의 면적과 전력.
-- ANNA, Falcon, NDSearch, REIS, Chameleon의 RTL 저장소.
-- Apple ANE의 입력 shape 제약.
-- 정적 그래프 NPU 위에서의 동적 후보 가지치기 사례.
+## 7. Not found
+- Dedicated reranking hardware, MaxSim ASIC, chip for scoring batches of short texts.
+- EdgeBERT per-pair time, throughput, model size; SpAtten and Sanger area and power.
+- RTL repositories for ANNA, Falcon, NDSearch, REIS, Chameleon.
+- Apple ANE input-shape constraints.
+- Dynamic candidate pruning on a static-graph NPU.

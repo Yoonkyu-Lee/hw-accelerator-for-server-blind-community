@@ -1,108 +1,108 @@
-# 조사 2, 일 B: 증명을 만드는 일
+# Survey 2, task B: the work of generating proofs
 
-opus-5-5-worker, 2026-11-29. 하위 에이전트 없이 웹 검색과 원문 읽기로 했다. 걸린 시간은 약 40분이다.
+opus-5-5-worker, 2026-11-29. Done with web search and reading originals, without subagents. It took about 40 minutes.
 
-## 표시
+## Labels
 
-- **원문**: 내가 원문(저장소 README, 논문 PDF)을 직접 열어 읽었다.
-- **2차**: 검색 엔진이 원문을 요약한 글만 봤다. 원문에서 숫자를 다시 확인하지 않았다.
-- **어림**: 위 숫자로 내가 계산만 했다.
-- 직접 잰 것은 없다. 직접 재는 일은 일 C(Sol)가 맡는다.
+- **Original**: I opened and read the original myself (repository README, paper PDF).
+- **Secondary**: I saw only a text in which a search engine summarized the original. I did not recheck the numbers in the original.
+- **Rough**: I only calculated from the numbers above.
+- Nothing was measured directly. Measuring directly is task C (Sol).
 
-## 결론 먼저
+## Conclusion first
 
-증명 생성은 "한 사람 몫의 일이라 프로세서가 감당한다"에 **걸린다**. 이 조사에서 그 그물을 빠져나가는 워크로드를 찾지 못했다.
+Proof generation **gets caught** by "it is one person's share of work, so a processor can handle it". This survey did not find a workload that slips through that net.
 
-- **익명 한도와 익명 자격:** 증명 한 건이 노트북에서 1초 미만, 휴대폰에서 1~5초다(2차).
-  - RLN, Semaphore, BBS+가 여기에 든다.
-  - 하루에 글 수십 개를 써도 노트북 몇 초, 휴대폰 몇 분이다(어림).
-- **"내 박스가 이 모델을 이 글에 정직하게 돌렸다"(zkML):** 2024년까지는 무거웠다. 2026년 공개 구현에서는 크게 줄었다.
-  - 임베딩 모델 BGE-small(33M)의 증명이 0.83초, 1.0 GB다. GPT-2는 1.16초다(원문: Jolt Atlas README, 32코어 서버, 16토큰).
-  - 노트북으로 옮기면 글 하나에 몇 초에서 십몇 초다(어림).
-- **스스로 죽여 보니 남는 것이 없다.**
-  - 익명 한도는 눈가림 서명이나 ARC 같은 증명 없는 길, 또는 아주 가벼운 증명으로 된다.
-  - zkML은 받는 사람이 글을 볼 수 있으면 임베딩을 직접 다시 계산해 확인하면 되므로 필요가 없다.
-  - 받는 사람이 글을 못 보는 경우에만 남는다. 그때도 글마다 몇 초짜리 한 사람 몫이다.
-- **양은 이용자가 정한다.** 규칙은 상한을 정할 뿐이고, 증명의 양은 내가 쓰는 글 수에 붙는다. 서재 훑기처럼 남의 요청 수나 남의 자료 크기에 붙지 않는다.
+- **Anonymous rate limit and anonymous credentials:** one proof takes under 1 second on a laptop and 1 to 5 seconds on a phone (secondary).
+  - RLN, Semaphore, and BBS+ fall here.
+  - Even writing dozens of posts a day is a few seconds on a laptop and a few minutes on a phone (rough).
+- **"My box honestly ran this model on this post" (zkML):** it was heavy until 2024. In 2026 public implementations it has dropped a lot.
+  - Proving the embedding model BGE-small (33M) takes 0.83 seconds and 1.0 GB. GPT-2 takes 1.16 seconds (original: Jolt Atlas README, 32-core server, 16 tokens).
+  - Moving to a laptop, it is a few seconds to ten-odd seconds per post (rough).
+- **Trying to kill each one ourselves leaves nothing.**
+  - Anonymous rate limits can be done with blind signatures, with ARC, or other paths without proofs, or with very light proofs.
+  - zkML is not needed if the receiver can see the post, because the receiver can recompute the embedding directly and check.
+  - It remains only when the receiver cannot see the post. Even then, it is a few seconds per post and one person's share.
+- **The user decides the amount.** The rules only set an upper limit, and the amount of proofs is tied to the number of posts I write. It is not tied to the number of other people's requests or the size of other people's data, as a library scan is.
 
-## 1. 무엇을 증명하는가: 공개 수치
+## 1. What is proved: published numbers
 
-| 증명 | 증명계 | 회로 크기 | 증명 생성 | 검증 | 표시와 출처 |
+| Proof | Proof system | Circuit size | Proof generation | Verification | Label and source |
 |---|---|---|---|---|---|
-| 익명 한도 RLN-v3 | Groth16 (gnark) | 못 찾음 | 약 90 ms (MacBook Air M2) | 1.7 ms | 2차: [vac.dev rln-v3](https://vac.dev/rlog/rln-v3). 원문은 자바스크립트 페이지라 글자를 못 받았다 |
-| 익명 한도 RLN (원래 회로) | Groth16 (circom, ark-circom) | 못 찾음 | 못 찾음 | — | [zerokit](https://github.com/vacp2p/zerokit), [PSE](https://pse.dev/blog/rate-limiting-nullifier-rln) |
-| 익명 집합 소속 Semaphore (circom) | Groth16 | 못 찾음 | 약 175~387 ms (Node), 브라우저 약 200~300 ms | — | 2차: [HashCloak Noir 보고](https://hashcloak.github.io/semaphore-noir-final-report/benchmarks.html). 공식 v4 표는 못 봤다 ([docs](https://docs.semaphore.pse.dev/benchmarks)) |
-| 같은 것, Noir 이식 | UltraHonk | — | Node 약 296~538 ms, 브라우저 약 1~2 s | — | 2차: 같은 보고. 브라우저 메모리 한계를 까닭으로 듦 |
-| 익명 자격 BBS (선택 공개) | 시그마 증명 | 해당 없음 | 약 1.65 ms (Ryzen 5800X), 11.3 ms (Raspberry Pi 4B), 약 3.3 ms (M1 Pro) | — | 2차: [선택 공개 조사 논문](https://arxiv.org/pdf/2401.08196), [libbbs](https://github-redirect.dependabot.com/Fraunhofer-AISEC/libbbs) |
-| 익명 속도제한 자격 ARC (Apple, Cloudflare의 IETF 초안) | 키 검증형 자격 + 고정 개수의 시그마 증명 | 해당 없음 | 못 찾음 | — | 2차: [ARC crypto 초안](https://datatracker.ietf.org/doc/html/draft-ietf-privacypass-arc-crypto-01). 자격 하나로 정해진 수만큼 서로 이을 수 없는 토큰을 만든다 |
-| zkML: 작은 분류기 (MNIST CNN) | EZKL (halo2) | — | 1310 s, 21 GB | — | 2차, 경쟁 팀의 표: [Bionetta](https://arxiv.org/pdf/2510.06784) |
-| 같은 것, Bionetta (UltraGroth, 기기 쪽) | — | — | 3.05 s, 0.27 GB, 증명 0.88 KB | — | 2차, 자기 보고. 대신 컴파일이 EZKL의 약 2000배 걸린다고 스스로 씀 |
-| zkML: 임베딩 모델 BGE-small-en-v1.5 (33M) | Jolt Atlas (lookup, sumcheck) | — | **0.83 s, 최고 1.0 GB**, 증명 1.28 MiB | 90 ms | **원문**: [Jolt Atlas README](https://github.com/ICME-Lab/jolt-atlas), AWS c7g.8xlarge 32코어, 16토큰, 세 번의 가운데, 커밋 d8fe08fde(2026-11-19) |
-| zkML: GPT-2 (124M) | Jolt Atlas | — | 1.16 s, 2.8 GB | 106 ms | 원문: 같은 README |
-| zkML: Qwen2-0.5B (494M) | Jolt Atlas | — | 2.71 s, 8.2 GB | 230 ms | 원문: 같은 README |
-| zkML: GPT-2 | zkGPT | — | 25 s 미만, 증명 약 101 KB | — | 2차: [USENIX Sec '25](https://www.usenix.org/conference/usenixsecurity25/presentation/qu-zkgpt). 기기는 못 확인 |
-| zkML: 증류 GPT-2 | ZKML (EuroSys '24, halo2) | — | 66분, RAM 1 TB | — | 2차: 조사 논문의 인용 ([survey](https://arxiv.org/pdf/2502.18535)) |
-| zkML: 13B LLM | zkLLM (CCS '24) | — | 15분 미만, 증명 200 kB 미만 | — | 2차: [arXiv 2404.16109](https://arxiv.org/abs/2404.16109) |
+| Anonymous rate limit RLN-v3 | Groth16 (gnark) | Not found | About 90 ms (MacBook Air M2) | 1.7 ms | Secondary: [vac.dev rln-v3](https://vac.dev/rlog/rln-v3). The original is a JavaScript page, so we could not get the text |
+| Anonymous rate limit RLN (original circuit) | Groth16 (circom, ark-circom) | Not found | Not found | — | [zerokit](https://github.com/vacp2p/zerokit), [PSE](https://pse.dev/blog/rate-limiting-nullifier-rln) |
+| Anonymous set membership Semaphore (circom) | Groth16 | Not found | About 175 to 387 ms (Node), browser about 200 to 300 ms | — | Secondary: [HashCloak Noir report](https://hashcloak.github.io/semaphore-noir-final-report/benchmarks.html). We did not see the official v4 table ([docs](https://docs.semaphore.pse.dev/benchmarks)) |
+| Same, ported to Noir | UltraHonk | — | Node about 296 to 538 ms, browser about 1 to 2 s | — | Secondary: same report. It gives the browser memory limit as the reason |
+| Anonymous credential BBS (selective disclosure) | Sigma proof | Not applicable | About 1.65 ms (Ryzen 5800X), 11.3 ms (Raspberry Pi 4B), about 3.3 ms (M1 Pro) | — | Secondary: [selective disclosure survey paper](https://arxiv.org/pdf/2401.08196), [libbbs](https://github-redirect.dependabot.com/Fraunhofer-AISEC/libbbs) |
+| Anonymous rate-limited credential ARC (IETF draft by Apple and Cloudflare) | Key-verified credential + a fixed number of sigma proofs | Not applicable | Not found | — | Secondary: [ARC crypto draft](https://datatracker.ietf.org/doc/html/draft-ietf-privacypass-arc-crypto-01). One credential makes a fixed number of mutually unlinkable tokens |
+| zkML: small classifier (MNIST CNN) | EZKL (halo2) | — | 1310 s, 21 GB | — | Secondary, a competing team's table: [Bionetta](https://arxiv.org/pdf/2510.06784) |
+| Same, Bionetta (UltraGroth, on-device) | — | — | 3.05 s, 0.27 GB, proof 0.88 KB | — | Secondary, self-reported. In exchange, it writes itself that compilation takes about 2000 times that of EZKL |
+| zkML: embedding model BGE-small-en-v1.5 (33M) | Jolt Atlas (lookup, sumcheck) | — | **0.83 s, peak 1.0 GB**, proof 1.28 MiB | 90 ms | **Original**: [Jolt Atlas README](https://github.com/ICME-Lab/jolt-atlas), AWS c7g.8xlarge 32 cores, 16 tokens, median of three, commit d8fe08fde (2026-11-19) |
+| zkML: GPT-2 (124M) | Jolt Atlas | — | 1.16 s, 2.8 GB | 106 ms | Original: same README |
+| zkML: Qwen2-0.5B (494M) | Jolt Atlas | — | 2.71 s, 8.2 GB | 230 ms | Original: same README |
+| zkML: GPT-2 | zkGPT | — | Under 25 s, proof about 101 KB | — | Secondary: [USENIX Sec '25](https://www.usenix.org/conference/usenixsecurity25/presentation/qu-zkgpt). We could not confirm the device |
+| zkML: distilled GPT-2 | ZKML (EuroSys '24, halo2) | — | 66 min, 1 TB RAM | — | Secondary: citation in a survey paper ([survey](https://arxiv.org/pdf/2502.18535)) |
+| zkML: 13B LLM | zkLLM (CCS '24) | — | Under 15 min, proof under 200 kB | — | Secondary: [arXiv 2404.16109](https://arxiv.org/abs/2404.16109) |
 
-- **zkML의 흐름:** 2024년(EZKL, ZKML)에는 작은 모델에도 분에서 시간 단위였다. 2025~2026년(zkGPT, Jolt Atlas)에는 초 단위로 내려왔다.
-- **Jolt Atlas의 한계:** 표는 프로젝트 자신의 README이고 독립 재현이 아니다. 16토큰 기준이라, 우리 글(e5 평균 63토큰, 고르기 견적)이면 몇 배 길어질 수 있다(어림, 길이와 시간의 관계는 못 찾음).
+- **The trend in zkML:** In 2024 (EZKL, ZKML) even small models took minutes to hours. In 2025 to 2026 (zkGPT, Jolt Atlas) it came down to seconds.
+- **Limit of Jolt Atlas:** the table is the project's own README and not an independent reproduction. It is for 16 tokens, so with our posts (e5 average 63 tokens, from the selection estimate) it could be several times longer (rough, we did not find the relation between length and time).
 
-## 2. 증명 생성의 가속
+## 2. Speeding up proof generation
 
-| 무엇 | 숫자 | 표시와 출처 |
+| What | Number | Label and source |
 |---|---|---|
-| Groth16 시간의 구성 | MSM과 NTT를 합쳐 90% 넘음. 예전 GPU 구현에서는 MSM이 70% 넘음. MSM을 최적화한 GPU에서는 NTT가 최대 90%까지 감 | 2차: [ZKProphet](https://arxiv.org/html/2509.22684v1), [cuZK](https://tches.iacr.org/index.php/TCHES/article/view/10961) |
-| 증인(witness) 계산 | 모바일에서는 이것이 병목이 되기도 함. RSA 검증 회로에서 증인 약 5 s, 증명 약 2 s(iPhone 14 Pro Max) | 2차: [mopro 발표](https://docs.google.com/presentation/d/1afIEgm8oYRvteWxUd04CcMOxChAiHaD55d5AKd0RkvY/htmlpresent) |
-| 한 예의 구성 (Sapling Output 31,211 제약, WebGPU) | 합성 14.5 ms, NTT(H 다항식) 152 ms, 버킷 정렬(CPU) 92 ms, GPU MSM 781 ms | 2차: [webgpu-groth16](https://docs.rs/crate/webgpu-groth16/0.1.0) |
-| ZPrize MSM (FPGA, Jane Street) | MSM 한 번(BLS12-377, 2^26점) 평균 5.08 s, FPGA 52 W | 2차: [Jane Street 블로그](https://blog.janestreet.com/zero-knowledge-fpgas-hardcaml/) |
-| PipeZK (ASIC, 28 nm, ISCA '21) | 표준 벤치마크 끝에서 끝 10배, Zcash 5배. 하위 블록만 보면 197배와 77배. 면적 52.91 mm², 7.04 W | 2차. 면적과 전력은 후속 논문 [ZKPU](https://arxiv.org/pdf/2610.27530)의 표에서 봤고 원문에서 확인 못 함 |
-| SZKP (가속기 설계) | 전체 증명이 CPU 대비 400배 넘음, ASIC 대비 3배, GPU 대비 12배 | 2차: [arXiv 2408.05890](https://arxiv.org/pdf/2408.05890) |
-| cuZK (GPU) | 앞선 GPU 구현 대비 MSM 2.08배, 전체 2.65배 | 2차. CPU 대비가 아님 |
+| Breakdown of Groth16 time | MSM and NTT together exceed 90%. In older GPU implementations MSM exceeds 70%. On a GPU with optimized MSM, NTT goes up to 90% | Secondary: [ZKProphet](https://arxiv.org/html/2509.22684v1), [cuZK](https://tches.iacr.org/index.php/TCHES/article/view/10961) |
+| Witness computation | On mobile this can become the bottleneck. In an RSA verification circuit, witness about 5 s, proof about 2 s (iPhone 14 Pro Max) | Secondary: [mopro talk](https://docs.google.com/presentation/d/1afIEgm8oYRvteWxUd04CcMOxChAiHaD55d5AKd0RkvY/htmlpresent) |
+| Breakdown of one example (Sapling Output 31,211 constraints, WebGPU) | Synthesis 14.5 ms, NTT (H polynomial) 152 ms, bucket sort (CPU) 92 ms, GPU MSM 781 ms | Secondary: [webgpu-groth16](https://docs.rs/crate/webgpu-groth16/0.1.0) |
+| ZPrize MSM (FPGA, Jane Street) | One MSM (BLS12-377, 2^26 points) average 5.08 s, FPGA 52 W | Secondary: [Jane Street blog](https://blog.janestreet.com/zero-knowledge-fpgas-hardcaml/) |
+| PipeZK (ASIC, 28 nm, ISCA '21) | End to end 10 times on a standard benchmark, 5 times on Zcash. Looking only at sub-blocks, 197 times and 77 times. Area 52.91 mm², 7.04 W | Secondary. Area and power were seen in a table of the follow-up paper [ZKPU](https://arxiv.org/pdf/2610.27530) and not confirmed in the original |
+| SZKP (accelerator design) | Whole proof over 400 times a CPU, 3 times an ASIC, 12 times a GPU | Secondary: [arXiv 2408.05890](https://arxiv.org/pdf/2408.05890) |
+| cuZK (GPU) | MSM 2.08 times and total 2.65 times earlier GPU implementations | Secondary. Not relative to a CPU |
 
-- **우리 칩과 겹치는 점:** 증명 생성의 두 덩이는 MSM(타원곡선 점 연산)과 NTT다. NTT는 우리 흘림 변환과 같은 연산이다. 하지만 체가 다르다: BN254/BLS12의 254~381비트 체 대 우리 28비트 법 두 개. 같은 RTL을 쓸 수 없고 곱셈기 폭이 9~14배다(어림).
-- **배수의 기준선:** 위의 배수는 대부분 단일 코어 CPU나 앞선 구현 대비다. "모든 코어를 쓴 최적 라이브러리" 대비 수치는 못 찾았다.
+- **Where it overlaps with our chip:** the two parts of proof generation are MSM (elliptic-curve point operations) and NTT. The NTT is the same operation as our streaming transform. But the field differs: the 254- to 381-bit fields of BN254/BLS12 versus our two 28-bit moduli. We cannot use the same RTL, and the multiplier width is 9 to 14 times (rough).
+- **Baseline of the multiples:** most of the multiples above are relative to a single-core CPU or to earlier implementations. We did not find a number relative to "an optimized library using all cores".
 
-## 3. 엣지에서의 증명
+## 3. Proofs at the edge
 
-- **휴대폰의 Groth16:**
-  - Keccak256(약 15만 제약) 약 1.5 s, RSA 검증(anon-aadhaar) 약 6.5 s. iPhone 14 Pro Max, mopro 네이티브(2차, 위 발표).
-  - 443,351 제약 회로가 iPhone 15 Plus에서 rapidsnark로 약 4.5 s(2차, [mopro 이슈 44](https://github.com/zkmopro/mopro/issues/44)).
-  - 브라우저는 네이티브보다 몇 배 느렸다(같은 출처).
-- **해시 기반(STARK) 대규모 측정 FibRace:** 기기 1,420종에서 증명 2,195,488개를 만들었다. 대부분의 최신 폰이 5 s 안, 고급 기기는 3 s 안, 램 3 GB 이상이 필요했다(2차, [arXiv 2510.14693](https://arxiv.org/pdf/2510.14693)).
-- **Stwo:** 모바일에서 거래 증명의 최고 메모리가 2.1 GiB(2차, 보도 기사).
-- **기기 쪽 zkML Bionetta:** 휴대폰급 메모리(0.27 GB)로 작은 CNN을 약 3 s에 증명(2차, 자기 보고).
-- **못 찾은 것:** 저전력 기기(라즈베리파이급, 공유기급)에서 Groth16이나 Nova의 시간. BBS만 Pi 4B 11 ms가 있다.
+- **Groth16 on phones:**
+  - Keccak256 (about 150,000 constraints) about 1.5 s, RSA verification (anon-aadhaar) about 6.5 s. iPhone 14 Pro Max, mopro native (secondary, talk above).
+  - A circuit of 443,351 constraints takes about 4.5 s with rapidsnark on an iPhone 15 Plus (secondary, [mopro issue 44](https://github.com/zkmopro/mopro/issues/44)).
+  - The browser was several times slower than native (same source).
+- **Large-scale hash-based (STARK) measurement, FibRace:** 2,195,488 proofs were made on 1,420 kinds of devices. Most recent phones finished within 5 s, high-end devices within 3 s, and 3 GB or more of RAM was needed (secondary, [arXiv 2510.14693](https://arxiv.org/pdf/2510.14693)).
+- **Stwo:** peak memory of a transaction proof on mobile is 2.1 GiB (secondary, news article).
+- **On-device zkML Bionetta:** proves a small CNN in about 3 s with phone-class memory (0.27 GB) (secondary, self-reported).
+- **Not found:** the time of Groth16 or Nova on low-power devices (Raspberry Pi class, router class). Only BBS has 11 ms on a Pi 4B.
 
-## 4. 스스로 죽여 본다
+## 4. Trying to kill each one ourselves
 
-| 후보 | 죽이는 물음 | 결과 |
+| Candidate | Killing question | Result |
 |---|---|---|
-| 익명 한도 (글 하나에 증명 하나) | 더 싼 길로 되는가? 한 사람 몫인가? | **죽음.** 증명 하나가 0.1~0.4 s(노트북), 1~5 s(폰)이다. 하루 글 20개면 노트북 수 초, 폰 2분 이하다(어림). 서버가 있으면 ARC나 Privacy Pass처럼 키 검증 자격이나 눈가림 토큰으로 되지만, 발급자가 운영자가 된다(서버 없음과 충돌). 서버 없는 우리 그림에서는 RLN이 맞고, 그것도 가볍다 |
-| 익명 자격, 평판 (BBS+, AnonRep류) | 같음 | **죽음.** 밀리초 단위다 |
-| 미리 만들어 두기 | 글을 쓰는 순간에야 정해지는 입력은? | RLN은 글의 해시와 시간 구간(epoch)이 증명에 묶여 미리 다 만들 수 없다. 머클 경로의 증인 계산 등 일부는 미리 할 수 있을 것이다(추정, 몫은 일 C가 잰다). 이미 가벼워서 미리 만들 필요가 없다 |
-| "이 글에 분류기, 임베딩을 정직하게 돌렸다" (zkML) | 받는 사람이 직접 다시 돌리면 되지 않는가? | **대부분 죽음.** 글을 받는 이웃은 글을 볼 수 있다. 임베딩 한 번은 e5-small 약 3 ms(측정, 고르기 견적)라 증명 대신 다시 계산하면 된다 |
-| 같은 것, 받는 쪽이 입력을 못 보는 경우 | 그래도 무거운가? | **약하게 남음, 한 사람 몫.** 예: 숨긴 검색에서 질의 벡터가 정직한 임베딩이고 범위 안이라는 증명. 이 경우 글이나 질의마다 BGE-small급 증명이 32코어에서 0.83 s(원문)다. 노트북에서는 몇 초~십몇 초(어림)라 하루 수십 번이면 수 분이다. 또 숨긴 질의를 증명하려면 암호문이 질의 벡터를 담았다는 격자 쪽 증명까지 붙어야 하는데, 이 시간은 못 찾았다 |
-| 규칙이 양을 정하는 증명 (주기마다 보관 증명 등) | 서명이나 맞서기 확인으로 되지 않는가? | **죽음.** Filecoin식 저장 증명이 SNARK인 것은 블록체인에 올려 모두가 싸게 검증하려는 까닭이다(추정). 서버도 체인도 없는 우리 그림에서는 이웃이 머클 경로를 무작위로 물으면 되고, 그것은 해시 몇 번이다 |
-| 증명 묶기와 재귀 (이웃의 증명을 모아 하나로) | 누가 필요로 하는가? | **죽음.** 검증이 이미 밀리초라 묶을 까닭이 없다. 앞선 프로젝트에서 검증 쪽이 연결 한도로 메워진 것과 같은 일이 생성 쪽에도 일어난다 |
-| "칩 안의 열쇠로 만든 증명" (일 A와의 결합) | 연산인가 열쇠 지킴인가? | 익명 원격 증명(DAA)이나 BBS 표시는 밀리초급 서명과 증명이다(BBS는 2차, DAA 시간은 일 A). **무거운 연산이 아니라 열쇠를 지키는 일이다.** 칩이 필요하다면 보안 칩으로서지 가속기로서가 아니다(추정) |
+| Anonymous rate limit (one proof per post) | Can it be done a cheaper way? Is it one person's share? | **Killed.** One proof is 0.1 to 0.4 s (laptop), 1 to 5 s (phone). With 20 posts a day it is a few seconds on a laptop and under 2 minutes on a phone (rough). With a server, a key-verified credential or blind token as in ARC or Privacy Pass works, but the issuer becomes an operator (this conflicts with "no server"). In our serverless picture RLN is right, and it too is light |
+| Anonymous credential, reputation (BBS+, AnonRep type) | Same | **Killed.** It is in milliseconds |
+| Making them in advance | What about inputs that are fixed only at the moment of writing a post? | In RLN the hash of the post and the time interval (epoch) are tied to the proof, so everything cannot be made in advance. Part of it, such as the witness computation of the Merkle path, can probably be done in advance (estimated, task C measures the share). It is already light, so there is no need to make them in advance |
+| "I honestly ran a classifier or embedding on this post" (zkML) | Can't the receiver just rerun it? | **Mostly killed.** The neighbor who receives the post can see the post. One embedding is about 3 ms with e5-small (measured, selection estimate), so recomputing replaces the proof |
+| Same, where the receiving side cannot see the input | Is it still heavy? | **Weakly remains, one person's share.** Example: in hidden search, a proof that the query vector is an honest embedding and within range. Here a BGE-small-class proof per post or query is 0.83 s on 32 cores (original). On a laptop it is a few seconds to ten-odd seconds (rough), so dozens a day is a few minutes. Also, to prove a hidden query we must add a lattice-side proof that the ciphertext holds the query vector, and we did not find its time |
+| Proofs whose amount the rules set (retention proofs per period, and so on) | Can it be done with signatures or challenge checks? | **Killed.** Filecoin-style storage proofs are SNARKs because they are posted to a blockchain and everyone wants to verify cheaply (estimated). In our picture with no server and no chain, the neighbor can just ask for Merkle paths at random, and that is a few hashes |
+| Proof aggregation and recursion (gather neighbors' proofs into one) | Who needs it? | **Killed.** Verification is already milliseconds, so there is no reason to aggregate. What happened on the verification side in an earlier project, being filled by a connection limit, happens on the generation side too |
+| "Proof made with a key inside the chip" (combination with task A) | Is it computation or key protection? | Anonymous remote attestation (DAA) and BBS presentation are millisecond-class signatures and proofs (BBS is secondary, DAA time is in task A). **It is not heavy computation but the job of protecting a key.** If a chip is needed, it is as a security chip and not as an accelerator (estimated) |
 
-## 5. 결론
+## 5. Conclusion
 
-- **물음에 대한 답:** 증명 생성은 "한 사람 몫이라 프로세서가 감당한다"에 걸린다.
-  - 익명 한도와 자격은 노트북에서 1초 미만이다(2차).
-  - 가장 무거웠던 zkML도 2026년 공개 구현에서 임베딩 모델 하나가 32코어로 1초 안팎이다(원문).
-  - 양은 내가 쓰는 글 수에 붙어 하루 수십 번이다.
-- **걸리지 않는 워크로드는 이름과 숫자로 내놓을 것을 찾지 못했다.**
-  - 가장 가까운 것은 "숨긴 질의가 정직한 임베딩임을 질의마다 증명"이다. 32코어 0.83 s(원문) 더하기 격자 쪽 증명(시간 못 찾음)이다.
-  - 그것도 한 사람이 묻는 횟수에 붙고, 노트북 몇 초~십몇 초다(어림). 칩이 메울 구멍으로는 약하다.
-- **기존 가속기가 큰 수 연산을 못 한다는 지적은 맞다.** 엣지 NPU는 254비트 체의 MSM을 못 하고, ZK 가속은 FPGA(52 W), ASIC(PipeZK 7 W, 53 mm²), GPU에 있다(2차). 하지만 칩이 없어도 휴대폰 CPU가 몇 초에 끝내는 양이라, 칩이 줄여 주는 것은 "몇 초 기다림"과 그 에너지뿐이다.
-- **새 분기를 연다면 이 데이터에서 보이는 유일한 각도:** 저전력 상시 박스(공유기급)가 규칙상 정기적으로 무거운 증명을 내야 하는 구조다. 그런 구조가 필요하다는 근거는 이 조사에서 나오지 않았다. 오히려 "증명 없이 다시 계산하기"와 "이웃의 무작위 질문"이 대부분을 지웠다.
+- **Answer to the question:** proof generation gets caught by "it is one person's share, so a processor can handle it".
+  - Anonymous rate limits and credentials take under 1 second on a laptop (secondary).
+  - Even zkML, the heaviest, takes about 1 second for one embedding model on 32 cores in a 2026 public implementation (original).
+  - The amount is tied to the number of posts I write, dozens a day.
+- **We did not find a workload that is not caught, to put forward with a name and a number.**
+  - The closest is "prove for every query that the hidden query is an honest embedding". It is 0.83 s on 32 cores (original) plus a lattice-side proof (time not found).
+  - That too is tied to how many times one person asks, and is a few seconds to ten-odd seconds on a laptop (rough). It is weak as a hole for a chip to fill.
+- **The point that existing accelerators cannot do big-number arithmetic is right.** Edge NPUs cannot do MSM over a 254-bit field, and ZK acceleration exists in FPGA (52 W), ASIC (PipeZK 7 W, 53 mm²), and GPU (secondary). But it is an amount that a phone CPU finishes in a few seconds even without a chip, so what a chip saves is only "a few seconds of waiting" and its energy.
+- **The only angle this data shows if we open a new branch:** a structure where a low-power always-on box (router class) must, by the rules, regularly produce heavy proofs. This survey produced no evidence that such a structure is needed. On the contrary, "recompute without a proof" and "random questions from neighbors" erased most of it.
 
-## 못 찾은 것
+## Not found
 
-- 원래 RLN 회로와 Semaphore v4의 제약 수, 같은 기기에서 잰 공식 증명 시간. vac.dev 원문은 글자를 못 받아 2차로 남았다.
-- zkGPT의 25 s가 어떤 기기에서 잰 것인지.
-- 격자 기반 증명(숨긴 질의 암호문이 올바르다는 증명)의 생성 시간.
-- 모든 코어를 쓴 최적 CPU 라이브러리 대비 ZK 가속기의 배수, 그리고 같은 일에서 잰 전력.
-- ICICLE의 모바일(Metal) 배수, Cysic의 공개 수치.
-- 저전력 기기에서 잰 Groth16, PLONK, Nova, Binius의 증명 시간.
+- The constraint counts of the original RLN circuit and Semaphore v4, and official proof times measured on the same device. The vac.dev original did not give us text, so it stays secondary.
+- On which device zkGPT's 25 s was measured.
+- Generation time of lattice-based proofs (proof that the hidden-query ciphertext is correct).
+- The multiple of a ZK accelerator relative to an optimized CPU library using all cores, and the power measured on the same work.
+- ICICLE's mobile (Metal) multiple, and Cysic's public numbers.
+- Proof times of Groth16, PLONK, Nova, and Binius measured on low-power devices.

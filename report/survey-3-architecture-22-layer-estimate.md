@@ -1,34 +1,34 @@
-# 22층 전체의 쌍 하나 에너지: 후보 여러 건이 가중치 타일 하나를 나눠 쓰는 일정 (AccelForge)
+﻿# Energy per pair for all 22 layers: a schedule sharing each weight tile across candidates (AccelForge)
 
-조사일 2026-11-29. 구조.md의 이어짐(지휘의 요청 2). 표시: **추정**(도구 계산. 합성값과 CACTI를 입력으로 넣음), **어림**(내가 손으로 계산, 가정을 적음), **가정**(근거가 약하거나 1차 출처를 못 찾음), **못 찾음**. **측정은 없다.** 원본(YAML, 실행 스크립트, 로그, 집계 스크립트)은 `work/측정/구조2-accelforge/`에 있다.
+Survey date 2026-11-29. Continuation of `survey-3-architecture.md` (orchestrator request 2). Labels: **estimate** (tool calculation using synthesis and CACTI inputs), **rough** (my hand calculation with assumptions), **assumption** (weak basis or no primary source found), **not found**. **There are no measurements.** Originals (YAML, scripts, logs, aggregation scripts) are in `work/측정/구조2-accelforge/`.
 
-## 0. 결론 (먼저)
+## 0. Conclusions first
 
-1. **쌍 하나의 에너지는 약 43~57 mJ(MAC당 1.5~1.9 pJ)다**(추정. DRAM 10 pJ/비트 가정, 활성값이 DRAM을 오가는 정도에 따라). 이것은 산술만 쓴 값 30.9 mJ(29.7 GMAC × 1.04 pJ)의 **1.4~1.8배**다. DRAM을 45 nm 시절 값(40 pJ/비트)으로 두면 45~111 mJ다.
-2. **후보를 끼워 넣어도 에너지가 크게 안 준다. 가장 이득이 큰 구간은 후보 1건에서 3~4건이고, 그 뒤는 거의 평평하다**(추정). DRAM 10 pJ/비트에서 후보 1건 활성값 칩 안 50.4 mJ → 4건 43.7~48.6 mJ(4~13%), DRAM 40 pJ/비트에서는 78.2 → 51.7~56.7 mJ(27~34%). **결정 109의 "에너지를 가르는 것은 가중치 읽기의 일정"은 DRAM이 비쌀 때(40 pJ/비트)만 맞고, 싸면(10 pJ/비트) 가중치 몫이 쌍당 2~9 mJ로 전체의 5~18%뿐이다.**
-3. **후보를 4건 넘게 끼우면 활성값을 칩 안에 못 둔다.** 후보 한 건의 층 중간 작업 집합이 약 0.8 MB이고(어림, 아래 4절) 후보 4건에 3.2 MB, 10건에 8 MB, 100건에 79 MB다. 칩 안 버퍼를 4 MB로 잡아도 CACTI 면적이 13.7~15 mm²(메모리.md)다. 넘으면 층 사이마다 활성값이 DRAM을 오가고(6.9 mJ, 10 pJ/비트), 가중치 절감분(후보 4건 → 30건에서 약 2~3 mJ)과 거의 비긴다.
-4. **산술 다음으로 큰 것은 활성값의 이동이다**: 쌍당 약 15.5 mJ(전체의 31%). 안에 칩 안 버퍼(GlobalBuf 4.4 mJ, ActBuf 1.1, PsumBuf 3.1, 1 MB 구성)와 DRAM 왕복 6.9, 주의 쪽 점수 행렬 왕복이 든다. **PsumBuf 한 곳이 8 KB이면 11.8 mJ(산술의 38%)이고 1 KB이면 3.1 mJ**로 줄어든다(추정). 부분합 버퍼를 작게 두는 것이 가장 값싼 개선이다.
-5. **칩 안에 필요한 버퍼(도구가 찾은 구성의 크기)**: 가중치 레지스터 256 B(곱셈기 256개 × 1 B), 부분합 버퍼 1 KB, 활성값 버퍼 8 KB, 가중치 버퍼 16 KB, **글로벌 버퍼 1 MB가 가장 낮은 총 에너지**(256 KB는 가중치 공유가 막히고, 4 MB는 접근이 비싸다). 활성값을 칩 안에 두려면 후보 건수 × 0.8 MB가 더 든다.
+1. **Energy per pair is about 43–57 mJ (1.5–1.9 pJ/MAC)** (estimate; assuming DRAM 10 pJ/bit, depending on activation traffic to DRAM). This is **1.4–1.8 times** arithmetic-only 30.9 mJ (29.7 GMAC × 1.04 pJ). With 45 nm-era DRAM at 40 pJ/bit, 45–111 mJ.
+2. **Interleaving candidates does not greatly reduce energy. The largest gain is from one candidate to 3–4, then the curve is nearly flat** (estimate). At 10 pJ/bit: one candidate with on-chip activations 50.4 mJ → four 43.7–48.6 mJ (4–13%); at 40 pJ/bit 78.2 → 51.7–56.7 mJ (27–34%). **Decision 109's "weight-read schedule determines energy" holds only when DRAM is expensive (40 pJ/bit); if cheap (10 pJ/bit), weights are just 2–9 mJ per pair, 5–18% of total.**
+3. **More than four interleaved candidates cannot keep activations on chip.** One candidate's intermediate layer working set is about 0.8 MB (rough, section 4): 3.2 MB for four, 8 MB for ten, 79 MB for 100. Even a 4 MB on-chip buffer has CACTI area 13.7–15 mm² (`survey-3-memory.md`). Beyond that, activations travel to DRAM between layers (6.9 mJ at 10 pJ/bit), almost canceling saved weight energy (about 2–3 mJ from four to 30 candidates).
+4. **After arithmetic, activation movement is largest**: about 15.5 mJ/pair (31%). Includes on-chip buffers (GlobalBuf 4.4 mJ, ActBuf 1.1, PsumBuf 3.1, 1 MB configuration), 6.9 DRAM round trip, attention score matrix round trip. **An 8 KB PsumBuf costs 11.8 mJ (38% of arithmetic); 1 KB reduces it to 3.1 mJ** (estimate). A smaller partial-sum buffer is the cheapest improvement.
+5. **Required on-chip buffers (sizes in the tool's chosen configuration)**: weight registers 256 B (256 multipliers × 1 B), partial sums 1 KB, activations 8 KB, weights 16 KB, **global buffer 1 MB gives lowest total energy** (256 KB blocks weight sharing, 4 MB has expensive accesses). Keeping activations on chip adds candidate count × 0.8 MB.
 
-## 1. 방법
+## 1. Method
 
-**모형**(`Alibaba-NLP/gte-reranker-modernbert-base`의 공개 `config.json`, 저장소 API로 확인함): 층 22, hidden 768, 중간 크기 1152(GeGLU), 헤드 12(헤드 차원 64), **전역 주의 3층마다**(첫 층부터, 총 8층), 나머지 14층은 **국소 창 128**, 편향 없음. 입력은 256토큰으로 가정.
+**Model** (public `config.json` of `Alibaba-NLP/gte-reranker-modernbert-base`, checked via repository API): 22 layers, hidden 768, intermediate size 1152 (GeGLU), 12 heads (head dimension 64), **global attention every 3 layers** (starting at first, eight total), remaining 14 use **local window 128**, no bias. Assume 256 input tokens.
 
-**층당 행렬 곱**(쌍당 256행): QKV 투영 768→2304, 주의 출력 768→768, GeGLU 입력 768→2304(두 반쪽), GeGLU 출력 1152→768. 층당 곱셈 1.2835 GMAC × 22 = **28.24 GMAC**. 주의: 전역 층 12헤드 × 256×256×64 × 2(QK와 PV) = 100.7 M MAC × 8층 = 0.805 G, 국소 층(창 128로 어림) 50.3 M × 14층 = 0.704 G. **합계 29.75 GMAC**로 지휘 수치(29.7 GMAC)와 같다(어림, 계산 검증).
+**Matrix multiplications per layer** (256 rows per pair): QKV projection 768→2304, attention output 768→768, GeGLU input 768→2304 (both halves), GeGLU output 1152→768. 1.2835 GMAC per layer × 22 = **28.24 GMAC**. Attention: global 12 heads × 256×256×64 × 2 (QK and PV) = 100.7 M MAC × 8 layers = 0.805 G; local (window 128, rough) 50.3 M × 14 = 0.704 G. **Total 29.75 GMAC** agrees with orchestrator's 29.7 GMAC (rough, arithmetic verified).
 
-**칩 모형**(AccelForge 1.0.565, WSL 가상환경): 곱 16개 + 덧셈 나무가 **나무 16개로 한 활성값 행을 공유**(곱셈기 256개). 곱 하나 **1.04 pJ**(지휘의 합성 수치, 메모리 제외, 기본 활동률). 메모리 계층: DRAM → 글로벌 버퍼 → 가중치 버퍼(16 KB) → 활성값 버퍼(8 KB) → 부분합 버퍼(1 KB) → 레지스터. 메모리 에너지는 CACTI 0.045 µm 읽기(메모리.md의 256비트 표, 구조.md의 128비트 보충): 16 KB 256비트 13.6 pJ, 8 KB 128비트 7.6, 부분합 버퍼 1 KB 64비트 1.61(4 KB 3.32, 8 KB 6.05), 글로벌 256 KB 99.8 pJ/32 B, 1 MB 207.7, 4 MB 440. **DRAM**은 두 값: **40 pJ/비트**(45 nm 시절 Pedram 표, 메모리.md)와 **10 pJ/비트**(**가정**, 현대 LPDDR의 1차 출처를 못 찾음). 부분합은 32비트로 저장.
+**Chip model** (AccelForge 1.0.565, WSL virtual environment): 16 multipliers plus adder tree, **16 trees share one activation row** (256 multipliers). One multiply **1.04 pJ** (orchestrator synthesis figure, excludes memory, default activity). Memory hierarchy: DRAM → global buffer → weight buffer (16 KB) → activation buffer (8 KB) → partial-sum buffer (1 KB) → registers. Memory energy from CACTI 0.045 µm reads (`survey-3-memory.md` 256-bit table, `survey-3-architecture.md` 128-bit supplement): 16 KB 256-bit 13.6 pJ, 8 KB 128-bit 7.6, 1 KB partial sums 64-bit 1.61 (4 KB 3.32, 8 KB 6.05), global 256 KB 99.8 pJ/32 B, 1 MB 207.7, 4 MB 440. **DRAM**: **40 pJ/bit** (Pedram table from 45 nm era, `survey-3-memory.md`) and **10 pJ/bit** (**assumption**, no primary source for modern LPDDR found). Partial sums stored at 32 bits.
 
-**도구가 한 일**: 각 행렬 곱(`QKV/GeGLU 입력`, `주의 출력`, `GeGLU 출력`)을 행 수 256 × C에서 에너지 최소 매핑을 구했다(행 수 = 후보 C건의 토큰, 가중치 타일 하나를 그 행 모두가 쓰는 일정이 가능한 만큼 매핑에서 택해짐). 주의(QK, PV)는 후보마다 독립이라 행 256으로 한 번씩. 행렬 곱 입력과 출력은 **DRAM에서 읽고 DRAM에 쓰는 것으로** 도구가 셈한다(층 사이 활성값이 DRAM을 오가는 경우, 이하 "A").
+**Tool's work**: for each matrix multiplication (`QKV/GeGLU input`, `attention output`, `GeGLU output`), find energy-minimum mapping for 256 × C rows (rows are tokens of C candidates; mapping chooses sharing a weight tile across as many rows as possible). Attention (QK, PV) is independent per candidate, so one run with 256 rows each. Tool counts matrix inputs and outputs as **read from and written to DRAM** (activations travel to DRAM between layers; "A" below).
 
-**"B"(활성값을 칩 안에 둠)**는 A에서 DRAM의 활성값 항(X, Y)만 빼고 나머지(글로벌 버퍼 접근 포함)는 그대로 둔 어림이다. **B는 글로벌 버퍼가 활성값을 담을 만큼 클 때만 성립**하고 그 크기는 4절에서 손으로 낸다. 도구가 이 제약을 걸지는 않았다.
+**"B" (keep activations on chip)** is a rough estimate subtracting only DRAM activation terms (X, Y) from A, leaving all else (including global buffer access) unchanged. **B holds only if the global buffer can hold activations**; required size is calculated by hand in section 4. The tool did not enforce this constraint.
 
-**손으로 어림하는 것**: 소프트맥스, LayerNorm, GeGLU 곱, 잔차 덧셈, RoPE 같은 원소 단위 연산(아래 5절).
+**Hand estimates**: elementwise operations such as softmax, LayerNorm, GeGLU multiplication, residual addition, RoPE (section 5).
 
-## 2. 결과: 쌍 하나의 에너지 (mJ), 글로벌 버퍼 1 MB, 부분합 버퍼 1 KB
+## 2. Results: energy per pair (mJ), 1 MB global buffer, 1 KB partial sums
 
-**DRAM 10 pJ/비트(가정)**
+**DRAM 10 pJ/bit (assumption)**
 
-| 후보 수 C | 산술 | 가중치 읽기(DRAM) | 가중치 칩 안 | 활성값 DRAM | 활성값 칩 안 | **A(활성값 DRAM 왕복)** | **B(칩 안, 버퍼 충분할 때)** |
+| Candidates C | Arithmetic | Weight reads (DRAM) | Weights on chip | Activations DRAM | Activations on chip | **A (activation DRAM round trip)** | **B (on chip, sufficient buffer)** |
 |---|---|---|---|---|---|---|---|
 | 1 | 30.9 | 9.30 | 1.47 | 6.90 | 8.65 | **57.3** (1.93 pJ/MAC) | **50.4** (1.70) |
 | 3 | 30.9 | 3.41 | 1.44 | 6.90 | 8.65 | 51.3 (1.73) | 44.4 (1.50)* |
@@ -38,45 +38,45 @@
 | 30 | 30.9 | 2.22 | 1.70 | 6.90 | 8.65 | 50.4 (1.70) | 43.5 (1.46)* |
 | 100 | 30.9 | 2.05 | 1.70 | 6.90 | 8.65 | 50.2 (1.69) | 43.3 (1.46)* |
 
-(*) 1 MB 글로벌 버퍼로는 후보 2건의 활성값도 못 담는다(0.8 MB × C). **B는 버퍼가 커져야 하고 커지면 접근 에너지가 는다.** 4 MB 버퍼로 다시 낸 B는 **C=3: 49.4, C=4: 48.6, C=5: 48.2** mJ(4 MB 접근 440 pJ/32 B 반영)이고 그 뒤 C는 4 MB에도 안 담긴다.
+(*) A 1 MB global buffer cannot hold even two candidates' activations (0.8 MB × C). **B requires a larger buffer, increasing access energy.** Recalculated B with 4 MB: **C=3: 49.4, C=4: 48.6, C=5: 48.2** mJ (4 MB access 440 pJ/32 B); later C values do not fit even 4 MB.
 
-**DRAM 40 pJ/비트(45 nm 시절 값)**
+**DRAM 40 pJ/bit (45 nm-era figure)**
 
-| C | 가중치 DRAM | 활성값 DRAM | A | B |
+| C | Weight DRAM | Activation DRAM | A | B |
 |---|---|---|---|---|
 | 1 | 37.2 | 27.6 | 105.9 (3.56 pJ/MAC) | 78.2 (2.63) |
-| 4 | 10.7 | 27.6 | 79.4 (2.67) | 51.7(1 MB)\* / **56.7(4 MB)** (1.91) |
-| 5 | 8.95 | 27.6 | 78.5 | 54.9(4 MB) |
-| 30 | 3.06 | 27.6~30.4 | 75.5 (2.54) | (담을 수 없음) |
-| 100 | 2.24 | 30.4 | 74.8 (2.52) | (담을 수 없음) |
+| 4 | 10.7 | 27.6 | 79.4 (2.67) | 51.7 (1 MB)\* / **56.7 (4 MB)** (1.91) |
+| 5 | 8.95 | 27.6 | 78.5 | 54.9 (4 MB) |
+| 30 | 3.06 | 27.6–30.4 | 75.5 (2.54) | (does not fit) |
+| 100 | 2.24 | 30.4 | 74.8 (2.52) | (does not fit) |
 
-**읽는 법**
-- **산술이 가장 큰 항**이다. DRAM 10 pJ/비트에서 전체의 약 60~70%, 곱을 줄이지 않는 한 총 에너지의 바닥이 30.9 mJ이다. **메모리를 가장 좋게 해도 쌍당 약 43 mJ(MAC당 1.46 pJ) 밑으로 안 내려간다**(이 구성에서, 추정).
-- **DRAM이 싼 쪽(10 pJ/비트)에서는 후보를 4건 이상 끼우는 일의 값이 작다**: A에서 C=4는 50.6, C=100은 50.2 mJ다. 더 끼워도(30, 100건) 가중치 읽기는 0.56~2.2 mJ에서 안 내려간다(도구의 매핑이 버퍼에 막힘, 4절).
-- **DRAM이 비싼 쪽(40 pJ/비트)에서는 끼워 넣는 값이 크다**: C=1 A 105.9 → C=30 A 75.5 mJ(29% 절감).
-- **글로벌 버퍼 크기**: 같은 C에서 256 KB는 C=10에서 가중치 DRAM이 6.75 mJ로 안 줄고(도구가 가중치 타일을 공유할 만큼 부분합을 못 쥠), 4 MB는 접근이 비싸 활성값 칩 안 항이 13.6 mJ로 크다. **1 MB가 총 에너지 최소**(C≥4에서 A 50.2~51.1, 4 MB는 53.6~55.6, 256 KB는 53.6~55.0).
-- **부분합 버퍼를 8 KB로 두면 +8.7 mJ**(1 KB 대비): 8 KB 6.05 pJ/64비트 접근이 쌍당 약 11.8 mJ인 반면 1 KB 1.61 pJ는 3.0 mJ. **같은 일정에서 부분합 버퍼를 작게 하는 것이 가장 값싼 개선**이다. 4 KB도 시험(+3.4 mJ).
-- **가중치 칩 안 접근**(레지스터와 16 KB 가중치 버퍼)은 쌍당 약 1.4~2.4 mJ로 작다.
+**Interpretation**
+- **Arithmetic is largest**. At 10 pJ/bit it is about 60–70% of total; unless multiplications are reduced, the floor is 30.9 mJ. **Even ideal memory does not go below about 43 mJ/pair (1.46 pJ/MAC)** in this configuration (estimate).
+- **With cheap DRAM (10 pJ/bit), interleaving more than four candidates has little value**: A is 50.6 mJ at C=4, 50.2 at C=100. With more (30, 100), weight reads do not fall below 0.56–2.2 mJ (tool mapping limited by buffers, section 4).
+- **With expensive DRAM (40 pJ/bit), interleaving has substantial value**: C=1 A 105.9 → C=30 A 75.5 mJ (29% saving).
+- **Global buffer size**: at C=10, 256 KB leaves weight DRAM at 6.75 mJ (tool cannot hold enough partial sums to share weight tiles); 4 MB access is costly, making on-chip activation term 13.6 mJ. **1 MB minimizes total** (at C≥4 A 50.2–51.1, versus 4 MB 53.6–55.6, 256 KB 53.6–55.0).
+- **8 KB partial-sum buffer adds 8.7 mJ** versus 1 KB: 8 KB at 6.05 pJ/64-bit access costs about 11.8 mJ/pair versus 3.0 mJ at 1 KB and 1.61 pJ. **A smaller partial-sum buffer under the same schedule is the cheapest improvement.** 4 KB also tested (+3.4 mJ).
+- **On-chip weight access** (registers and 16 KB weight buffer) is small at about 1.4–2.4 mJ/pair.
 
-## 3. 쌍당 에너지를 가르는 항 (가장 좋은 구성: C=4, 글로벌 1 MB, 부분합 1 KB, DRAM 10 pJ/비트, A)
+## 3. Terms determining energy per pair (best configuration: C=4, global 1 MB, partial sums 1 KB, DRAM 10 pJ/bit, A)
 
-| 항 | mJ/쌍 | 비율 |
+| Term | mJ/pair | Share |
 |---|---|---|
-| 산술(곱셈 + 덧셈 나무 + 누산기, 1.04 pJ/MAC) | 30.9 | 61% |
-| 가중치 DRAM 읽기 | 2.7 | 5% |
-| 가중치 칩 안(레지스터, 16 KB 버퍼) | 1.4 | 3% |
-| 활성값 DRAM 왕복(행렬 곱 4.3 + 주의 2.6) | 6.9 | 14% |
-| 활성값 칩 안(글로벌 4.4, 활성값 1.1, 부분합 3.1 등) | 8.7 | 17% |
-| **합** | **50.6** | |
+| Arithmetic (multiply + adder tree + accumulator, 1.04 pJ/MAC) | 30.9 | 61% |
+| Weight DRAM read | 2.7 | 5% |
+| Weights on chip (registers, 16 KB buffer) | 1.4 | 3% |
+| Activation DRAM round trip (matrix multiply 4.3 + attention 2.6) | 6.9 | 14% |
+| Activations on chip (global 4.4, activation 1.1, partial sums 3.1, etc.) | 8.7 | 17% |
+| **Total** | **50.6** | |
 
-- 주의(QK, PV)의 산술은 1.57 mJ(전체의 3%), 주의의 활성값 이동은 DRAM 2.6 + 칩 안 0.2 mJ. 주의의 DRAM 왕복은 점수 행렬을 한 번 DRAM에 쓰고 읽는 모양인데(도구가 점수 행렬을 텐서로 취급), **헤드마다 행 묶음을 쓰는 융합(flash-attention식)이면 칩 안 8 KB 안팎에 점수를 쥐어 이 2.6 mJ는 안 든다**(어림, 도구로 시험 안 함).
-- 위 구성의 **MAC당 1.70 pJ**는 산술만의 1.04 pJ보다 1.6배다. 구조.md의 행렬 곱 한 층 값(2.15~2.19 pJ/MAC, 버퍼 8 KB)보다 낮은 것은 부분합 버퍼를 1 KB로 줄였고 1 MB 글로벌 버퍼를 쓴 덕이다.
+- Attention (QK, PV) arithmetic is 1.57 mJ (3% of total); attention activation movement is 2.6 DRAM + 0.2 mJ on chip. The DRAM round trip writes and reads the score matrix once (tool treats it as a tensor); **row-block fusion per head (flash-attention style) could hold scores in about 8 KB on chip and avoid 2.6 mJ** (rough, not tested in tool).
+- **1.70 pJ/MAC** for this configuration is 1.6 times arithmetic-only 1.04 pJ. It is below the one matrix layer in `survey-3-architecture.md` (2.15–2.19 pJ/MAC, 8 KB buffer) because partial sums were reduced to 1 KB and a 1 MB global buffer used.
 
-## 4. 도구가 못 찾은 매핑과 손 어림, 필요한 버퍼
+## 4. Mapping not found by tool, hand estimates, and needed buffers
 
-**가중치 읽기의 이상값(손)**: 전체 행렬 곱 가중치 크기 = 층당 (4×768² + 3×768×1152) = 5.0135 M 가중치 × 22층 = **110.3 MB**(8비트). C건이 한 번의 읽기를 나누면 DRAM 몫 = 110.3 MB × 바이트당 에너지 ÷ C. 10 pJ/비트(80 pJ/B)에서 **8.82 / C mJ**, 40 pJ/비트(320 pJ/B)에서 **35.3 / C mJ**.
+**Ideal weight reads (hand)**: all matrix-multiply weights = (4×768² + 3×768×1152) = 5.0135 M per layer × 22 = **110.3 MB** (8 bit). If C share one read, DRAM term = 110.3 MB × energy per byte ÷ C: **8.82 / C mJ** at 10 pJ/bit (80 pJ/B), **35.3 / C mJ** at 40 pJ/bit (320 pJ/B).
 
-| C | 이상값(10 pJ/비트) | 도구(10 pJ/비트, 글로벌 1 MB) | 도구(글로벌 4 MB) |
+| C | Ideal (10 pJ/bit) | Tool (10 pJ/bit, global 1 MB) | Tool (global 4 MB) |
 |---|---|---|---|
 | 1 | 8.82 | 9.30 | 9.30 |
 | 3 | 2.94 | 3.41 | 3.41 |
@@ -85,56 +85,56 @@
 | 30 | 0.29 | 2.22 | 0.77 |
 | 100 | 0.088 | 2.05 | 0.56 |
 
-- **C ≤ 5까지는 도구가 이상값에 가깝다**(1.0~1.2배). 그 뒤 C=10 이상에서 이상값에서 크게 벗어난다(1 MB에서 2~23배). **원인(내 읽기)**: 한 가중치 타일을 C×256행이 모두 쓰려면 그 행들의 부분합을 타일을 쓰는 동안 쥐고 있어야 한다. **16열을 한 번에 돌릴 때 부분합 저장 = 행 수 × 16열 × 4 B = 16 KB × C**다(C=64면 1 MB). 글로벌 버퍼 1 MB는 C≈60까지 쥘 수 있어 보이나, 같은 버퍼에 활성값과 가중치 타일도 들어가야 하므로 도구는 더 작은 묶음에서 멈춘다. **4 MB(C=100에서 0.56 mJ)는 이상값(0.088)의 6배**라 더 끼워 넣기의 한계 이득(1~2 mJ)은 작다. **이상값에 가까운 매핑은 도구가 못 찾았고, 손으로도 확인하지 않았다.**
-- **40 pJ/비트에서는 이 차이가 4배로 커진다**(이상값 35.3 / C): C=30에서 1.18 mJ(이상값) 대 3.06 mJ(도구, 1 MB), C=100에서 0.35 대 2.24 mJ.
+- **Through C ≤ 5 the tool is near ideal** (1.0–1.2 times). At C≥10 it diverges greatly (2–23 times at 1 MB). **Cause (my reading)**: all C×256 rows sharing a weight tile need their partial sums held while using it. **With 16 columns at once, partial-sum storage = rows × 16 columns × 4 B = 16 KB × C** (C=64 is 1 MB). A 1 MB global buffer appears to hold up to C≈60, but also holds activation and weight tiles, so tool stops at smaller batches. **4 MB (0.56 mJ at C=100) is six times ideal (0.088)**, so marginal gain from further interleaving is small (1–2 mJ). **The tool did not find an ideal-like mapping, and I did not verify one by hand.**
+- **At 40 pJ/bit the difference quadruples** (ideal 35.3 / C): C=30 1.18 mJ ideal versus 3.06 tool (1 MB), C=100 0.35 versus 2.24 mJ.
 
-**활성값 작업 집합(손, 8비트, 후보 한 건)**
+**Activation working set (hand, 8 bit, one candidate)**
 
-| 시점 | 필요한 칩 안 활성값 | 크기 |
+| Point | On-chip activations needed | Size |
 |---|---|---|
-| 층 입력(잔차) | 256 × 768 | **196.6 KB** |
-| QKV 출력 | 256 × 2304 | **589.8 KB** |
-| 주의 출력 | 256 × 768 | 196.6 KB |
-| GeGLU 입력 출력(두 반쪽) | 256 × 2304 | 589.8 KB (곱 융합 후 1152폭 294.9 KB) |
-| GeGLU 출력의 입력 | 256 × 1152 | 294.9 KB |
-| 한 층에서의 **정점**(QKV 계산 직후: 잔차 + QKV) | | **약 0.79 MB/후보** |
-| 주의의 한 헤드 | K 16 KB + V 16 KB + 점수 행 묶음(16행 × 256 × 2 B = 8 KB) | **약 40 KB** (융합 시, 어림) |
+| Layer input (residual) | 256 × 768 | **196.6 KB** |
+| QKV output | 256 × 2304 | **589.8 KB** |
+| Attention output | 256 × 768 | 196.6 KB |
+| GeGLU input output (both halves) | 256 × 2304 | 589.8 KB (294.9 KB at width 1152 after fused multiplication) |
+| GeGLU output input | 256 × 1152 | 294.9 KB |
+| **Peak** in a layer (just after QKV: residual + QKV) | | **about 0.79 MB/candidate** |
+| One attention head | K 16 KB + V 16 KB + score row block (16 rows × 256 × 2 B = 8 KB) | **about 40 KB** (fused, rough) |
 
-**필요한 칩 안 활성값 버퍼 = 0.79 MB × C**: C=1 0.8 MB, **C=3 2.4 MB, C=4 3.2 MB, C=5 3.9 MB**, C=10 7.9 MB, C=30 23.6 MB, C=100 78.8 MB. 4 MB SRAM의 CACTI 면적이 13.7~15 mm²(메모리.md), 8 MB 이상은 이번에 CACTI를 안 돌렸으나 4 MB의 2배 이상으로 어림된다(30 mm² 이상). 이 규모는 우리가 이미 본 칩 면적(내적 모듈 0.033 mm², SpAtten 18.7 mm² 등)에서 **연산부보다 버퍼가 100배 이상 큰 설계**다.
+**On-chip activation buffer needed = 0.79 MB × C**: C=1 0.8 MB, **C=3 2.4 MB, C=4 3.2 MB, C=5 3.9 MB**, C=10 7.9 MB, C=30 23.6 MB, C=100 78.8 MB. CACTI area of 4 MB SRAM is 13.7–15 mm² (`survey-3-memory.md`); CACTI was not run for 8 MB or more, but roughly twice 4 MB or more (30 mm² or more). Compared with chip areas seen (dot-product module 0.033 mm², SpAtten 18.7 mm², etc.), this is a design with **buffer over 100 times the compute area**.
 
-**버퍼 크기 종합 (칩 안, 도구가 최적으로 고른 구성)**
+**Buffer sizes together (on chip, tool's energy-optimal configuration)**
 
-| 버퍼 | 크기 | 까닭 |
+| Buffer | Size | Reason |
 |---|---|---|
-| 가중치 레지스터 | 256 B (곱셈기 256개 × 1 B) | 가중치 고정 |
-| 부분합 버퍼 | **1 KB** (8 KB는 +8.7 mJ) | 접근 에너지 |
-| 활성값 버퍼 | 8 KB | 활성값 행 한 줄 768 B와 열 묶음 |
-| 가중치 버퍼 | 16 KB | 가중치 타일 |
-| 글로벌 버퍼 | **1 MB가 총 에너지 최소**(256 KB와 4 MB는 +3~5 mJ) | 가중치 공유와 접근 비용의 균형 |
-| 활성값을 칩 안에 둘 때 추가 | 0.79 MB × C | 위 표 |
+| Weight registers | 256 B (256 multipliers × 1 B) | Stationary weights |
+| Partial sums | **1 KB** (8 KB adds 8.7 mJ) | Access energy |
+| Activations | 8 KB | One 768 B activation row and column block |
+| Weights | 16 KB | Weight tile |
+| Global | **1 MB minimizes total energy** (256 KB and 4 MB add 3–5 mJ) | Balance weight sharing and access cost |
+| Extra to keep activations on chip | 0.79 MB × C | Table above |
 
-## 5. 원소 단위 연산 (손, 도구 밖)
+## 5. Elementwise operations (hand, outside tool)
 
-쌍당 개수(어림): 소프트맥스 11.8 M(전역 8층 × 12헤드 × 256×256 + 국소 14층 × 12 × 256×128), LayerNorm 8.65 M 원소(층당 2번), GeGLU 곱 6.5 M, 잔차 덧셈 8.65 M, RoPE 곱 8.65 M. 합 약 44 M 연산. **연산 하나 1~5 pJ로 가정**(덧셈 0.03~0.1 pJ, 곱 0.2~0.6 pJ, 표 찾기 1 pJ 안팎에 배선 몫을 더한 값, 가정)하면 **0.04~0.22 mJ**로 전체의 0.1~0.5%다. A3의 지수는 256칸 표 둘 + 곱셈기 하나이고 EdgeBERT는 LogSumExp로 나눗셈을 없앴다(구조.md). 이 항은 이번 견적에서 **무시해도 되는 크기**다.
+Counts per pair (rough): softmax 11.8 M (8 global layers × 12 heads × 256×256 + 14 local layers × 12 × 256×128), LayerNorm 8.65 M elements (twice per layer), GeGLU multiply 6.5 M, residual addition 8.65 M, RoPE multiply 8.65 M. Total about 44 M operations. **Assuming 1–5 pJ per operation** (addition 0.03–0.1 pJ, multiply 0.2–0.6 pJ, lookup about 1 pJ plus wiring, assumption) gives **0.04–0.22 mJ**, 0.1–0.5% of total. A3's exponential uses two 256-entry tables and a multiplier; EdgeBERT eliminates division using LogSumExp (`survey-3-architecture.md`). This is **small enough to ignore** in this estimate.
 
-## 6. 읽을 때의 주의와 한계
+## 6. Cautions and limitations
 
-- **DRAM 에너지가 결과를 가른다.** 10 pJ/비트는 **가정**이고 40 pJ/비트는 45 nm 시대 값이다. 현대 태블릿의 LPDDR5의 1차 출처를 못 찾았다. 두 값에서 결론이 달라진다(2절).
-- **도구는 한 행렬 곱씩 따로 최적화**한다. 층 사이에서 활성값이 칩 안에 남는지(융합)는 모형에 없고, **B는 A에서 DRAM 항을 뺀 어림**이다. 그래서 B의 칩 안 항은 글로벌 버퍼 크기에 따라 따로 계산해야 한다(4 MB 값을 2절에 적음).
-- **도구의 가중치 공유는 C≥10에서 이상값에 못 미친다**(4절). 도구가 못 찾은 매핑이 존재하는지는 확인 못 했다. 존재하면 C≥10의 이득이 더 크다(가중치 DRAM 항이 0.1~0.9 mJ까지 내려감, 어림). 그러나 그 매핑에 필요한 활성값 버퍼(0.79 MB × C)가 칩 안에 안 들어가는 것이 먼저 막는다.
-- **산술 1.04 pJ/MAC는 지휘의 합성 수치(기본 활동률)**다. 실제 값의 활동률(약 1.4 pJ)이면 산술이 41.6 mJ가 되어 총합이 +10.7 mJ(약 20%) 는다.
-- **배선, 클록, 제어, 누설은 안 들어갔다.** CACTI는 단일 뱅크, ED² 최적화, 고성능 트랜지스터 가정(메모리.md). 도구의 에너지는 접근 횟수 × 접근당 에너지다.
-- **부분합 폭 32비트, 모든 활성값 8비트**로 가정. 잔차 흐름을 16비트로 두는 양자화.md의 권고를 넣으면 활성값 이동이 늘어난다(잔차 196 KB → 393 KB/후보, 어림).
-- **모형의 국소 주의**를 창 128로 어림(경계 효과와 첫 층부터 3층마다 전역인 배치를 config의 `global_attn_every_n_layers`로 확인).
-- 하지 않은 것: **LayerNorm, 소프트맥스, GeGLU의 칩 안 데이터 이동**(5절 어림만), **여러 쌍 동시 파이프라인의 지연**, **토큰 길이가 256보다 짧은 쌍**(패딩 없이 받을 때 이득), **가중치를 4비트로 둘 때**(가중치 DRAM 항이 절반).
+- **DRAM energy changes the result.** 10 pJ/bit is an **assumption**, 40 pJ/bit a 45 nm-era figure. No primary source for modern tablet LPDDR5 found. Conclusions differ between them (section 2).
+- **Tool optimizes one matrix multiply at a time.** Whether activations stay on chip between layers (fusion) is not modeled; **B roughly subtracts DRAM terms from A**. Thus B's on-chip term must be calculated separately for global buffer size (4 MB values in section 2).
+- **Tool's weight sharing falls short of ideal at C≥10** (section 4). Whether a mapping the tool missed exists is unconfirmed. If so, gain at C≥10 is larger (weight DRAM term falls to 0.1–0.9 mJ, rough). But the activation buffer required (0.79 MB × C) failing to fit on chip is the first obstacle.
+- **Arithmetic 1.04 pJ/MAC is orchestrator synthesis (default activity).** At actual-value activity (about 1.4 pJ), arithmetic is 41.6 mJ, total +10.7 mJ (about 20%).
+- **Wiring, clock, control, and leakage excluded.** CACTI assumes single bank, ED² optimization, high-performance transistors (`survey-3-memory.md`). Tool energy is accesses × energy per access.
+- **32-bit partial sums and all activations 8-bit** assumed. Applying `survey-3-quantization.md`'s recommendation of 16-bit residual stream increases activation movement (residual 196 KB → 393 KB/candidate, rough).
+- **Model local attention** approximated by window 128 (boundary effects and placement of global attention every third layer from first confirmed via config `global_attn_every_n_layers`).
+- Not done: **on-chip data movement for LayerNorm, softmax, GeGLU** (only rough estimate in section 5), **latency of concurrent pairs in pipeline**, **pairs shorter than 256 tokens** (gain if accepted without padding), **4-bit weights** (halves DRAM weight term).
 
-## 7. 지휘가 물은 것에 대한 짧은 답
+## 7. Brief answers to orchestrator's questions
 
-- **쌍 하나의 에너지**: 산술 30.9, 가중치 읽기 2.7(C=4) ~ 9.3(C=1), 활성값 읽고 쓰기 15.6 mJ(DRAM 10 pJ/비트, 1 MB 글로벌, 1 KB 부분합). **합 약 50 mJ**(A), 활성값을 칩 안에 두면 약 44~49 mJ(B).
-- **후보 1, 10, 30, 100건을 끼울 때**: A 기준 57.3 → 50.8 → 50.4 → 50.2 mJ(-12% 후 평평), DRAM 40 pJ/비트에서 105.9 → 77.5 → 75.5 → 74.8 mJ(-29%). **약 4건까지가 가파르게 줄고 그 뒤는 거의 안 준다.**
-- **필요한 칩 안 버퍼**: 가중치 쪽 약 17 KB(레지스터 + 16 KB), 활성값 쪽 8 KB + 부분합 1 KB, **글로벌 1 MB가 에너지 최소**. 활성값을 층 사이 칩 안에 두려면 후보당 0.79 MB가 더 든다(C=4면 3.2 MB).
-- **결정 109에 주는 뜻**: "가중치 한 번 읽기를 몇 후보가 나누는가"는 DRAM이 비쌀 때(40 pJ/비트) 쌍당 30 mJ를 가르지만, 싸면(10 pJ/비트) 7 mJ 안팎이다. **후보를 늘려 끼우는 것의 한계 이득은 C≈4에서 끝나고, 그 뒤는 활성값 이동(0.79 MB × C의 버퍼와 DRAM 왕복)이 같은 크기로 되받는다.** 쌍당 에너지를 더 낮추려면 **산술(곱의 수, 곱당 에너지)** 이 먼저다.
+- **Energy per pair**: arithmetic 30.9, weight read 2.7 (C=4) to 9.3 (C=1), activation reads and writes 15.6 mJ (DRAM 10 pJ/bit, global 1 MB, partial sums 1 KB). **Total about 50 mJ** (A), or about 44–49 mJ keeping activations on chip (B).
+- **Interleaving 1, 10, 30, 100 candidates**: A 57.3 → 50.8 → 50.4 → 50.2 mJ (−12%, then flat); DRAM 40 pJ/bit 105.9 → 77.5 → 75.5 → 74.8 mJ (−29%). **Steep reduction until about four, then almost none.**
+- **On-chip buffer needed**: weights about 17 KB (registers + 16 KB), activations 8 KB + partial sums 1 KB, **global 1 MB minimizes energy**. Keeping activations on chip between layers adds 0.79 MB/candidate (3.2 MB at C=4).
+- **Meaning for decision 109**: "how many candidates share one weight read" changes per-pair energy by 30 mJ when DRAM is expensive (40 pJ/bit), but about 7 mJ when cheap (10 pJ/bit). **Marginal gain from interleaving ends around C≈4; after that activation movement (0.79 MB × C buffer and DRAM round trip) offsets it on the same scale.** To reduce per-pair energy further, **arithmetic (number of multiplies, energy per multiply)** comes first.
 
-## 8. 원본과 재현
+## 8. Originals and reproduction
 
-`work/측정/구조2-accelforge/`: `mm.yaml`(행렬 곱 작업), `chip2.yaml`(칩 구조와 에너지 표, jinja 매개변수), `run6.py`/`run8.py`/`run10.py`/`run12.py`(가중치 행렬 곱 스윕), `run7.py`/`run9.py`/`run11.py`(주의 스윕), `*.log`(결과 JSON 줄), `agg3.py`~`agg5.py`(집계), `calc.py`(늦은상호작용칩 계산). 실행: WSL의 `~/bl/tl/bin/python run*.py`(AccelForge 1.0.565, 실행당 수 초). 날짜 2026-11-29, 기기: 이 노트북의 WSL(Ubuntu 24.04), 커밋 해시는 이 저장소의 추적 파일을 안 바꿨으므로 해당 없음.
+`work/측정/구조2-accelforge/`: `mm.yaml` (matrix multiply work), `chip2.yaml` (chip architecture and energy table, jinja parameters), `run6.py`/`run8.py`/`run10.py`/`run12.py` (weight matrix sweeps), `run7.py`/`run9.py`/`run11.py` (attention sweeps), `*.log` (result JSON lines), `agg3.py`–`agg5.py` (aggregation), `calc.py` (late-interaction chip calculation). Run: `~/bl/tl/bin/python run*.py` in WSL (AccelForge 1.0.565, seconds per run). Date 2026-11-29, machine: this laptop's WSL (Ubuntu 24.04), commit hash not applicable because tracked repository files were not changed.

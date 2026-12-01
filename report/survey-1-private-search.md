@@ -1,95 +1,95 @@
-# 숨긴 채 의미로 찾기: 기존 방식 조사 (2026-11-28, 약 25분)
+# Searching by meaning while hidden: a survey of existing methods (2026-11-28, about 25 minutes)
 
-표시: **논문 수치**(원문에서 읽음), **저장소에서 확인함**(GitHub/HF 페이지), **추정**(내가 원문 수치로 환산), **어림**(계산만), **못 찾음**.
-원문을 직접 읽은 것: Tiptoe(SOSP'23 PDF 사본), Wally(arXiv HTML v6), Pacmann(ICLR'25 PDF), Amora(arXiv 2610.21174), YPIR(저자 PDF). Panther, Respire, Compass는 초록이나 2차 인용만 봤다(ePrint가 자동 요청을 403으로 막음). 그 숫자는 "초록"이라고 따로 적는다.
+Labels: **published** (read in the original), **read in the repository** (GitHub/HF page), **estimated** (converted by me from published values), **rough** (calculation only), **not found**.
+What we read directly in the original: Tiptoe (SOSP'23 PDF copy), Wally (arXiv HTML v6), Pacmann (ICLR'25 PDF), Amora (arXiv 2610.21174), YPIR (authors' PDF). For Panther, Respire, and Compass we saw only the abstract or secondary citations (ePrint blocks automated requests with 403). Those numbers are marked "abstract" separately.
 
-출처
-- Tiptoe: https://networks.cs.northwestern.edu/CS497-s25/papers/sosp23-tiptoe.pdf (SOSP'23 원문 사본), https://github.com/ahenzinger/tiptoe , https://github.com/ahenzinger/underhood
+Sources
+- Tiptoe: https://networks.cs.northwestern.edu/CS497-s25/papers/sosp23-tiptoe.pdf (copy of the SOSP'23 original), https://github.com/ahenzinger/tiptoe , https://github.com/ahenzinger/underhood
 - Wally: https://arxiv.org/html/2406.06761v6
 - Pacmann: https://proceedings.iclr.cc/paper_files/paper/2025/file/391d50b3fe1c59b3e2b8b644e0c8fe81-Paper-Conference.pdf
 - Amora: https://arxiv.org/pdf/2610.21174
 - YPIR: https://cs.utexas.edu/~dwu4/papers/YPIR.pdf
-- Panther: https://eprint.iacr.org/2024/1774 (초록만)
-- Respire: https://eprint.iacr.org/2024/1165 (초록만)
-- Compass: https://www.usenix.org/conference/osdi25/presentation/zhu-jinhao (초록만)
-- MiniLM-v2 NPU 수치: https://huggingface.co/qualcomm/MiniLM-v2
+- Panther: https://eprint.iacr.org/2024/1774 (abstract only)
+- Respire: https://eprint.iacr.org/2024/1165 (abstract only)
+- Compass: https://www.usenix.org/conference/osdi25/presentation/zhu-jinhao (abstract only)
+- MiniLM-v2 NPU numbers: https://huggingface.co/qualcomm/MiniLM-v2
 
-## 1. 방식별
+## 1. By method
 
 ### Tiptoe (SOSP 2023)
-- 숨기는 것: 질의 내용(무엇을 찾는지). 언제 찾는지는 숨기지 않는다. 암호만으로, 서버 공모 가정 없음. **논문 수치**
-- 서버 연산: 핵심(순위 매기기, URL 받기)은 SimplePIR식 **LWE(Regev) 행렬-벡터 곱**, 법 2^64의 64비트 정수 곱셈-덧셈이다. 다운로드를 줄이려고 두 번째 암호(Microsoft SEAL의 BFV, **RLWE**)로 "힌트를 암호 아래에서 푸는" 일을 서버가 한다(C·Enc2(s)). 이 RLWE 부분은 질의와 무관해서 질의 전에 "질의 토큰"으로 미리 한다. 전처리: 문서 임베딩(msmarco-distilbert-base-tas-b, 768차원)을 PCA로 192차원, 부호 있는 4비트로 줄이고, k-means 변형으로 약 50,000문서짜리 클러스터로 나눈다(20%는 두 클러스터에 넣음). 질의는 가장 가까운 클러스터 하나만 본다. **논문 수치**
-- 비용(텍스트, 3.64억 문서): 질의 한 번에 서버 145 core-s, 통신 56.9 MiB(그중 42.2 MiB는 질의 전 토큰, 지연 경로는 14.7 MiB), 종단 지연 2.7 s, AWS 비용 $0.003/질의. 세부: 업 토큰 32.4 / 순위 11.6 / URL 2.4 MiB, 다운 토큰 9.8 / 순위 0.5 / URL 0.1 MiB. 구성: 토큰 32 vCPU, 순위 160 vCPU(r5.xlarge 40대), URL 16 vCPU. 처리량: 토큰 0.5 질의/s, 순위 2.9 질의/s, URL 5.0 질의/s. 색인 전처리: 클러스터 배정만 703 core-hour 등. 클라이언트 전용 색인을 받으면 48 GiB. **논문 수치**
-  - 처리량으로 환산하면 토큰 단계(RLWE)는 32 vCPU / 0.5 = 약 64 core-s/질의, 순위 단계(LWE)는 160 / 2.9 = 약 55 core-s/질의. 즉 Tiptoe에서는 RLWE 쪽 힌트 압축이 LWE 본 연산과 비슷한 무게다. **추정**
-  - Pacmann 저자의 환산: MS MARCO 320만 개로 줄이면 순위 단계는 1코어 약 0.27 s. **추정(Pacmann 논문의 환산)**
-- 품질: MS MARCO 문서 순위에서 정답이 평균 7.7위(MRR@100 약 0.13; ColBERT 2.3위, tf-idf 6.7위). 클러스터링으로 MRR@100이 0.2 떨어지고, 4비트 양자화로 0.005 떨어진다. **논문 수치**(0.13은 Pacmann이 인용한 Tiptoe 값)
-- 우리에게: 맞는 점은 서버 공모 가정이 없고 한 라운드라는 것, 서재가 작으면 클러스터를 안 써도 된다는 것(그러면 품질 손실 0.2가 사라짐). 안 맞는 점은 본 연산이 **LWE 행렬곱**이라 NTT 칩이 하는 일이 아니라는 것, 질의마다 수십 MiB를 오가는 것(가정용 상향 회선에 무거움), 토큰을 질의마다 한 번만 쓸 수 있어 내주는 이웃마다 토큰을 따로 받아야 한다는 것이다. NTT가 필요한 부분은 토큰(BFV) 쪽뿐이다.
+- What it hides: the query content (what is being searched). It does not hide when the search happens. Cryptography only, no server collusion assumption. **Published**
+- Server computation: the core (ranking, fetching URLs) is a SimplePIR-style **LWE (Regev) matrix-vector product**, 64-bit integer multiply-add with modulus 2^64. To reduce the download, the server uses a second cipher (BFV in Microsoft SEAL, **RLWE**) to do "solve the hint under encryption" (C·Enc2(s)). This RLWE part does not depend on the query, so it is done ahead of the query as a "query token". Preprocessing: document embeddings (msmarco-distilbert-base-tas-b, 768 dimensions) are reduced by PCA to 192 dimensions and signed 4 bits, and split with a k-means variant into clusters of about 50,000 documents (20% go into two clusters). A query looks at only the nearest cluster. **Published**
+- Cost (text, 364 million documents): per query, server 145 core-s, communication 56.9 MiB (of which 42.2 MiB is the token before the query and the latency path is 14.7 MiB), end-to-end latency 2.7 s, AWS cost $0.003 per query. Detail: upload token 32.4 / ranking 11.6 / URL 2.4 MiB, download token 9.8 / ranking 0.5 / URL 0.1 MiB. Setup: token 32 vCPU, ranking 160 vCPU (40 r5.xlarge), URL 16 vCPU. Throughput: token 0.5 queries/s, ranking 2.9 queries/s, URL 5.0 queries/s. Index preprocessing: cluster assignment alone is 703 core-hours, and so on. Downloading a client-only index is 48 GiB. **Published**
+  - Converted to throughput, the token stage (RLWE) is 32 vCPU / 0.5 = about 64 core-s per query and the ranking stage (LWE) is 160 / 2.9 = about 55 core-s per query. So in Tiptoe the RLWE hint compression weighs about as much as the LWE main computation. **Estimated**
+  - Conversion by the Pacmann authors: scaled down to 3.2 million MS MARCO items, the ranking stage is about 0.27 s on 1 core. **Estimated (Pacmann paper's conversion)**
+- Quality: on MS MARCO document ranking the right answer is at an average rank of 7.7 (MRR@100 about 0.13; ColBERT 2.3, tf-idf 6.7). Clustering lowers MRR@100 by 0.2 and 4-bit quantization lowers it by 0.005. **Published** (0.13 is the Tiptoe value cited by Pacmann)
+- For us: the good points are that there is no server collusion assumption and that it is one round, and that with a small library clusters are not needed (then the 0.2 quality loss disappears). The bad points are that the main computation is an **LWE matrix multiplication**, which is not work for an NTT chip, that tens of MiB travel per query (heavy for a home uplink), and that a token can be used only once per query, so a token must be fetched separately for each serving neighbor. Only the token (BFV) part needs the NTT.
 
 ### Wally (Apple, arXiv 2406.06761)
-- 숨기는 것: 질의 임베딩은 BFV 암호로 숨긴다. 그러나 **어느 클러스터를 묻는지는 숨기지 않고** 익명망 + 가짜 질의로 차분 프라이버시(ε=1/800, δ=2^-30, 400 에포크 누적 (1, 2^-26))만 준다. 2홉 이상 익명망이 필요하고, 그 입구가 서버와 공모하지 않아야 한다. **논문 수치**
-- 서버 연산: **BFV(RLWE)**, 환 차원 n=4096, log2 Q=83(CRT 27·28·28비트), 평문 법 16비트. 클러스터(K=256) 안에서 평문-암호 곱(PtCtMult 0.02 ms/회, 1코어)과 덧셈. 응답은 MulPIR(RLWE). 임베딩은 Tiptoe와 같은 모델을 PCA로 192차원. **논문 수치** 이 중 PtCtMult·NTT는 우리 칩 연산과 같은 종류다(n과 법은 다름). **어림**
-- 비용: 질의당 통신 0.56 / 1.7 / 2.6 MB(Δ=1/3/5, 가짜 질의 포함), Tiptoe 17.4 MB와 비교. 처리량은 10,000코어 가정으로 25,974 / 9,881 / 6,667 QPS(Tiptoe 909 QPS). 데이터 MS MARCO 약 320만 문단. 에포크당 클라이언트 10만~50만(절반 정직) 가정. **논문 수치**(Tiptoe 수치는 Wally 저자의 모의 추정)
-- 품질: MRR@100 0.12 / 0.16 / 0.18(Δ=1/3/5), Tiptoe 0.11, Pacmann 0.26. **논문 수치**
-- 우리에게: RLWE라 칩 연산과 맞는다. 그러나 보호가 **동시에 묻는 사람이 수십만 명**일 때만 성립한다. 아는 사람끼리의 작은 동네에서는 가짜 질의로 가릴 군중이 없다. 사실상 안 맞는다.
+- What it hides: the query embedding is hidden by BFV encryption. But **it does not hide which cluster is asked about**. Through an anonymity network plus fake queries it gives only differential privacy (ε=1/800, δ=2^-30, cumulative over 400 epochs (1, 2^-26)). It needs an anonymity network of 2 or more hops whose entrance does not collude with the server. **Published**
+- Server computation: **BFV (RLWE)**, ring dimension n=4096, log2 Q=83 (CRT 27·28·28 bits), plaintext modulus 16 bits. Inside a cluster (K=256), plaintext-ciphertext multiplication (PtCtMult 0.02 ms per call, 1 core) and addition. The response is MulPIR (RLWE). The embeddings use the same model as Tiptoe, reduced by PCA to 192 dimensions. **Published** Of these, PtCtMult and the NTT are the same kind as our chip's operations (n and the modulus differ). **Rough**
+- Cost: communication per query 0.56 / 1.7 / 2.6 MB (Δ=1/3/5, including fake queries), compared with Tiptoe's 17.4 MB. Throughput, assuming 10,000 cores, 25,974 / 9,881 / 6,667 QPS (Tiptoe 909 QPS). Data: about 3.2 million MS MARCO passages. Assumes 100,000 to 500,000 clients per epoch (half honest). **Published** (the Tiptoe number is the Wally authors' simulated estimate)
+- Quality: MRR@100 0.12 / 0.16 / 0.18 (Δ=1/3/5), Tiptoe 0.11, Pacmann 0.26. **Published**
+- For us: it is RLWE, so it fits the chip's operations. But the protection holds only when **hundreds of thousands of people ask at the same time**. In a small neighborhood of people who know each other, there is no crowd for fake queries to hide in. In practice it does not fit.
 
 ### Pacmann (ICLR 2025)
-- 숨기는 것: 질의(어느 정점을 방문하는지). 데이터베이스는 공개라고 가정(서버 쪽 프라이버시 없음). **논문 수치**
-- 서버 연산: **동형암호 없음.** Piano PIR(클라이언트 전처리 PIR, 대칭 암호·XOR 패리티 수준). 그래프 탐색은 클라이언트가 하고, 각 홉의 이웃 정보를 PIR로 받는다. **논문 수치**(Piano의 연산 성격은 내가 아는 Piano 설계로 적음, 이 PDF 안에서는 "computationally-intensive cryptographic techniques 불필요"까지만 확인함)
-- 비용(MS MARCO 300만, WAN): 그래프 구축 8.5 min(서버 1회), 클라이언트 가입 시 PIR 전처리 9.1 s와 **2.7 GB 다운로드**, 질의당 온라인 지연 1.1 s, 계산 0.10 s, 온라인 통신 1.5 MB, 20 라운드, 질의 후 유지보수 0.19 s와 **60.1 MB**, 클라이언트 저장 0.6 GB. SIFT 1억 개: 전처리 다운로드 59.6 GB, 온라인 14.4 MB, 유지보수 399.4 MB, 저장 2.9 GB, 32 라운드. 기계 Xeon E5-2680, 그래프 구축 외에는 1스레드. **논문 수치**
-- 품질: MS MARCO MRR@100 0.266, SIFT recall@10 0.90(비공개 NGT의 약 90%). **논문 수치**
-- 우리에게: 서버 연산이 가벼워 칩이 필요 없다. 그러나 클라이언트가 색인 전체를 한 번 흘려 받아야 하고(서재가 수 GiB면 사실상 서재를 다 받는 것과 비슷하다, **어림**), 질의당 수십 라운드는 가정용 회선과 여러 이웃에 나눠 묻는 구성에서 지연이 쌓인다. 갱신이 잦은 서재(게시판)에는 맞지 않는다고 저자가 한계로 적었다.
+- What it hides: the query (which vertex is visited). It assumes the database is public (no server-side privacy). **Published**
+- Server computation: **no homomorphic encryption.** Piano PIR (client-preprocessing PIR, at the level of symmetric ciphers and XOR parities). The client does the graph traversal and fetches each hop's neighbor information by PIR. **Published** (the nature of Piano's computation is written from the Piano design I know; in this PDF we confirmed only up to "computationally-intensive cryptographic techniques are not needed")
+- Cost (MS MARCO 3 million, WAN): graph construction 8.5 min (server, once), PIR preprocessing at client sign-up 9.1 s and **2.7 GB download**, online latency per query 1.1 s, computation 0.10 s, online communication 1.5 MB, 20 rounds, maintenance after a query 0.19 s and **60.1 MB**, client storage 0.6 GB. SIFT 100 million: preprocessing download 59.6 GB, online 14.4 MB, maintenance 399.4 MB, storage 2.9 GB, 32 rounds. Machine Xeon E5-2680, 1 thread except for graph construction. **Published**
+- Quality: MS MARCO MRR@100 0.266, SIFT recall@10 0.90 (about 90% of the non-private NGT). **Published**
+- For us: the server computation is light, so no chip is needed. But the client must stream the whole index once (if the library is several GiB it is practically like downloading the whole library, **rough**), and tens of rounds per query pile up latency on a home line and in a setup that asks several neighbors. The authors write as a limit that it does not suit a library with frequent updates (a bulletin board).
 
 ### Panther (CCS 2025, ePrint 2024/1774)
-- 숨기는 것: 질의와 데이터베이스 둘 다(서버도 다른 벡터를 내주지 않음). **초록**
-- 서버 연산: 배치 PIR + 비밀 분산 + 가블드 회로 + 동형암호의 혼합. 클러스터 기반. 어떤 동형암호(RLWE/NTT인지)와 PIR인지는 **못 찾음**(원문 접근 실패).
-- 비용: 1,000만 점에서 질의 23 s, 통신 318 MB. 업/다운 구분, 코어 수 **못 찾음**. **초록**
-- 품질: **못 찾음**. Amora는 Panther 색인이 일부 데이터에서 약 200 GB로 커져 디스크에 둬야 한다고 적었다. **논문 수치(Amora)**
-- 우리에게: 데이터베이스 쪽도 숨기는 것은 우리 "서재를 함부로 다 내주지 않는다"에 닿을 수 있다. 그러나 질의당 수백 MB, 수십 초는 가정용 회선과 저전력 박스에 너무 무겁다. **어림**
+- What it hides: both the query and the database (the server also does not hand out other vectors). **Abstract**
+- Server computation: a mix of batch PIR, secret sharing, garbled circuits, and homomorphic encryption. Cluster-based. Which homomorphic encryption (whether RLWE/NTT) and which PIR: **not found** (access to the original failed).
+- Cost: at 10 million points, 23 s per query, 318 MB communication. Upload/download split and core count **not found**. **Abstract**
+- Quality: **not found**. Amora writes that the Panther index grows to about 200 GB on some data and must be put on disk. **Published (Amora)**
+- For us: hiding the database side as well may touch our "we do not hand out the whole library carelessly". But hundreds of MB and tens of seconds per query are too heavy for a home line and a low-power box. **Rough**
 
-### Amora (arXiv 2610.21174, 2026년 10월)
-- 숨기는 것: 질의. 서버 연산: **SimplePIR(LWE, 32비트, n=1024)** 을 그래프 분할 색인에 적용, 한 PIR 질의로 한 분할의 모든 거리를 받는다. 배치 PIR로 여러 질의를 한 번의 행렬곱에 묶는다. **논문 수치**
-- 비용: 질의당 온라인 통신 MS MARCO 7.45 MB(Pacmann 404.78 MB, 분할상환 포함), SIFT1M 0.75 MB, SIFT10M 3.62 MB. 지연 MS MARCO 1.771 s(Pacmann 1.557 s), SIFT1M 0.289 s. 기계 i7-10700(8코어/16스레드), RTT 50 ms. **논문 수치**
-- 품질: MS MARCO MRR@10 0.253(Pacmann 0.240), recall@10 0.9대. **논문 수치**
-- 우리에게: LWE 행렬곱이라 NTT 칩과 맞지 않는다. 한 대의 8코어 데스크톱에서 1초대로 돈다.
+### Amora (arXiv 2610.21174, October 2026)
+- What it hides: the query. Server computation: **SimplePIR (LWE, 32-bit, n=1024)** applied to a graph-partitioned index, and one PIR query receives all distances of one partition. Batch PIR bundles several queries into one matrix multiplication. **Published**
+- Cost: online communication per query 7.45 MB on MS MARCO (Pacmann 404.78 MB, with amortization), 0.75 MB on SIFT1M, 3.62 MB on SIFT10M. Latency 1.771 s on MS MARCO (Pacmann 1.557 s), 0.289 s on SIFT1M. Machine i7-10700 (8 cores/16 threads), RTT 50 ms. **Published**
+- Quality: MS MARCO MRR@10 0.253 (Pacmann 0.240), recall@10 in the 0.9s. **Published**
+- For us: it is an LWE matrix multiplication, so it does not fit an NTT chip. It runs in about 1 second on one 8-core desktop.
 
 ### Compass (OSDI 2025)
-- 숨기는 것: 질의(그리고 접근 패턴). HNSW 그래프 + Ring ORAM. 서버 연산은 동형암호가 아니라 ORAM 블록 읽고 쓰기. **초록**
-- 비용: "1초 안팎"의 사용자 체감 지연(OSDI 초록), MS MARCO 884만에서 약 1.3 s는 2차 인용(MESS 논문)이라 **확인 못 함**. 통신은 Amora가 AGNEWS에서 44.90 MB로 적음. **논문 수치(Amora)** 품질 **못 찾음**.
-- 우리에게: ORAM은 클라이언트별 상태와 서버 쓰기가 필요해 이웃 여럿이 같은 서재를 묻는 구성과 맞지 않는다. 칩 연산과도 무관. **어림**
+- What it hides: the query (and the access pattern). HNSW graph + Ring ORAM. The server computation is reading and writing ORAM blocks, not homomorphic encryption. **Abstract**
+- Cost: a user-perceived latency of "around 1 second" (OSDI abstract). About 1.3 s on MS MARCO 8.84 million is a secondary citation (the MESS paper), so **not confirmed**. For communication, Amora writes 44.90 MB on AGNEWS. **Published (Amora)** Quality **not found**.
+- For us: ORAM needs per-client state and server writes, so it does not fit a setup where several neighbors ask the same library. It is also unrelated to the chip's operations. **Rough**
 
-### PIR 구성 요소 (검색 자체가 아니라 "받기")
-- **SimplePIR / DoublePIR**: LWE, 법 2^32 행렬-벡터 곱. 32 GB에서 SimplePIR 12.5 GB/s/코어, 대신 724 MB 힌트 오프라인 다운로드. **논문 수치(YPIR 논문의 측정)**
-- **YPIR**(USENIX Sec'24): 32 GB에서 **12.1 GB/s/코어**, 총 통신 2.5 MB, 오프라인 통신 없음(r6i.16xlarge, Xeon 8375C). 온라인 본 연산은 여전히 **Z 위의 LWE 행렬곱**이다. NTT는 (1) 서버 전처리(힌트 계산을 10~15배 빠르게) (2) DoublePIR와 LWE→RLWE 묶기 단계에만 쓴다. 그 묶기 단계의 매개변수가 **n=2048, 56비트 법 = (2^28−2^16+1)·(2^28−2^24−2^21+1)** 로 우리 칩의 NTT 매개변수(길이 2048, 28비트 법 둘)와 같은 종류다. 그리고 저자들은 "SimplePIR을 환(RLWE) 위로 올리면 데이터베이스를 NTT 표현으로 저장해야 해 메모리가 늘고 처리량이 11.5 → 3.2 GB/s로 3.6배 준다"고 측정했다. **논문 수치**
-- **Respire**(CCS'24): Spiral 기반 RLWE, 작은 레코드용. 100만 개 넘는 256바이트 레코드에서 온라인 통신 6.1 KB, 서버 처리량 약 200~400 MB/s(Spiral보다 26% 느림). **초록**
-- **FrodoPIR, Coeus, ColBERT 계열 PIR, MESS, O2N2, BiSON**: 시간 안에 원문을 읽지 못함. Coeus는 Tiptoe 논문 표에 "위키백과 500만 문서, 질의당 서버 12,900 core-s, 통신 50 MiB, 2.8 s, $0.059"로 나온다. **논문 수치(Tiptoe 표 6)**
+### PIR building blocks (not search itself but "fetching")
+- **SimplePIR / DoublePIR**: LWE, matrix-vector product with modulus 2^32. At 32 GB, SimplePIR is 12.5 GB/s per core, in exchange for a 724 MB hint downloaded offline. **Published (measurement in the YPIR paper)**
+- **YPIR** (USENIX Sec'24): at 32 GB, **12.1 GB/s per core**, total communication 2.5 MB, no offline communication (r6i.16xlarge, Xeon 8375C). The online main computation is still an **LWE matrix multiplication over Z**. The NTT is used only for (1) server preprocessing (making hint computation 10 to 15 times faster) and (2) the DoublePIR and LWE-to-RLWE packing step. The parameters of that packing step are **n=2048, 56-bit modulus = (2^28−2^16+1)·(2^28−2^24−2^21+1)**, the same kind as our chip's NTT parameters (length 2048, two 28-bit moduli). And the authors measured that "lifting SimplePIR to a ring (RLWE) requires storing the database in NTT form, which increases memory and cuts throughput by 3.6 times, from 11.5 to 3.2 GB/s". **Published**
+- **Respire** (CCS'24): Spiral-based RLWE, for small records. For more than a million 256-byte records, online communication 6.1 KB, server throughput about 200 to 400 MB/s (26% slower than Spiral). **Abstract**
+- **FrodoPIR, Coeus, ColBERT-family PIR, MESS, O2N2, BiSON**: we could not read the originals in time. Coeus appears in the Tiptoe paper table as "Wikipedia 5 million documents, server 12,900 core-s per query, communication 50 MiB, 2.8 s, $0.059". **Published (Tiptoe table 6)**
 
-### 한 줄 정리: 서버 연산의 종류
-| 방식 | 서버 본 연산 | NTT 칩과 |
+### One-line summary: the kind of server computation
+| Method | Server main computation | With an NTT chip |
 |---|---|---|
-| Tiptoe | LWE 행렬-벡터(64비트) + BFV 힌트 압축(RLWE, 질의 전) | 본 연산은 안 맞음, 토큰만 맞음 |
-| Wally | BFV(RLWE, n=4096) 평문-암호 곱 | 맞음(매개변수 다름), 그러나 군중이 필요 |
-| Pacmann | Piano PIR, 동형암호 없음 | 칩 불필요 |
-| Panther | PIR+비밀분산+GC+HE 혼합 | 못 찾음 |
-| Amora | SimplePIR(LWE, 32비트) 행렬곱 | 안 맞음 |
-| Compass | ORAM | 무관 |
-| YPIR | LWE 행렬곱 + RLWE/NTT 묶기(n=2048, 28비트 법 둘) | 묶기 단계만 맞음 |
-| Respire/Spiral | RLWE, NTT 곱-더하기 | 맞음 |
+| Tiptoe | LWE matrix-vector (64-bit) + BFV hint compression (RLWE, before the query) | Main computation does not fit, only the token does |
+| Wally | BFV (RLWE, n=4096) plaintext-ciphertext multiplication | Fits (parameters differ), but needs a crowd |
+| Pacmann | Piano PIR, no homomorphic encryption | No chip needed |
+| Panther | Mix of PIR + secret sharing + GC + HE | Not found |
+| Amora | SimplePIR (LWE, 32-bit) matrix multiplication | Does not fit |
+| Compass | ORAM | Unrelated |
+| YPIR | LWE matrix multiplication + RLWE/NTT packing (n=2048, two 28-bit moduli) | Only the packing step fits |
+| Respire/Spiral | RLWE, NTT multiply-add | Fits |
 
-## 2. 작은 문장 임베딩 모델을 저전력에서
+## 2. A small sentence-embedding model at low power
 
-- all-MiniLM-L6-v2 계열(Qualcomm 표기 "MiniLM-v2"): 파라미터 22.7M, 입력 128토큰, float 모델 86.7 MB. **저장소에서 확인함**(HF qualcomm/MiniLM-v2). Qualcomm이 이 이름의 모델이 sentence-transformers의 all-MiniLM-L6-v2와 같은 가중치인지는 페이지에서 확인 못 함.
-- 연산량: 6층, 은닉 384, FFN 1536 기준 토큰당 약 12·384²·6 ≈ 10.6M MAC, 128토큰이면 어텐션을 더해 약 1.4 GMAC(약 2.8 GFLOP) 한 번. **어림** 공개된 FLOPs 수치는 **못 찾음**.
-- Qualcomm NPU(Hexagon) 한 번 추론 시간(128토큰): Snapdragon 8 Elite Gen 5 0.45 ms(float, ONNX), 8 Gen 1 1.92 ms, QCS6490(IoT, w8a16) 2.481 ms, Q-6690 4.642 ms. CPU로 돈 SA8775P는 24.747 ms. **저장소에서 확인함**(Qualcomm AI Hub 추정 프로파일, 앱 종단 지연 아님) → 문장/초로 바꾸면 NPU 약 200~2,000, CPU 약 40. **추정**
-- nomic-embed-text(더 큰 모델) Snapdragon 8 Elite NPU 약 4~7 ms: 검색 요약에서만 봄, **확인 못 함**.
-- Apple Neural Engine, RK3588 NPU, Jetson Orin Nano, Raspberry Pi 5의 문장 임베딩 처리량: **못 찾음**(Pi 5에서 all-MiniLM-L6-v2를 ONNX Runtime FP32/INT8로 돌린 논문 arXiv 2611.06498은 있으나 처리량 숫자는 없음). 전력(W): 어느 기기도 **못 찾음**.
-- 판단: 질의 임베딩은 질의 한 번에 문장 하나, 약 1.4 GMAC(**어림**)이고 모바일 NPU는 1~5 ms, 차량용 CPU도 25 ms(**저장소에서 확인함**)로 끝낸다. **박스 안에서 범용 CPU나 기성 NPU로 충분하고 전용 칩이 필요한 일이 아니다.** 다만 서재 쪽 문서 임베딩(수백만 개 일괄)은 별개 일이며 이번에 재지 않았다.
+- The all-MiniLM-L6-v2 family (Qualcomm writes it "MiniLM-v2"): 22.7M parameters, 128 input tokens, float model 86.7 MB. **Read in the repository** (HF qualcomm/MiniLM-v2). We could not confirm on the page whether the model of this name from Qualcomm has the same weights as sentence-transformers' all-MiniLM-L6-v2.
+- Amount of computation: with 6 layers, hidden 384, FFN 1536, about 12·384²·6 ≈ 10.6M MAC per token, and for 128 tokens adding attention about 1.4 GMAC (about 2.8 GFLOP) once. **Rough** A published FLOPs number: **not found**.
+- Qualcomm NPU (Hexagon) time for one inference (128 tokens): Snapdragon 8 Elite Gen 5 0.45 ms (float, ONNX), 8 Gen 1 1.92 ms, QCS6490 (IoT, w8a16) 2.481 ms, Q-6690 4.642 ms. SA8775P running on CPU is 24.747 ms. **Read in the repository** (Qualcomm AI Hub estimated profile, not application end-to-end latency) → converted to sentences per second, NPU about 200 to 2,000, CPU about 40. **Estimated**
+- nomic-embed-text (a larger model) on the Snapdragon 8 Elite NPU about 4 to 7 ms: seen only in a search summary, **not confirmed**.
+- Sentence-embedding throughput of the Apple Neural Engine, RK3588 NPU, Jetson Orin Nano, and Raspberry Pi 5: **not found** (there is a paper, arXiv 2611.06498, that ran all-MiniLM-L6-v2 on a Pi 5 with ONNX Runtime FP32/INT8, but it has no throughput numbers). Power (W): **not found** for any device.
+- Judgment: a query embedding is one sentence per query, about 1.4 GMAC (**rough**), and a mobile NPU finishes in 1 to 5 ms and even an automotive CPU in 25 ms (**read in the repository**). **A general-purpose CPU or an off-the-shelf NPU inside the box is enough, and it is not work that needs a dedicated chip.** However, document embedding on the library side (millions in a batch) is a separate job and we did not measure it this time.
 
-## 3. 우리 주장에 불리한 발견
+## 3. Findings unfavorable to our claim
 
-1. **잘 알려진 빠른 숨긴 받기는 NTT가 아니라 LWE 행렬곱이다.** SimplePIR 12.5, YPIR 12.1 GB/s/코어(**논문 수치**)는 메모리 대역폭의 83%까지 쓰는 수준이고, 우리 측정(서재 1 GiB에 모든 코어로 약 3초, 약 0.33 GiB/s)보다 코어 하나가 약 36배 빠르다(**추정**, 기계가 달라 그대로 비교할 수 없음). YPIR 저자는 같은 일을 RLWE(NTT 표현)로 하면 메모리가 늘어 처리량이 3.6배 준다고 측정했다(**논문 수치**). 범용 CPU에서 LWE 방식은 계산이 아니라 메모리 대역폭이 병목이므로, 계산을 빠르게 하는 칩이 끼어들 자리가 작다. 서재를 저장 장치에서 흘려 읽는 구성이면 LWE와 칩 모두 저장 장치 대역폭에서 막힌다(**어림**).
-2. **NTT가 실제로 무거운 곳은 "받기" 본체가 아니라 부속 단계다.** Tiptoe의 RLWE 힌트 압축(토큰 단계)은 처리량으로 보면 약 64 core-s/질의로 LWE 순위 단계(약 55)와 비슷하다(**추정**). YPIR의 묶기 단계는 n=2048, 28비트 법 둘로 우리 칩과 매개변수가 같다(**논문 수치**). 칩의 쓰임새가 있다면 이쪽이지만, 이는 "서재를 흘려 읽으며 곱해 더한다"는 지금 칩의 중심 동작과 다르다.
-3. **서재가 작으면 의미 검색을 숨길 필요 자체가 작다.** Tiptoe 색인을 통째로 받으면 3.64억 문서에 48 GiB(**논문 수치**), 320만 문서 비례로 약 0.4 GiB(**어림**). 192차원 4비트면 문서 100만 개에 약 96 MB(**어림**). 수 GiB짜리 이웃 서재의 임베딩 색인은 미리 내려받아 박스 안에서 평문 전수 비교로 찾고, 원본만 PIR로 받으면 질의는 전혀 새지 않는다. Pacmann의 3.2M 평문 내적 전수 비교는 AVX-512로 약 0.25 s, 11.9 GB/s(**논문 수치**). 이 경우 "숨긴 채 의미로 찾기"를 칩이 할 이유가 없다. 남는 반론은 색인을 내주는 것이 서재 주인의 프라이버시를 깬다는 점(Panther가 다루는 데이터베이스 쪽 보호)뿐이다.
-4. **이미 범용 서버에서 질의가 싸다.** Tiptoe는 3.64억 문서에 질의당 $0.003(**논문 수치**), Amora는 8코어 데스크톱 한 대로 MS MARCO 1.8 s(**논문 수치**), Pacmann의 서버 계산은 질의당 0.10 s 1스레드(**논문 수치**). 우리 서재(수 GiB, 문서 수는 MS MARCO 이하일 가능성이 큼)는 이 규모보다 작다.
-5. **품질이 낮다.** 한 라운드 클러스터 방식(Tiptoe, Wally)은 MRR@100 0.11~0.18로 tf-idf 근처다(**논문 수치**). 품질을 올린 방식(Pacmann 0.266, Amora MRR@10 0.253)은 여러 라운드 그래프 탐색이고 LWE나 Piano 기반이라 NTT 칩과 무관하다.
-6. **Wally처럼 RLWE로 칩과 맞는 방식은 군중을 전제한다.** 에포크당 10만~50만 클라이언트(**논문 수치**)가 있어야 보호가 서므로 아는 사람끼리의 작은 동네에는 옮길 수 없다.
-7. 저전력 칩 전력, ANE/RK3588/Jetson/Pi 5에서의 임베딩 처리량, 그리고 PIR 서버를 저전력 ARM 박스에서 잰 공개 수치는 **못 찾음**. 우리 주장(늘 켜 둔 저전력 박스에서 칩이 범용 CPU보다 낫다)을 받치거나 깰 직접 근거가 공개 문헌에 아직 없다는 뜻이다. LWE 방식(YPIR/SimplePIR)을 같은 저전력 박스, 같은 서재에서 기준선으로 재지 않으면 기준선이 유리하게 놓였다고 말할 수 없다.
+1. **The well-known fast hidden fetch is an LWE matrix multiplication, not an NTT.** SimplePIR at 12.5 and YPIR at 12.1 GB/s per core (**published**) use up to 83% of memory bandwidth, and one core is about 36 times faster than our measurement (about 3 seconds with all cores on a 1 GiB library, about 0.33 GiB/s) (**estimated**, the machines differ so they cannot be compared directly). The YPIR authors measured that doing the same work with RLWE (NTT form) increases memory and cuts throughput by 3.6 times (**published**). Since on a general-purpose CPU the LWE method is bottlenecked by memory bandwidth, not computation, there is little room for a chip that speeds up computation. In a setup that streams the library from storage, both LWE and a chip are blocked at storage bandwidth (**rough**).
+2. **Where the NTT is really heavy is in auxiliary stages, not the main "fetch".** Tiptoe's RLWE hint compression (token stage) is about 64 core-s per query by throughput, similar to the LWE ranking stage (about 55) (**estimated**). YPIR's packing step has the same parameters as our chip, n=2048 and two 28-bit moduli (**published**). If the chip has a use, it is here, but this differs from the chip's current central operation, "multiply and add while streaming the library".
+3. **If the library is small, the need to hide a semantic search is itself small.** Downloading the whole Tiptoe index is 48 GiB for 364 million documents (**published**), and scaled to 3.2 million documents about 0.4 GiB (**rough**). With 192 dimensions and 4 bits it is about 96 MB per million documents (**rough**). If we download the embedding index of a neighbor's library of several GiB beforehand, search it inside the box by plaintext exhaustive comparison, and fetch only the originals by PIR, the query leaks nothing. Pacmann's exhaustive plaintext inner product over 3.2M takes about 0.25 s, 11.9 GB/s, with AVX-512 (**published**). In this case the chip has no reason to do "hidden search by meaning". The only objection left is that handing out the index breaks the library owner's privacy (the database-side protection that Panther addresses).
+4. **Queries are already cheap on general-purpose servers.** Tiptoe costs $0.003 per query on 364 million documents (**published**), Amora takes 1.8 s on MS MARCO with one 8-core desktop (**published**), and Pacmann's server computation is 0.10 s per query on 1 thread (**published**). Our library (several GiB, and the number of documents is probably below MS MARCO) is smaller than this scale.
+5. **Quality is low.** The one-round cluster methods (Tiptoe, Wally) have MRR@100 of 0.11 to 0.18, near tf-idf (**published**). The methods that raise quality (Pacmann 0.266, Amora MRR@10 0.253) are multi-round graph traversals based on LWE or Piano and are unrelated to an NTT chip.
+6. **A method that fits the chip with RLWE, like Wally, presupposes a crowd.** Protection holds only with 100,000 to 500,000 clients per epoch (**published**), so it cannot be moved to a small neighborhood of people who know each other.
+7. Low-power chip power, embedding throughput on ANE/RK3588/Jetson/Pi 5, and published numbers for a PIR server measured on a low-power ARM box: **not found**. This means public literature has no direct evidence yet to support or break our claim (on an always-on low-power box, a chip beats a general-purpose CPU). Unless we measure the LWE methods (YPIR/SimplePIR) as a baseline on the same low-power box and the same library, we cannot say the baseline was set favorably.

@@ -1,106 +1,106 @@
-# 기준선으로 돌릴 공개 구현의 사정과 "통째로 받기"가 싸지는 조건
+# Public implementations to run as baselines, and when "download everything" becomes cheap
 
-조사일 2026-11-28. 표시: **저장소에서 확인함**(받아서 파일을 읽음), **실행 확인**(이 노트북에서 돌려 출력을 봄), **논문 수치**, **측정**(`ideas/blind-shelf/INTENT.md`의 기존 측정), **어림**(계산만), **못 잼**. 저장소 밖 `/tmp/baseline_ext/`(Windows 쪽)와 WSL의 `~/bl/`에 받았고, 이 저장소의 추적 파일은 건드리지 않았다. 이 노트북은 Core Ultra 9 185H(AVX2 있음, AVX-512 없음)이고, WSL(Ubuntu 24.04)은 같은 CPU를 쓰며 메모리 11 GiB, `avx512*` 플래그가 하나도 없음을 `/proc/cpuinfo`에서 확인했다.
+Survey date 2026-11-28. Labels: **read in the repository** (downloaded and read the files), **confirmed by running** (ran it on this laptop and saw the output), **published**, **measured** (an existing measurement in `ideas/blind-shelf/INTENT.md`), **rough** (calculation only), **not measured**. Files were downloaded outside the repository, to `/tmp/baseline_ext/` (Windows side) and `~/bl/` in WSL. No tracked file of this repository was touched. This laptop has a Core Ultra 9 185H (AVX2 yes, AVX-512 no). WSL (Ubuntu 24.04) uses the same CPU and has 11 GiB of memory. We checked in `/proc/cpuinfo` that it has no `avx512*` flag at all.
 
-## 1. 결론부터
+## 1. Conclusion first
 
-| 기준선 | 이 노트북에서 돌릴 수 있는가 | 까닭 |
+| Baseline | Can it run on this laptop? | Reason |
 |---|---|---|
-| **YPIR** (menonsamir/ypir) | **못 돈다.** 이 CPU에서는 정답이 나오지 않는다 | 핵심 곱셈(`fast_batched_dot_product_avx512`)이 AVX-512 명령으로만 쓰여 있다. README도 AVX-512를 첫 요구 사항으로 적는다. Windows 빌드는 `matmul.cpp` 컴파일에서 먼저 실패했다(실행 확인) |
-| **SimplePIR / DoublePIR** (ahenzinger/simplepir) | **돈다**(WSL에서 Go와 gcc로). 통신량 계산은 실행 확인. 처리 속도는 아래 4절에 | AVX-512 없이 `-march=native`만 쓴다. 단일 스레드 구현이다 |
-| 서재 통째로 받기 | 구현이 필요 없다. 식으로 비교한다(3절) | |
-| 색인만 받아 내 박스에서 찾기 | 같다 | |
+| **YPIR** (menonsamir/ypir) | **No.** It does not produce correct answers on this CPU. | The core multiplication (`fast_batched_dot_product_avx512`) is written only with AVX-512 instructions. The README also lists AVX-512 as its first requirement. The Windows build failed first while compiling `matmul.cpp` (confirmed by running). |
+| **SimplePIR / DoublePIR** (ahenzinger/simplepir) | **Yes** (in WSL, with Go and gcc). Communication numbers were confirmed by running. Throughput is in section 4 below. | It uses only `-march=native` and no AVX-512. It is a single-thread implementation. |
+| Download the whole library | No implementation is needed. Compare by formula (section 3). | |
+| Download only the index and search on my own box | Same. | |
 
-YPIR를 재려면 AVX-512가 있는 기계가 필요하다(예: 저자들이 쓴 AWS r6i.16xlarge, Apporto CAD 데스크톱에 AVX-512가 있는지는 미확인). 커널을 AVX2로 다시 쓰는 것은 새 코드를 쓰는 일이고, 그렇게 해서 낸 속도는 공개 구현의 속도가 아니다. Intel SDE 같은 에뮬레이터는 정답 확인에만 쓸 수 있고 시간은 못 믿는다(어림).
+To measure YPIR we need a machine with AVX-512 (for example the AWS r6i.16xlarge the authors used; whether the Apporto CAD desktop has AVX-512 is unconfirmed). Rewriting the kernel in AVX2 means writing new code, and the speed it gives is not the speed of the public implementation. An emulator such as Intel SDE can be used only to check correctness, and its timing cannot be trusted (rough).
 
-## 2. 저장소별 사정
+## 2. Situation of each repository
 
-### YPIR — https://github.com/menonsamir/ypir (저장소에서 확인함)
+### YPIR — https://github.com/menonsamir/ypir (read in the repository)
 
-- 라이선스 MIT. 언어 Rust(약 5,800줄)와 C++(`src/matmul.cpp`). 마지막 커밋 2025-04-01(`a73e550`).
-- 툴체인: `rust-toolchain.toml`이 **nightly-2024-02-07**을 고정한다. 소스가 `#![feature(stdarch_x86_avx512)]`를 쓴다. 의존성은 `spiral-rs`(menonsamir/spiral-rs, 커밋 6929441)와 `cc`. `.cargo/config.toml`이 `target-cpu=native`를 건다.
-- AVX-512: README 1항이 "Ubuntu, AVX-512가 있는 CPU"를 요구한다. 코드에서 `fast_batched_dot_product_avx512`가 서버의 첫 곱셈(`server.rs` 298행)과 두 번째 곱셈(812행)에서 조건 없이 불린다. `avx512f`가 없을 때를 위한 대체는 포인터를 u64로 바꾸는 빈 껍데기뿐이라 맞는 값을 내지 못한다(소스에서 읽음).
-- Windows: nightly-2024-02-07을 rustup으로 깔고(`rustup toolchain install nightly-2024-02-07 --profile minimal`, 성공. 같은 명령의 rustup 자체 갱신은 "setup 파일 삭제 접근 거부"로 실패했지만 툴체인은 설치됨) `cargo +nightly-2024-02-07 build --release`를 돌렸다. `build.rs`가 `cl.exe`에 `-march=native -std=c++11`을 넘기고 `matmul.cpp` 컴파일이 종료 코드 2로 실패했다(실행 확인). WSL에는 cargo와 rustup이 없고 Windows의 것은 MSVC용이라, Linux에서 빌드하려면 rustup 설치가 먼저다. 그래도 AVX-512가 없으므로 시도하지 않았다.
-- 레코드 크기: 표준 YPIR은 항목 크기가 **1~8비트**다(`ITEM_SIZE_BITS` 8 초과는 지원 안 함, `run.rs`와 README). 우리 조각(32 KiB)은 **YPIR+SP**(`-i` 옵션)로만 된다. 항목은 28,672비트(3.5 KiB) 이상이어야 하고, 큰 레코드는 `N' = N·B/28672`개의 28,672비트 항목으로 바꿔 돌린다(README). 우리 설정(서재 1 GiB, 조각 32 KiB = 262,144비트)은 항목 수 `N = 2^15`이고 `N' ≈ 299,593`이다(어림). DB 크기에 2의 거듭제곱 제약이 있는지는 코드에서 확인하지 못했다.
-- 통신량: README의 예(DB 약 134 MB, 1비트 항목, 표준 YPIR)는 **질의 604,160 B 올림, 응답 12,288 B 받음, 오프라인 다운로드 0**이다(저장소에서 확인함). 같은 README가 YPIR가 아닌 SimplePIR로 했다면 힌트 29,360,128 B(28 MiB)였을 것이라고 적는다. 논문은 32 GB DB에서 총 통신 2.5 MB, 힌트 없음이다(논문 수치, `탈중앙.md`와 `숨긴검색.md`가 읽은 값). **우리 크기(32 KiB 조각, 1 GiB)에서의 YPIR+SP 통신량은 못 잼.**
-- 서재가 바뀔 때: 오프라인 단계(서버가 DB로 하는 전처리)를 다시 해야 한다. README 예에서 DB 134 MB에 서버 시간 3,965 ms, 그중 SimplePIR 힌트 계산 2,539 ms(저장소에서 확인함). 클라이언트가 내려받아 둘 힌트는 없다("silent preprocessing"). 1 GiB에서의 시간은 못 잼(크기에 거의 선형이라 보면 약 30초, 어림).
-- 서버 시간 예: 같은 예에서 온라인 서버 402 ms(그중 LWE→RLWE 묶기가 387 ms). 이 기계가 AWS r6i.16xlarge다. 이 노트북 값이 아니다.
+- License MIT. Languages: Rust (about 5,800 lines) and C++ (`src/matmul.cpp`). Last commit 2025-04-01 (`a73e550`).
+- Toolchain: `rust-toolchain.toml` pins **nightly-2024-02-07**. The source uses `#![feature(stdarch_x86_avx512)]`. Dependencies are `spiral-rs` (menonsamir/spiral-rs, commit 6929441) and `cc`. `.cargo/config.toml` sets `target-cpu=native`.
+- AVX-512: item 1 of the README requires "Ubuntu, a CPU with AVX-512". In the code, `fast_batched_dot_product_avx512` is called unconditionally for the server's first multiplication (`server.rs` line 298) and second multiplication (line 812). The fallback for a CPU without `avx512f` is only an empty shell that casts pointers to u64, so it cannot produce correct values (read from the source).
+- Windows: we installed nightly-2024-02-07 with rustup (`rustup toolchain install nightly-2024-02-07 --profile minimal`; it succeeded. The rustup self-update in the same command failed with "access denied deleting setup file", but the toolchain was installed) and ran `cargo +nightly-2024-02-07 build --release`. `build.rs` passes `-march=native -std=c++11` to `cl.exe`, and compiling `matmul.cpp` failed with exit code 2 (confirmed by running). WSL has no cargo or rustup, and the Windows ones are for MSVC, so building on Linux needs a rustup install first. Since the CPU has no AVX-512 anyway, we did not try.
+- Record size: standard YPIR has an item size of **1 to 8 bits** (`ITEM_SIZE_BITS` above 8 is not supported; `run.rs` and the README). Our chunk (32 KiB) works only with **YPIR+SP** (the `-i` option). An item must be at least 28,672 bits (3.5 KiB), and a large record is turned into `N' = N·B/28672` items of 28,672 bits (README). For our setting (1 GiB library, 32 KiB chunk = 262,144 bits) the item count is `N = 2^15` and `N' ≈ 299,593` (rough). We could not confirm in the code whether the database size must be a power of two.
+- Communication: the README example (database about 134 MB, 1-bit items, standard YPIR) gives **604,160 B uploaded for the query, 12,288 B downloaded for the response, 0 offline download** (read in the repository). The same README says that SimplePIR instead of YPIR would have needed a hint of 29,360,128 B (28 MiB). For a 32 GB database the paper gives 2.5 MB total communication and no hint (published; the values read in `survey-1-decentralization.md` and `survey-1-private-search.md`). **YPIR+SP communication at our size (32 KiB chunk, 1 GiB): not measured.**
+- When the library changes: the offline step (the server's preprocessing of the database) must be redone. In the README example, a 134 MB database takes 3,965 ms of server time, of which SimplePIR hint computation is 2,539 ms (read in the repository). There is no hint for the client to download and keep ("silent preprocessing"). Time at 1 GiB: not measured (about 30 seconds if almost linear in size; rough).
+- Server time example: in the same example the online server time is 402 ms (of which packing LWE to RLWE is 387 ms). That machine is an AWS r6i.16xlarge. It is not a value from this laptop.
 
-### SimplePIR / DoublePIR — https://github.com/ahenzinger/simplepir (저장소에서 확인함)
+### SimplePIR / DoublePIR — https://github.com/ahenzinger/simplepir (read in the repository)
 
-- 라이선스 MIT. 언어 Go와 C(cgo, `pir.c`). 마지막 커밋 2023-01-13(`e9020b0`). 의존성은 표준 Go와 C 컴파일러뿐(`go.mod`에 외부 모듈 없음).
-- CPU: `-O3 -march=native`만 쓰고 AVX-512를 요구하지 않는다. README가 `-march=native`를 못 쓰는 기계에서는 그 플래그를 빼도 된다고 적는다. 구현은 단일 스레드("Our code uses a single thread of execution", README).
-- 도구: 이 노트북에는 Go가 없었다. WSL에 gcc와 g++는 있었고 Go는 없어서 `go1.23.4.linux-amd64.tar.gz`를 WSL 홈(`~/bl/go`)에 풀었다(저장소 밖). Windows 쪽에는 Go와 gcc가 모두 없다. 그러므로 **WSL이 필요하다**.
-- 레코드와 서재 크기: `LOG_N`(항목 수 2^n)과 `D`(항목 크기, 비트) 환경 변수로 정한다. 서재 1 GiB, 조각 32 KiB는 `LOG_N=15 D=262144`다. 긴 레코드는 한 항목이 여러 열로 나뉜다(논문 4.3절).
-- 통신량(실행 확인, `go test -run=BW`로 분석 계산한 값. 단위 KB는 코드 출력 그대로이며 1024 B로 읽었다):
-  - **SimplePIR, 서재 1 GiB, 조각 32 KiB(`LOG_N=15 D=262144`)**: 오프라인 힌트 216,160 KB(약 211 MiB), 질의 올림 64 KB, 응답 받음 211 KB. 힌트는 서재 크기의 약 20%다.
-  - SimplePIR, 같은 서재, 1비트 항목 `LOG_N=33 D=1`: 힌트 123,572 KB(약 121 MB), 질의 120 KB, 응답 120 KB. 논문 요약의 "121 MB 힌트, 질의당 242 KB"와 같다.
-  - DoublePIR: 1비트 항목에서는 힌트 16,384 KB, 질의 312 KB, 응답 32 KB로 논문과 맞다. 그러나 **긴 레코드(`D=262144`)에서는 출력이 비정상**이다(서재 크기를 2^30으로 올려 잡고 힌트 471,547,904 KB 등). 이 크기에서는 DoublePIR 수치를 쓰지 않는다.
-- 서재가 바뀔 때: 힌트는 서재 전체와 공개 행렬의 곱이라 서재가 바뀌면 다시 계산해야 하고, **클라이언트가 바뀐 힌트를 다시 받아야 한다**(논문 구조). 서버의 힌트 계산 시간은 이번에 못 쟀다(벤치가 전처리를 건너뛴다. 4절).
+- License MIT. Languages: Go and C (cgo, `pir.c`). Last commit 2023-01-13 (`e9020b0`). Dependencies are only standard Go and a C compiler (`go.mod` has no external module).
+- CPU: it uses only `-O3 -march=native` and does not require AVX-512. The README says the flag can be removed on a machine that cannot use `-march=native`. The implementation is single-threaded ("Our code uses a single thread of execution", README).
+- Tools: this laptop had no Go. WSL had gcc and g++ but no Go, so we unpacked `go1.23.4.linux-amd64.tar.gz` into the WSL home (`~/bl/go`, outside the repository). The Windows side has neither Go nor gcc. So **WSL is needed**.
+- Record and library size: set with the environment variables `LOG_N` (item count 2^n) and `D` (item size, bits). A 1 GiB library with 32 KiB chunks is `LOG_N=15 D=262144`. A long record is split over several columns (paper section 4.3).
+- Communication (confirmed by running; values computed analytically with `go test -run=BW`; the unit KB is the code's output as is, and we read it as 1024 B):
+  - **SimplePIR, 1 GiB library, 32 KiB chunk (`LOG_N=15 D=262144`)**: offline hint 216,160 KB (about 211 MiB), query upload 64 KB, response download 211 KB. The hint is about 20% of the library size.
+  - SimplePIR, same library, 1-bit items `LOG_N=33 D=1`: hint 123,572 KB (about 121 MB), query 120 KB, response 120 KB. This matches the paper summary "121 MB hint, 242 KB per query".
+  - DoublePIR: with 1-bit items, hint 16,384 KB, query 312 KB, response 32 KB, which matches the paper. But **with a long record (`D=262144`) the output is abnormal** (it raises the library size to 2^30 and gives a hint of 471,547,904 KB, and so on). We do not use DoublePIR numbers at this size.
+- When the library changes: the hint is the product of the whole library and a public matrix, so it must be recomputed when the library changes, and **the client must download the changed hint again** (paper structure). We could not measure the server's hint computation time this time (the benchmark skips preprocessing; section 4).
 
-## 3. 통째로 받기와 색인만 받기가 우리 방식보다 싸지는 조건
+## 3. When downloading everything or downloading only the index is cheaper than our method
 
-기호(이웃 한 명의 서재 기준):
-- `S` 서재 크기, `Δ` 하루에 바뀌는 양, `T` 보는 날수, `q` 하루에 그 이웃에게서 받는 조각 수.
-- 우리 방식(Spiral 계열)의 조각 한 번 비용 `c = Q + R`(질의 `Q`, 응답 `R`), 처음 한 번 올리는 열쇠 `K`. 우리 측정: `Q = 16 KB`, `R = 86 KB`, `K ≈ 1.7 MB`(조각 32 KiB, 서재 1 GiB, 측정). `c = 102 KB`는 조각 32 KiB의 약 3.1배다(어림).
-- 회선: 내 하향 `d`, 이웃(주는 쪽)의 상향 `u`.
+Symbols (for one neighbor's library):
+- `S` library size, `Δ` amount that changes per day, `T` number of days watched, `q` number of chunks fetched from that neighbor per day.
+- Cost of one chunk in our method (Spiral family) `c = Q + R` (query `Q`, response `R`), and the key `K` uploaded once at the start. Our measurement: `Q = 16 KB`, `R = 86 KB`, `K ≈ 1.7 MB` (32 KiB chunk, 1 GiB library, measured). `c = 102 KB` is about 3.1 times the 32 KiB chunk (rough).
+- Lines: my downlink `d`, and the uplink `u` of the neighbor (the serving side).
 
-**통째로 받기가 통신량으로 이기는 때.** 일 수 `T` 동안 이웃 한 명에게서 받는 바이트가 `S + Δ·T`(복사본 유지) 대 `K + q·c·T`(눈 가리고 받기)이다.
-- `q·c ≤ Δ`이면 눈 가리고 받는 쪽이 늘 싸다.
-- `q·c > Δ`이면 `T* = (S − K) / (q·c − Δ)`일 이후부터 복사본이 싸다.
-- 복사본의 값은 이웃이 **상향으로 `S`를 한 번 보내야** 시작된다. 이웃의 상향이 `u`면 처음 한 명에게 `S/u`, 읽는 이웃이 `n`명이면 `n·S/u`다. 눈 가리고 받기는 이웃의 상향이 조각당 `R`뿐이다.
-- 복사본은 이웃이 올린 것 전부가 내 저장 장치에 쌓이고(저장 `S`), 이웃이 몇몇 조각만 내주고 싶어도(접근 조건) 그것을 가릴 길이 없다(어림, 구조에서). 이웃 서재가 비공개 조각을 갖는 구성에서는 복사본이 안 된다.
-- 연산 쪽: 눈 가리고 내주는 이웃의 연산은 조각 한 번에 서재 전체를 훑는 일이다(1 GiB, 프로세서 모든 코어 3.3초, 코어 하나 20.4초, 측정). 하루에 `n·q`번이므로 이웃 박스가 하루에 쓰는 시간은 `n·q·3.3 s`(모든 코어)다. 통째로 받기는 이웃의 연산이 0이다. 이 항이 칩이 줄이려는 것이다.
+**When downloading everything wins on communication.** Over `T` days the bytes received from one neighbor are `S + Δ·T` (keeping a copy) versus `K + q·c·T` (blind fetch).
+- If `q·c ≤ Δ`, blind fetch is always cheaper.
+- If `q·c > Δ`, the copy is cheaper from day `T* = (S − K) / (q·c − Δ)` onward.
+- The copy starts only after the neighbor **uploads `S` once**. If the neighbor's uplink is `u`, the first person costs `S/u`, and `n` reading neighbors cost `n·S/u`. With blind fetch the neighbor's uplink is only `R` per chunk.
+- With a copy, everything the neighbor uploaded piles up on my storage (storage `S`), and even if the neighbor wants to hand out only a few chunks (an access condition), there is no way to enforce that (rough, from the structure). In a setup where the neighbor's library holds private chunks, a copy does not work.
+- Compute side: for a neighbor serving blindly, one chunk means scanning the whole library (1 GiB: 3.3 seconds with all processor cores, 20.4 seconds with one core, measured). It happens `n·q` times per day, so the time the neighbor's box spends per day is `n·q·3.3 s` (all cores). With download-everything, the neighbor's compute is 0. This term is what the chip tries to reduce.
 
-**색인만 받기가 숨긴 찾기보다 싸지는 때.** 검색에서는 문서마다 임베딩이 든 색인(크기 `I`, 하루 바뀌는 양 `δ`)을 받아 내 박스에서 평문으로 찾고, 찾은 조각만 눈 가리고 받는다고 하자. 그러면 두 안의 차이는 `I + δ·T` 대 `K_s + q_s·c_s·T`(`q_s` 하루 검색 수, `c_s` 숨긴 검색 한 번의 통신)다. `c_s`는 아직 재지 않았다. 받기와 같은 질의·응답 크기(102 KB)로 놓은 것은 추정이다. 문서 100만 개(192차원 4비트, 문서당 96 B)의 색인은 `I ≈ 96 MB`다(어림, `숨긴검색.md`). 이 색인은 **이웃의 서재 목록 전체를 내가 갖는 것**이므로 이웃은 누가 무엇을 가졌는지 숨길 수 없다(남는 반론).
+**When downloading only the index beats hidden search.** For search, suppose we download an index with one embedding per document (size `I`, daily change `δ`), search it in plaintext on my own box, and fetch only the found chunks blindly. The difference between the two plans is `I + δ·T` versus `K_s + q_s·c_s·T` (`q_s` searches per day, `c_s` communication of one hidden search). We have not measured `c_s` yet. Setting it equal to the chunk fetch's query and response size (102 KB) is an estimate. The index of 1 million documents (192 dimensions, 4 bits, 96 B per document) is `I ≈ 96 MB` (rough, `survey-1-private-search.md`). This index means **I hold the neighbor's whole list of library contents**, so the neighbor cannot hide who holds what (a remaining objection).
 
-**숫자를 넣은 예 둘.** 이웃 한 명, 서재 `S = 1 GiB`, 하루 `q = 100`조각(내가 실제로 읽는 양 약 3.1 MiB/일), `n = 8`명이 읽는 박스. 우리 방식의 하루 통신은 `q·c = 100 × 102 KB ≈ 9.7 MiB`(어림, 단위 KB=1000 B).
+**Two examples with numbers.** One neighbor, library `S = 1 GiB`, `q = 100` chunks per day (what I actually read is about 3.1 MiB per day), and a box read by `n = 8` people. The daily communication of our method is `q·c = 100 × 102 KB ≈ 9.7 MiB` (rough, unit KB = 1000 B).
 
-| | 예 1: 가정용 광랜(하향 100 Mbps, 상향 100 Mbps) | 예 2: 느린 상향(하향 10 Mbps, 상향 1 Mbps) |
+| | Example 1: home fiber (100 Mbps down, 100 Mbps up) | Example 2: slow uplink (10 Mbps down, 1 Mbps up) |
 |---|---|---|
-| 처음 복사본(1 GiB) 받는 시간 | 내 쪽 하향 약 1.4분. 이웃 상향 약 1.4분 | 내 쪽 약 14분. **이웃 상향 약 2.4시간** (어림) |
-| 눈 가리고 받기 1회(질의 올리기, 응답 받기) | 올림 0.001초, 받음 0.007초 | 올림 0.13초, 받음 0.07초. 이웃이 응답을 내보내는 데 0.7초 |
-| 열쇠 1.7 MB 처음 올리기 | 0.14초 | 13.6초 |
-| 이웃이 읽는 이 `n=8`명에게 처음 복사본 | 약 11분 상향 | **약 19시간 상향** |
-| 이웃 상향이 하루에 쓰는 양, 눈 가리고 받기 | 8명 × 100 × 86 KB ≈ 66 MiB | 같음. 상향 1 Mbps로 약 9분 |
-| 이웃 박스의 하루 연산, 눈 가리고 내주기 | 800회 × 3.3초 ≈ 0.73시간(모든 코어), 코어 하나면 4.5시간 | 같음 |
-| `Δ = 20 MiB/일`일 때 | 복사본 유지가 하루 20 MiB로 눈 가리고 받기(9.7 MiB)보다 비싸다. 눈 가리고 받기가 늘 싸다 | 같음 |
-| `Δ = 2 MiB/일`일 때(조용한 서재) | `T* = (1024 − 1.7) / (9.7 − 2) ≈ 132`일 뒤부터 복사본이 통신으로 싸다. 이웃 연산도 0 | 같음. 단 처음 복사본을 상향 2.4시간(이웃 1명당)이 지나야 시작 |
-| 색인만 받기(`I = 96 MB`)가 숨긴 찾기보다 싸지는 때(하루 10번 검색, `c_s = c` 가정) | `T = 96 MB / (10 × 102 KB) ≈ 94`일 | 같음. 첫 색인 받기는 내 하향으로 약 77초(10 Mbps), 이웃 상향으로는 96 MB/1 Mbps ≈ 12.8분 |
+| Time to receive the first copy (1 GiB) | My downlink about 1.4 min. Neighbor's uplink about 1.4 min | My side about 14 min. **Neighbor's uplink about 2.4 hours** (rough) |
+| One blind fetch (upload query, download response) | Upload 0.001 s, download 0.007 s | Upload 0.13 s, download 0.07 s. The neighbor needs 0.7 s to send the response out |
+| First upload of the 1.7 MB key | 0.14 s | 13.6 s |
+| First copy for the `n=8` neighbors who read | About 11 min of uplink | **About 19 hours of uplink** |
+| Neighbor's uplink use per day, blind fetch | 8 people × 100 × 86 KB ≈ 66 MiB | Same. About 9 min at 1 Mbps uplink |
+| Neighbor box's compute per day, blind serving | 800 times × 3.3 s ≈ 0.73 hours (all cores), 4.5 hours with one core | Same |
+| When `Δ = 20 MiB/day` | Keeping the copy costs 20 MiB per day, more than blind fetch (9.7 MiB). Blind fetch is always cheaper | Same |
+| When `Δ = 2 MiB/day` (quiet library) | From `T* = (1024 − 1.7) / (9.7 − 2) ≈ 132` days on, the copy is cheaper in communication. The neighbor's compute is also 0 | Same. But the first copy starts only after 2.4 hours of uplink (per neighbor) |
+| When downloading only the index (`I = 96 MB`) beats hidden search (10 searches per day, assuming `c_s = c`) | `T = 96 MB / (10 × 102 KB) ≈ 94` days | Same. The first index download is about 77 seconds on my downlink (10 Mbps), and 96 MB / 1 Mbps ≈ 12.8 min on the neighbor's uplink |
 
-읽는 법: 회선이 넉넉하고 서재가 조용하면 복사본이 이긴다. 서재가 자주 바뀌거나 이웃의 상향이 느리면 눈 가리고 받기가 이긴다. 우리 칩이 쓸모 있는 구간은 **이웃의 상향이 느리고 읽는 사람이 여럿이며 서재가 자주 바뀌는데도 이웃이 조각 접근을 가려야 하는 곳**이다. 회선이 넉넉하면 이 칩은 필요 없다는 것이 이 식의 결론이다.
+How to read it: if the line is generous and the library is quiet, the copy wins. If the library changes often or the neighbor's uplink is slow, blind fetch wins. The range where our chip is useful is **where the neighbor's uplink is slow, many people read, and the library changes often, yet the neighbor must still hide access to chunks**. The conclusion of this formula is that with a generous line the chip is not needed.
 
-## 4. 우리 방식과 나란히 놓은 표 (조각 32 KiB, 서재 1 GiB)
+## 4. Side-by-side table with our method (32 KiB chunk, 1 GiB library)
 
-| | 우리 방식(Spiral, spiral-rs) | SimplePIR | YPIR+SP | 통째로 받기 |
+| | Our method (Spiral, spiral-rs) | SimplePIR | YPIR+SP | Download everything |
 |---|---|---|---|---|
-| 처음 주고받는 것 | 열쇠 약 1.7 MB 올림 (측정) | **힌트 약 211 MiB 내려받음** (실행 확인, 분석 계산) | 내려받는 것 없음(논문과 README). 우리 크기의 올리는 양은 못 잼 | 서재 1 GiB |
-| 질의 한 번 올림 | 16 KB (측정) | 64 KB (실행 확인) | 못 잼. 134 MB·1비트 예는 604,160 B (저장소에서 확인함) | 0 |
-| 응답 한 번 받음 | 86 KB (측정) | 211 KB (실행 확인) | 못 잼. 같은 예는 12,288 B | 0 |
-| 조각 한 번 총 통신 | 102 KB (측정) | 275 KB (실행 확인) | 못 잼 | 0 |
-| 서재 바뀔 때 | 서재 변환은 요청마다 다시 하므로 따로 없음(원래 크기로 둠) | 힌트를 서버가 다시 계산하고 클라이언트가 다시 받음 | 서버가 전처리를 다시 함(134 MB에 약 4초, README). 클라이언트는 받을 것 없음 | 바뀐 양 `Δ`만 |
-| 서버 연산, 1 GiB 조각 하나 | 모든 코어 3.3초, 코어 하나 20.4초 (측정) | 논문은 코어 하나 약 10 GB/s라 약 0.1초(어림, 논문 수치). 이 노트북 값은 아래 | 논문은 32 GB에서 코어 하나 12.1 GB/s(논문 수치). 이 노트북에서는 못 돎 | 0 |
-| 이 노트북에서 | 돈다(측정) | 돈다(WSL). 속도는 아래 | **못 돈다** | 해당 없음 |
+| What is exchanged first | About 1.7 MB key uploaded (measured) | **About 211 MiB hint downloaded** (confirmed by running, analytic computation) | Nothing downloaded (paper and README). Upload at our size: not measured | The 1 GiB library |
+| One query upload | 16 KB (measured) | 64 KB (confirmed by running) | Not measured. The 134 MB, 1-bit example is 604,160 B (read in the repository) | 0 |
+| One response download | 86 KB (measured) | 211 KB (confirmed by running) | Not measured. The same example is 12,288 B | 0 |
+| Total communication for one chunk | 102 KB (measured) | 275 KB (confirmed by running) | Not measured | 0 |
+| When the library changes | Library transformation is redone on every request, so nothing separate (kept at original size) | The server recomputes the hint and the client downloads it again | The server redoes preprocessing (about 4 seconds for 134 MB, README). Nothing for the client to download | Only the changed amount `Δ` |
+| Server compute, one 1 GiB chunk | 3.3 seconds with all cores, 20.4 seconds with one core (measured) | The paper says about 10 GB/s for one core, so about 0.1 seconds (rough, published). The value on this laptop is below | The paper says 12.1 GB/s for one core at 32 GB (published). It does not run on this laptop | 0 |
+| On this laptop | Runs (measured) | Runs (WSL). Throughput below | **Does not run** | Not applicable |
 
-SimplePIR의 서버 속도를 이 노트북에서 한 번 돌려 보았다. 결과는 아래에 적는다.
+We ran SimplePIR's server throughput once on this laptop. The result is below.
 
-**SimplePIR의 이 노트북 값(예비 측정, 1회)**: WSL(Ubuntu 24.04, Go 1.23.4)에서 `LOG_N=15 D=262144 go test -bench BenchmarkSimplePirSingle -timeout 0 -run='^$'`를 돌렸다(서재 1 GiB, 조각 32 KiB, 단일 스레드, 다른 에이전트가 쉬는지 확인하지 않음, 3분 이내 한 번). 코드가 찍은 평균은 **초당 15,131 MB**(표준편차 1,490 MB/s, 첫 실행 제외 평균)이고, 로그에 남은 두 실행은 응답 계산이 61.5 ms(16,655 MB/s)와 68.3 ms(14,987 MB/s)였다. 질의 만들기는 약 19~22 ms, 서재는 메모리에 올라 있다(포장된 크기 약 1,024 MB). 통신은 올림 64 KB, 받음 211 KB, 힌트 216,160 KB로 위 계산과 같다. 이 벤치는 힌트를 무작위로 두고 **전처리(힌트 계산)를 건너뛴다**(README: "skip the preprocessing step")라서 서재가 바뀔 때의 서버 시간은 이번에도 못 잼.
+**SimplePIR value on this laptop (preliminary measurement, one run)**: In WSL (Ubuntu 24.04, Go 1.23.4) we ran `LOG_N=15 D=262144 go test -bench BenchmarkSimplePirSingle -timeout 0 -run='^$'` (1 GiB library, 32 KiB chunk, single thread, did not check whether other agents were idle, one run within 3 minutes). The average printed by the code is **15,131 MB per second** (standard deviation 1,490 MB/s, average excluding the first run), and the two runs left in the log computed the response in 61.5 ms (16,655 MB/s) and 68.3 ms (14,987 MB/s). Query generation takes about 19 to 22 ms, and the library is loaded in memory (packed size about 1,024 MB). The communication is 64 KB up, 211 KB down, and 216,160 KB hint, the same as the calculation above. This benchmark puts a random hint in place and **skips preprocessing (hint computation)** (README: "skip the preprocessing step"), so the server time when the library changes is again not measured.
 
-이 값을 우리 측정과 놓으면: 우리는 서재 1 GiB 조각 하나에 프로세서 모든 코어로 3.3초(저장 장치에서 읽는 것부터 답까지, 측정)이고, SimplePIR는 코어 하나로 약 0.07초(메모리에 올린 서재를 훑는 것만)다. 약 50배 차이다(어림). 범위가 다르다(우리는 읽기와 변환이 들어 있고 SimplePIR는 안 들어 있다). 그래도 "범용 프로세서가 이 일을 못 한다"가 LWE 방식에는 서지 않는다는 것을 이 기계에서 다시 확인한 값이다(결정 23). 대신 통신이 약 2.7배(총 275 KB 대 102 KB, 질의·응답만)이고 힌트 211 MiB가 처음에 필요하다.
+Putting this next to our measurement: our method takes 3.3 seconds with all processor cores for one 1 GiB chunk (from reading storage to the answer, measured), and SimplePIR takes about 0.07 seconds with one core (only scanning a library already in memory). That is a difference of about 50 times (rough). The scope differs (ours includes reading and transformation; SimplePIR's does not). Even so, this is a re-confirmation on this machine that "a general-purpose processor cannot do this work" does not hold for the LWE approach (decision 23). In exchange, communication is about 2.7 times larger (275 KB total versus 102 KB, query and response only), and the 211 MiB hint is needed at the start.
 
-## 5. 우리에게 불리한 것
+## 5. What is unfavorable to us
 
-- **YPIR는 우리 노트북에서 재지 못한다.** 가장 중요한 LWE 기준선이 AVX-512 기계를 요구한다. 그 기계를 따로 구하기 전에는 "YPIR이 이 기계에서 몇 배 빠르다"는 말을 근거로 쓸 수 없고, 논문 수치(AWS 서버)로만 말해야 한다. 같은 기계에서 나란히 재야 한다는 우리 규칙(기준선은 같은 벡터, 같은 기계)과 맞지 않는다.
-- **SimplePIR은 이 노트북에서 돌지만 단일 스레드 구현이다.** 모든 코어로 늘린 기준선이 아니다. 기준선을 가장 유리하게 놓으려면 서재를 나눠 코어마다 돌려 보아야 하는데 그것은 새 코드다. 단일 스레드 값에 코어 수를 곱해 쓰면 메모리 대역폭이 위를 막아 과대평가가 된다.
-- **SimplePIR의 힌트가 211 MiB(서재의 약 20%)라는 점은 우리에게 유리하다.** 서재가 바뀔 때마다 이웃마다 새 힌트를 받아야 하므로 서재가 자주 바뀌고 이웃이 여럿인 우리 구성에서는 큰 짐이다. 반대로 서재가 거의 안 바뀌면 한 번 내려받고 끝이다. 어느 쪽이 맞는지는 서재의 변화율(`Δ`)에 달려 있고 그 숫자가 없다.
-- **YPIR는 레코드 크기를 우리 크기에 맞추려면 YPIR+SP로 가야 하고 그 통신량을 못 쟀다.** 표준 YPIR이 항목 1~8비트용이라는 점 때문에, 논문의 "총 2.5 MB"가 우리 조각 32 KiB에 그대로 해당한다는 보장이 없다.
-- **통째로 받기가 이기는 구간이 넓다.** 조용한 서재(예: `Δ = 2 MiB/일`)에서는 약 4개월 뒤에 복사본이 통신으로 싸지고 이웃의 연산이 0이다. 복사본의 약점은 이웃 상향(1 Mbps이면 이웃 한 명당 2.4시간)과 접근 조건(이웃이 일부 조각만 내줄 수 없다)뿐이다. 이 두 약점이 우리 사용 사례에서 실제로 중요하다는 근거를 따로 보여야 한다.
-- **우리 방식의 `c_s`(숨긴 찾기 한 번의 통신)는 재지 않았다.** 색인만 받기와의 손익분기(약 94일)는 받기와 같은 크기로 놓은 추정에 달려 있다.
-- **위 3절의 예는 가정이다.** `q = 100`, `Δ = 2 또는 20 MiB/일`, `n = 8`은 실제 사용에서 나온 값이 아니다. 식의 모양은 맞아도 어느 예가 현실에 가까운지 이 조사로는 가릴 수 없다.
+- **We cannot measure YPIR on our laptop.** The most important LWE baseline requires an AVX-512 machine. Until we find such a machine, we cannot use the claim "YPIR is this many times faster on this machine" as evidence, and can speak only with published numbers (an AWS server). This does not fit our rule that baselines run side by side on the same machine with the same vectors.
+- **SimplePIR runs on this laptop, but it is a single-thread implementation.** It is not a baseline scaled up to all cores. To give the baseline its best conditions we would have to split the library across cores and run each, which is new code. Multiplying the single-thread value by the core count over-estimates, because memory bandwidth caps it.
+- **The point that SimplePIR's hint is 211 MiB (about 20% of the library) is favorable to us.** Each neighbor must download a new hint every time the library changes, which is a heavy burden in our setting where the library changes often and there are many neighbors. Conversely, if the library hardly changes, it is downloaded once and done. Which is right depends on the library's change rate (`Δ`), and we have no number for it.
+- **To fit YPIR's record size to ours we must use YPIR+SP, and we did not measure its communication.** Because standard YPIR is for items of 1 to 8 bits, there is no guarantee that the paper's "2.5 MB total" applies as is to our 32 KiB chunk.
+- **The range where downloading everything wins is wide.** With a quiet library (for example `Δ = 2 MiB/day`), the copy becomes cheaper in communication after about four months and the neighbor's compute is 0. The weaknesses of a copy are only the neighbor's uplink (2.4 hours per neighbor at 1 Mbps) and the access condition (the neighbor cannot hand out only some chunks). We must separately show evidence that these two weaknesses really matter in our use case.
+- **We did not measure `c_s` (communication of one hidden search) for our method.** The break-even against downloading only the index (about 94 days) depends on the estimate that sets it to the same size as a fetch.
+- **The examples in section 3 are assumptions.** `q = 100`, `Δ = 2 or 20 MiB/day`, and `n = 8` are not values from real use. Even if the shape of the formula is right, this survey cannot tell which example is closer to reality.
 
-## 못 찾음, 못 잼
+## Not found, not measured
 
-- YPIR+SP(우리 크기)의 질의·응답·힌트 바이트와 서버 시간.
-- 서재 1 GiB에서 YPIR와 SimplePIR의 전처리 시간(이 노트북 값).
-- 이 노트북의 SimplePIR 단일 스레드 값이 조용한 환경에서의 값인지(다른 에이전트가 돌고 있었을 수 있다).
-- Apporto CAD 데스크톱에 AVX-512가 있는지(첫 접속 때 확인할 항목).
+- Query, response, and hint bytes and server time of YPIR+SP (at our size).
+- Preprocessing time of YPIR and SimplePIR for a 1 GiB library (value on this laptop).
+- Whether this laptop's SimplePIR single-thread value is a value from a quiet environment (other agents may have been running).
+- Whether the Apporto CAD desktop has AVX-512 (an item to check at first connection).

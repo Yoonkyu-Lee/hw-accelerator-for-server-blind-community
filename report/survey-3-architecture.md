@@ -1,149 +1,149 @@
-# 선행 가속기의 구조: 데이터 흐름의 분류, 공개 설계의 실제 모양, 우리 모양과의 비교
+﻿# Prior accelerator architecture: dataflow taxonomy, actual public designs, and comparison with ours
 
-조사일 2026-11-29. 지휘의 요청 "선행 가속기의 구조를 체계적으로 읽은 적이 없다". 표시: **논문 수치**(원문 PDF나 공식 문서 본문을 직접 읽음), **저장소에서 확인함**, **측정**(이 노트북에서 돌린 것, 아래 6절), **추정**(합성이나 도구 모형, 다른 사람의 측정값으로 환산), **어림**(계산만), **내 기억**(이번에 원문을 못 읽음), **2차 출처**, **못 찾음**. 이번에 원문으로 읽은 것: Sze 외 튜토리얼(arXiv 1703.09039), Eyeriss v2(arXiv 1807.07928), MAESTRO(arXiv 1805.02566), Gemmini(arXiv 1911.09925), A3(arXiv 2002.10941), SpAtten(arXiv 2012.09852), EdgeBERT(arXiv 2011.14203), VS-Quant(arXiv 2102.04503), NVDLA 공식 하드웨어 문서. **원문을 못 읽은 것**: Eyeriss v1(ISCA 2016, JSSC), DianNao 계열, ELSA, DOTA, FACT, Sanger(arXiv가 없고 ACM 쪽이라 못 받음).
+Survey date 2026-11-29. Orchestrator's request: "We have never systematically read the architecture of prior accelerators." Labels: **paper figure** (original PDF or official documentation text read directly), **checked in repository**, **measurement** (run on this laptop, section 6), **estimate** (synthesis, tool model, or conversion of others' measurements), **rough** (calculation only), **my memory** (original not read here), **secondary source**, **not found**. Originals read here: Sze et al. tutorial (arXiv 1703.09039), Eyeriss v2 (arXiv 1807.07928), MAESTRO (arXiv 1805.02566), Gemmini (arXiv 1911.09925), A3 (arXiv 2002.10941), SpAtten (arXiv 2012.09852), EdgeBERT (arXiv 2011.14203), VS-Quant (arXiv 2102.04503), official NVDLA hardware documentation. **Originals not read**: Eyeriss v1 (ISCA 2016, JSSC), DianNao family, ELSA, DOTA, FACT, Sanger (no arXiv, could not obtain ACM version).
 
-## 0. 결론 (먼저)
+## 0. Conclusions first
 
-**물음: 행렬 곱(토큰 수×768×768)에서 선행 설계는 "곱셈기마다 누산기 + 방송"을 택했나, "덧셈 나무 + 매번 다시 읽기"를 택했나?**
+**Question: for matrix multiplication (tokens × 768 × 768), did prior designs choose "accumulator per multiplier + broadcast" or "adder tree + reread every time"?**
 
-1. **둘 다 아니다. 대부분은 "덧셈 나무 + 한쪽 피연산자를 레지스터에 고정(stationary) + 다른 쪽을 방송"이다.** NVDLA는 곱 64개를 한 칸(MAC cell)에서 덧셈으로 모으고, 가중치 한 덩이를 칸 안에 잡아 둔 채 활성값 덩이를 16칸 모두에 방송한다. 부분합은 칸 밖의 누산기 배열(32개)로 보낸다(NVDLA 공식 문서, 본문 읽음). A3의 내적 모듈은 곱셈기 d개 + d입력 덧셈 나무이고 질의는 레지스터에 고정, 키 한 행을 사이클마다 읽는다(논문 본문). SpAtten의 Q×K도 곱셈기 512개 + 덧셈 나무(질의는 방송), EdgeBERT는 곱 n개씩인 벡터 MAC n개이고 **n=16이 에너지 최적**이다(논문 수치).
-2. **"곱셈기마다 누산기"인 설계는 출력 고정(output stationary) 계열이다**: ShiDianNao, Eyeriss의 PE(부분합 스크래치패드), 시스톨릭(TPU류)(Sze 튜토리얼 본문). 이들이 이 모양을 택한 까닭은 **합성곱의 재사용 패턴과 PE 배열 활용률**(Eyeriss v2 본문)이지 행렬 곱의 에너지가 아니다. 행렬 곱에서는 이 모양이 불리하다는 직접 증거가 둘 있다(Gemmini의 합성, 우리 합성 2.32 대 1.04).
-3. **"매번 두 피연산자를 다시 읽기"를 택한 설계는 없다.** 모두 한쪽을 레지스터에 고정한다. 우리 모듈을 같은 모양으로 놓으면 곱 하나당 에너지의 대부분이 메모리가 된다(4절: 재읽기 8.8 pJ/MAC, 고정 + 재사용 2.2 pJ/MAC. **추정**).
-4. **우리 연산 모듈(곱 16개 + 덧셈 나무 + 누산기 하나, V=16)은 NVDLA의 MAC 칸을 64에서 16으로 줄인 모양이고, VS-Quant가 하드웨어로 평가한 벡터 MAC도 V=16이다.** 모양 선택은 선행과 맞다. 문제는 모양이 아니라 **곱 하나당 합성 에너지 수치**(같은공정.md: A3 0.22~0.24 대 우리 1.04~1.4 pJ/MAC)와 **피연산자 공급**이다.
+1. **Neither. Most use "adder tree + one stationary operand in registers + broadcast the other."** NVDLA sums 64 products within a MAC cell, holds a weight block in the cell, and broadcasts the activation block to all 16 cells. Partial sums go to an external accumulator array (32 elements) (official NVDLA documentation, text read). A3's dot-product module has d multipliers + d-input adder tree, holds query in registers, reads one key row per cycle (paper text). SpAtten Q×K also has 512 multipliers + adder tree (query broadcast); EdgeBERT has n vector MACs with n multipliers each, **n=16 energy-optimal** (paper figure).
+2. **"Accumulator per multiplier" is output-stationary**: ShiDianNao, Eyeriss PEs (partial-sum scratchpad), systolic arrays (TPU family) (Sze tutorial text). The reason is **convolution reuse patterns and PE-array utilization** (Eyeriss v2 text), not matrix-multiply energy. Two direct pieces of evidence suggest this form is unfavorable for matrix multiplication: Gemmini synthesis and our synthesis, 2.32 versus 1.04.
+3. **No design chooses to reread both operands every time.** All keep one in registers. Applying this to our module makes memory most of per-multiply energy (section 4: reread 8.8 pJ/MAC, stationary + reuse 2.2 pJ/MAC; **estimate**).
+4. **Our compute module (16 multipliers + adder tree + one accumulator, V=16) resembles an NVDLA MAC cell reduced from 64 to 16; VS-Quant's hardware-evaluated vector MAC is also V=16.** The form agrees with prior work. The issues are **synthesized energy per multiply** (`survey-3-same-process.md`: A3 0.22–0.24 versus ours 1.04–1.4 pJ/MAC) and **operand supply**.
 
-**선행에서 옮겨 올 만한 기법 셋 (근거 포함)**
-1. **가중치 고정 + 입력 방송 + 후보를 끼워 넣기(interleave)로 가중치 재사용을 늘린다.** NVDLA는 FC 층에서 가중치를 한 번만 쓰면 MAC 효율이 6.25%(가중치 올리는 16사이클 동안 놀기)로 떨어진다고 적고, 다중 배치로 입력 여러 개를 가중치 하나에 끼워 넣어 숨긴다(공식 문서 본문). 우리의 후보 100건이 그 배치다(4절의 도구 계산이 같은 방향).
-2. **최댓값은 계산하면서 같이 구한다.** A3의 내적 모듈은 내적을 내면서 최댓값도 구해 다음 단계(지수)가 한 번 더 훑지 않게 한다. 지수는 8비트 입력을 4비트 둘로 나눠 **256칸 표 둘과 곱셈기 하나**로 구하고, 나눗셈은 행당 한 번이다(논문 본문). EdgeBERT는 softmax를 LogSumExp와 최댓값 기법으로 바꿔 **나눗셈을 없앴다**(논문 본문). 우리 VS-Quant식 활성값 배율(7절)의 최댓값 찾기도 같은 자리에서 한다.
-3. **저장 폭과 연산 폭을 다르게 두고 SRAM 경계에서 폭만 바꾼다.** SpAtten은 DRAM에 4/8/12비트로 두고 칩 안은 12비트 고정으로, 변환기는 MUX와 시프터뿐이다. DRAM 접근이 SpAtten 전력의 약 70%이기 때문이다(논문 본문). 우리의 4비트 가중치 + 8비트 연산이 같은 구조다.
+**Three techniques worth bringing over, with evidence**
+1. **Stationary weights + input broadcast + candidate interleaving to increase weight reuse.** NVDLA says using a weight once in FC layers drops MAC efficiency to 6.25% (idle during 16 cycles of loading weights), and multi-batch interleaves inputs onto one weight to hide it (official documentation text). Our 100 candidates are that batch (section 4's tool calculation agrees).
+2. **Find maximum during computation.** A3's dot-product module finds maximum while producing dot products so the next stage (exponential) need not scan again. Exponential splits an 8-bit input into two 4-bit parts using **two 256-entry tables and one multiplier**, with one division per row (paper text). EdgeBERT replaces softmax with LogSumExp and maximum technique to **eliminate division** (paper text). Our VS-Quant-style activation scale (section 7) can find its maximum there too.
+3. **Use different storage and compute widths, converting at SRAM boundary.** SpAtten stores at 4/8/12 bits in DRAM but uses fixed 12 bits on chip; converter is only MUX and shifter. DRAM accesses account for about 70% of SpAtten power (paper text). Our 4-bit weights + 8-bit compute has the same structure.
 
-**선행이 "잘 안 된다"고 적은 것**
-- TPU류(PE마다 파이프라인 레지스터): 같은 256 PE에서 최대 주파수 2.7배인 대신 **면적 1.8배, 전력 3.0배**(Gemmini 본문, NVDLA류 덧셈 나무 쪽 대비).
-- 가중치를 한 번만 쓰는 FC: NVDLA 6.25%. Eyeriss v2도 FC에서 "가중치 재사용이 거의 없다"고 적는다.
-- Eyeriss v1: MAC은 PE 면적의 5% 미만, **PE 전력의 2~9%뿐**이다(Eyeriss v2 본문). 나머지가 저장과 이동이다. **MAC 에너지만 보면 틀린다.**
-- EdgeBERT: n=32에서 데이터 경로 전력이 처리량 이득을 넘어 n=16이 에너지 최적이다.
-- A3와 MNNFast: **가지치기 전에 DRAM에서 모두 가져와야 해서 DRAM 접근이 줄지 않는다**(SpAtten의 비판). A3의 전처리는 키 행렬을 질의 n=320개가 쓸 때만 분할 상환된다(논문 본문). **우리 100건의 후보는 서로 다른 글이라 이 분할 상환이 없다.**
-- 희소 어텐션 계열(SpAtten, Sanger 등)은 긴 문맥을 가정한다. 재순위 입력은 짧아서 이득이 작다(가속기.md의 PRISM 서술).
+**What prior work says does not work well**
+- TPU-like (pipeline register per PE): at same 256 PEs, maximum frequency 2.7 times but **area 1.8 times and power 3.0 times** NVDLA-like adder tree (Gemmini text).
+- FC using each weight once: NVDLA 6.25%. Eyeriss v2 also says FC has almost no weight reuse.
+- Eyeriss v1: MAC is under 5% of PE area and **only 2–9% of PE power** (Eyeriss v2 text); storage and movement make up the rest. **Looking only at MAC energy is misleading.**
+- EdgeBERT: at n=32 datapath power exceeds throughput gain; n=16 is energy-optimal.
+- A3 and MNNFast: **all data must be fetched from DRAM before pruning, so DRAM accesses do not fall** (SpAtten critique). A3 preprocessing amortizes only when n=320 queries use the key matrix (paper text). **Our 100 candidates are different texts, so there is no such amortization.**
+- Sparse-attention families (SpAtten, Sanger, etc.) assume long contexts. Reranking inputs are short and gain is small (PRISM as described in `survey-3-accelerators.md`).
 
-**직접 쓸 수 있는 표와 도구** (6절): **AccelForge**(같은 조직 Accelergy-Project의 새 도구, MIT, `pip install accelforge`로 WSL 가상환경에 설치됨, 이번에 돌림), Timeloop/Accelergy 본체(BSD-3/MIT, 설치 안 해 봄), `timeloop-accelergy-exercises`(MIT, Eyeriss류와 Simba류, 간단한 OS/WS 예제와 gpt2, mobilebert, vision_transformer 층 모양 포함). **논리만으로 정하지 않고 우리 모양을 YAML로 적어 최적 매핑을 구할 수 있다.**
+**Tables and tools we can use directly** (section 6): **AccelForge** (new tool from Accelergy-Project, MIT, installed in WSL virtual environment with `pip install accelforge`, run here), Timeloop/Accelergy (BSD-3/MIT, not installed), `timeloop-accelergy-exercises` (MIT, Eyeriss-like and Simba-like, simple OS/WS examples and gpt2, mobilebert, vision_transformer layer shapes). **We can specify our architecture in YAML and find an optimal mapping instead of deciding by logic alone.**
 
-## 1. 데이터 흐름의 분류
+## 1. Dataflow taxonomy
 
-**Sze 외 튜토리얼(본문 읽음)이 정리한 넷**(Eyeriss 연구진의 분류):
+**Four categories in Sze et al.'s tutorial (text read)**, from Eyeriss researchers:
 
-| 흐름 | 고정하는 것 | 움직이는 것 | 대표 설계 | 행렬 곱에서의 모양 |
+| Flow | Stationary | Moving | Representative design | Matrix multiplication form |
 |---|---|---|---|---|
-| 가중치 고정(WS) | PE의 레지스터에 가중치 | 입력 방송, 부분합이 배열을 가로질러 누적 | nn-X/neuFlow, NVDLA류(내 분류) | 가중치 타일 고정, 토큰이 흐름. 부분합 읽고 쓰기가 늘어남 |
-| 출력 고정(OS) | PE 레지스터에 부분합 | 입력을 배열로 흘리고 가중치 방송 | ShiDianNao | 곱셈기마다 누산기. 가중치를 매번 공급 |
-| 로컬 재사용 없음(NLR) | 없음(전부 큰 버퍼에서) | 모두 | UCLA 사례, **DianNao**(덧셈 나무 + 부분합 전용 레지스터) | 덧셈 나무가 한 사이클에 누적을 끝냄 |
-| 행 고정(RS) | 필터 행 | 입력과 부분합을 모두 재사용 | Eyeriss v1/v2 | 합성곱용. 행렬 곱은 한 행으로 퇴화 |
+| Weight stationary (WS) | Weights in PE registers | Broadcast inputs, partial sums accumulate across array | nn-X/neuFlow, NVDLA-like (my classification) | Weight tile fixed, tokens flow. More partial-sum reads/writes |
+| Output stationary (OS) | Partial sums in PE registers | Inputs flow through array, weights broadcast | ShiDianNao | Accumulator per multiplier. Supply weights each time |
+| No local reuse (NLR) | Nothing (all in large buffer) | All | UCLA example, **DianNao** (adder tree + dedicated partial-sum registers) | Adder tree completes accumulation in one cycle |
+| Row stationary (RS) | Filter row | Reuse both input and partial sums | Eyeriss v1/v2 | For convolution. Matrix multiplication degenerates to one row |
 
-- Sze 튜토리얼은 **DianNao를 NLR로 분류하고 "맞춤 덧셈 나무"와 부분합 전용 레지스터를 쓴다고 적는다**(본문). 곱 개수와 뉴런 수(16×16 등)는 이번에 원문을 못 읽어 **내 기억**.
-- **MAESTRO**(본문 읽음)는 WS/OS/입력 고정(IS)을 지시어로 적고 NVDLA, Eyeriss, ShiDianNao 흐름을 같은 모형에서 견준다. 결론은 **"층 종류마다 최적 흐름이 다르다"**이고 FC와 GEMM은 합성곱과 재사용 구조가 달라 같은 흐름이 안 맞는다.
-- Eyeriss v2는 행렬 곱에 가까운 두 분류를 이렇게 부른다(본문): **공간 누적 배열**(WS에 흔함, 출력 채널과 입력 채널로 병렬화, 부분합을 가로로 모음)과 **시간 누적 배열**(OS에 흔함, 한 PE가 부분합을 시간 순으로 누적). **공간 누적 = 덧셈 나무 쪽, 시간 누적 = 곱셈기마다 누산기 쪽**이다.
+- Sze classifies **DianNao as NLR, using a customized adder tree and dedicated partial-sum registers** (text). Multiplier/neuron counts (16×16 etc.) are **my memory**, as original not read here.
+- **MAESTRO** (text read) expresses WS/OS/input stationary (IS) as directives and compares NVDLA, Eyeriss, ShiDianNao dataflows in one model. Conclusion: **optimal flow differs by layer type**; FC and GEMM reuse differs from convolution, so the same flow does not fit.
+- Eyeriss v2 calls two categories close to matrix multiplication (text): **spatial accumulation array** (common in WS, parallelize output and input channels, collect partial sums across) and **temporal accumulation array** (common in OS, one PE accumulates partial sums over time). **Spatial accumulation corresponds to adder tree, temporal to accumulator per multiplier.**
 
-## 2. 공개 설계의 실제 모양
+## 2. Actual public designs
 
-| 설계(발표) | 곱셈기 묶음 | 누산기 위치 | 피연산자 공급 | softmax, 정규화, 나눗셈 | 배치, 가변 길이 | 조기 종료, 가지치기 | RTL과 라이선스 |
+| Design (publication) | Multiplier group | Accumulator location | Operand supply | Softmax, normalization, division | Batch, variable length | Early exit, pruning | RTL and license |
 |---|---|---|---|---|---|---|---|
-| **NVDLA** (2018~) | 칸(MAC cell) 16개, 칸당 64곱(int16)/128곱(int8), 칸 안 덧셈 나무. 총 1024/2048 MAC | 칸 밖 32원소 누산기 배열(CACC), 칸마다 부분합 하나를 사이클마다 보냄 | 가중치 1×1×64 덩이를 칸에 고정, 활성값 덩이는 16칸에 방송. 512 KB 합성곱 버퍼(CBUF) | SDP/PDP 별도 단위(이번에 상세 못 읽음) | **다중 배치 모드**: 입력을 끼워 넣어 가중치 적재 사이클을 숨김 | Winograd 모드. 가지치기는 못 읽음 | [nvdla/hw](https://github.com/nvdla/hw) Verilog, **NVIDIA Open NVDLA License v1.0**(로열티 없음, 약관 있음), 2022-03 이후 갱신 없음 |
-| **Gemmini** (DAC 2021) | PE마다 MAC 1개, 타일 안은 조합 연결, **타일 사이에 파이프라인 레지스터**. TPU류에서 NVDLA류(덧셈 나무)까지 같은 템플릿으로 | PE 안(WS/OS 선택), 결과는 더 넓은 폭의 누산기 SRAM에 | 스크래치패드(명시 관리, 뱅크) | 비선형은 주변 회로(ReLU 등) | ONNX에서 타일 크기를 런타임 휴리스틱으로 | - | [ucb-bar/gemmini](https://github.com/ucb-bar/gemmini) Chisel, **BSD 계열**(Regents 저작권, 저장소에서 확인함), 2026-11-28 갱신 |
-| **Eyeriss v1** (ISCA 2016) | PE 168개, PE당 MAC 1개(16비트) | PE 안 부분합 스크래치패드 | 행 고정, 가중치/입력/부분합 모두 PE 레지스터 재사용 | - | 배치로 필터 재사용 | 0 값 게이팅 | RTL 못 찾음. (본문 못 읽음, 2차 출처와 Eyeriss v2의 서술) |
-| **Eyeriss v2** (JETCAS 2019) | PE 클러스터 12개, 계층 메시 NoC. PE에 **SIMD 2**(가중치 둘, 입력 하나) 선택 | PE 안(시간 누적), 20비트 부분합 | 활성값과 가중치를 CSC로 압축한 채 처리, 입력 SPad 읽기를 SIMD로 절반으로 | - | **FC 모드: 가중치 유니캐스트, 활성값 방송** | 희소 건너뛰기 | RTL 못 찾음 |
-| **DianNao 계열** (ASPLOS 2014~) | (Sze: 덧셈 나무)(내 기억: NFU 16×16 곱셈기) | 부분합 전용 레지스터(Sze) | 합성곱 아닌 전용 버퍼 | (내 기억) 비선형은 구간 선형 근사 표 | - | Cambricon-X는 희소 | RTL 못 찾음 |
-| **A3** (HPCA 2020) | d개 곱셈기 + d입력 덧셈 나무, 키 한 행/사이클 | 사이클마다 누산 없음(결과는 레지스터 파일의 한 칸) | 질의 고정, 키와 값 SRAM(합계 80 KB) | **지수: 입력을 상·하 4비트로 나눠 256칸 표 둘 + 곱셈기 하나. 내적 단계에서 최댓값을 같이 구해 뺀다(지수≤1). 나눗셈 7사이클 단위 하나** | 키 행렬을 질의 n개가 공유(전처리 분할 상환) | **후보 선택**: 열마다 정렬한 값으로 큰 후보만 골라 내적 | 저장소 못 찾음 |
-| **SpAtten** (HPCA 2021) | Q×K 512곱 + 설정 가능한 덧셈 나무(D<512이면 512/D개의 D입력 나무로 쪼갬), Attn×V 512곱 | 덧셈 나무 뒤 | 키/값 SRAM 196 KB씩, **HBM2 16채널, 비트폭 변환기**(MUX+시프터) | softmax는 **부동소수 지수, 누산, 나눗셈** 파이프, 뒤에서 다시 고정소수로 양자화 | 문장 하나씩. 토큰/헤드 중요도는 층 누적 | **연쇄 토큰·헤드 가지치기 + 진행형 양자화(LSB를 필요할 때만 가져옴, 입력의 5.9%만 필요)**. top-k 엔진은 전력의 1.0%, 면적의 2.7% | [mit-han-lab/spatten](https://github.com/mit-han-lab/spatten) Scala(SpinalHDL), **MIT**(저장소에서 확인함), 2024-08. 합성 40 nm, **18.71 mm², 8.30 W**(논문 수치) |
-| **EdgeBERT** (MICRO 2021) | **벡터 MAC n개(곱 n개씩), n=16이 에너지 최적**, FP8 입력과 가중치 | 32비트 고정소수 누산, 끝에서 8비트로 양자화 | 비트마스크 압축한 희소 행렬, eNVM에 공유 임베딩 | **softmax는 LogSumExp + 최댓값(나눗셈 없음), LayerNorm도 불안정과 나눗셈을 피하도록 재식**(본문) | 문장 하나씩, 지연 목표 50 ms | **엔트로피 기반 층 조기 종료 + 예측기 표 + DVFS**, 적응 어텐션 폭 | [harvard-acc/EdgeBERT](https://github.com/harvard-acc/EdgeBERT) **Apache-2.0**(LICENSE 확인), `hw/`에 SystemC(MatchLib), HLS, cmod. **Verilog는 저장소에 없는 것으로 보임**(내 읽기) |
-| **Sanger** (MICRO 2021) | 재구성 가능한 시스톨릭 배열(2차 출처). UMC 55 nm, 500 MHz(2차) | 못 읽음 | 양자화한 질의·키로 마스크를 예측해 희소 구조를 규칙화 | 못 읽음 | - | 동적 희소 어텐션 | [hatsu3/Sanger](https://github.com/hatsu3/Sanger) **라이선스 표시 없음**, 2021-08, `hardware/`에 Chisel(`build.sbt`, `src`)로 보임(내 읽기) |
-| **DOTA**(ASPLOS 2022), **FACT**(ISCA 2023), **ELSA**(ISCA 2021) | **못 읽음.** DOTA는 저정밀 저랭크로 약한 어텐션을 예측해 건너뜀(2차), FACT는 QKV 생성 전에 어텐션을 미리 예측하고 FFN을 혼합 정밀도로(초록 수준), ELSA는 근사 자기어텐션(검색 요약), 모두 구조 상세는 못 읽음 | - | - | - | - | 어텐션 희소성 예측 | 저장소 못 찾음 |
-| **VS-Quant의 PE**(MLSys 2021, MAGNet 기반) | **V=16 벡터 MAC**(설계 공간표에 16), 덧셈 나무 | **누산 수집기**(PE 안, 벡터 MAC 밖) | 가중치 버퍼와 활성값 버퍼의 한 줄에 벡터 + 벡터별 배율 | PPU(벡터 최댓값, 역수, 시프터, 반올림) | - | - | 합성 흐름: Catapult HLS, Design Compiler, 16 nm급. 코드 못 찾음 |
+| **NVDLA** (2018–) | 16 MAC cells, 64 multiplies/cell (int16) or 128 (int8), adder tree inside cell. 1024/2048 total MAC | External 32-element accumulator array (CACC); each cell sends one partial sum/cycle | 1×1×64 weight block fixed in cell, activation block broadcast to 16 cells. 512 KB convolution buffer (CBUF) | Separate SDP/PDP units (details not read) | **Multi-batch mode** interleaves inputs to hide weight-loading cycles | Winograd mode. Pruning not read | [nvdla/hw](https://github.com/nvdla/hw) Verilog, **NVIDIA Open NVDLA License v1.0** (royalty-free, terms apply), no updates after 2022-03 |
+| **Gemmini** (DAC 2021) | One MAC per PE, combinational connections inside tile, **pipeline registers between tiles**. One template from TPU-like to NVDLA-like (adder tree) | In PE (WS/OS selectable); results in wider accumulator SRAM | Scratchpad (explicitly managed, banked) | Nonlinear functions in peripheral circuits (ReLU etc.) | Runtime tile-size heuristic from ONNX | - | [ucb-bar/gemmini](https://github.com/ucb-bar/gemmini) Chisel, **BSD family** (Regents copyright, checked in repository), updated 2026-11-28 |
+| **Eyeriss v1** (ISCA 2016) | 168 PEs, one 16-bit MAC per PE | PE partial-sum scratchpad | Row stationary; weights/inputs/partial sums reused in PE registers | - | Batch reuses filters | Zero gating | RTL not found. (Text not read; secondary sources and Eyeriss v2 description) |
+| **Eyeriss v2** (JETCAS 2019) | 12 PE clusters, hierarchical mesh NoC. Optional **SIMD 2** in PE (two weights, one input) | In PE (temporal accumulation), 20-bit partial sums | Activations and weights processed compressed as CSC; SIMD halves input SPad reads | - | **FC mode: weight unicast, activation broadcast** | Sparse skipping | RTL not found |
+| **DianNao family** (ASPLOS 2014–) | (Sze: adder tree) (my memory: NFU 16×16 multipliers) | Dedicated partial-sum registers (Sze) | Dedicated non-convolution buffer | (My memory) piecewise-linear approximation table for nonlinear functions | - | Cambricon-X is sparse | RTL not found |
+| **A3** (HPCA 2020) | d multipliers + d-input adder tree, one key row/cycle | No per-cycle accumulation (result in one register-file entry) | Stationary query, key and value SRAM (80 KB total) | **Exponent: input split into upper/lower 4 bits, two 256-entry tables + one multiplier. Dot-product stage finds and subtracts maximum (exponent ≤1). One 7-cycle division unit** | Key matrix shared by n queries (amortizes preprocessing) | **Candidate selection**: pick large candidates using per-column sorted values | Repository not found |
+| **SpAtten** (HPCA 2021) | Q×K 512 multipliers + configurable adder tree (D<512 splits into 512/D D-input trees), Attn×V 512 multipliers | After adder tree | Key/value SRAM 196 KB each, **HBM2 16 channels, bit-width converter** (MUX + shifter) | Softmax pipeline **floating-point exponent, accumulation, division**, then requantize to fixed point | One sentence at a time. Token/head importance accumulated across layers | **Cascaded token/head pruning + progressive quantization** (fetch LSBs only when needed, only 5.9% of input needed). Top-k engine 1.0% power, 2.7% area | [mit-han-lab/spatten](https://github.com/mit-han-lab/spatten) Scala (SpinalHDL), **MIT** (checked in repository), 2024-08. 40 nm synthesis, **18.71 mm², 8.30 W** (paper figure) |
+| **EdgeBERT** (MICRO 2021) | **n vector MACs (n multiplies each), n=16 energy-optimal**, FP8 inputs and weights | 32-bit fixed-point accumulation, quantize to 8-bit at end | Bitmask-compressed sparse matrices, shared embeddings in eNVM | **Softmax LogSumExp + maximum (no division), LayerNorm reformulated to avoid instability and division** (text) | One sentence at a time, 50 ms latency target | **Entropy-based layer early exit + predictor table + DVFS**, adaptive attention span | [harvard-acc/EdgeBERT](https://github.com/harvard-acc/EdgeBERT) **Apache-2.0** (LICENSE checked), `hw/` has SystemC (MatchLib), HLS, cmod. **Verilog appears absent from repository** (my reading) |
+| **Sanger** (MICRO 2021) | Reconfigurable systolic array (secondary source). UMC 55 nm, 500 MHz (secondary) | Not read | Predict mask using quantized query/key to regularize sparse structure | Not read | - | Dynamic sparse attention | [hatsu3/Sanger](https://github.com/hatsu3/Sanger) **no license stated**, 2021-08, `hardware/` appears to contain Chisel (`build.sbt`, `src`) (my reading) |
+| **DOTA** (ASPLOS 2022), **FACT** (ISCA 2023), **ELSA** (ISCA 2021) | **Not read.** DOTA predicts and skips weak attention using low-precision low rank (secondary); FACT predicts attention before QKV generation, mixed precision FFN (abstract level); ELSA approximate self-attention (search summary). Architectural details not read | - | - | - | - | Attention sparsity prediction | Repository not found |
+| **VS-Quant PE** (MLSys 2021, based on MAGNet) | **V=16 vector MAC** (16 in design-space table), adder tree | **Accumulation collector** (in PE, outside vector MAC) | Vector + per-vector scale in same weight and activation buffer row | PPU (vector maximum, reciprocal, shifter, rounding) | - | - | Synthesis flow: Catapult HLS, Design Compiler, 16 nm class. Code not found |
 
-**읽을 때의 주의**: 위 설계는 모두 합성곱이나 어텐션 한 층을 겨눈다. 우리처럼 **행렬 곱 위주의 22층 인코더를 후보 100건 묶음으로 돌리는 설계는 없다**(가속기.md). 이 표는 "무엇을 어떻게 짰는가"의 증거이고 "우리 쪽이 맞다"는 증거가 아니다.
+**Caution**: all designs above target convolution or one attention layer. None runs a **matrix-multiply-heavy 22-layer encoder on batches of 100 candidates** as ours does (`survey-3-accelerators.md`). This table shows how designs were built, not evidence that ours is right.
 
-## 3. 물음에 대한 답을 더 자세히
+## 3. More detailed answers
 
-**왜 덧셈 나무인가**(증거 순서):
-1. **Gemmini의 합성**(본문 읽음): 같은 PE 256개를 TPU류(파이프라인 레지스터)와 NVDLA류(조합 연결로 MAC 사슬을 덧셈 나무로)로 합성했더니 TPU류가 **최대 주파수 2.7배**지만 **면적 1.8배, 전력 3.0배**다(레지스터 때문). 즉 레지스터를 곱셈기마다 두는 값이 크다.
-2. **우리 합성**(같은공정.md, 지휘 수치): 줄마다 누산기였던 옛 모양 2.32/3.18 pJ(기본/실제 값 활동), 덧셈 나무 + 누산기 하나인 지금 모양 1.04/약 1.4 pJ. **2.2배** 차이로 Gemmini의 3.0배(전력)와 같은 방향이다(추정).
-3. **A3의 내적 모듈 0.22~0.24 pJ/MAC**은 누산 레지스터가 사이클마다 없어서 가능한 값이다(같은공정.md의 해석, 어림).
+**Why an adder tree**, in evidence order:
+1. **Gemmini synthesis** (text read): same 256 PEs synthesized TPU-like (pipeline registers) versus NVDLA-like (combinational MAC chain as adder tree), TPU-like has **2.7 times maximum frequency** but **1.8 times area, 3.0 times power** (registers). Registers per multiplier are expensive.
+2. **Our synthesis** (`survey-3-same-process.md`, orchestrator figures): old accumulator-per-row form 2.32/3.18 pJ (default/actual-value activity), current adder tree + one accumulator 1.04/about 1.4 pJ. **2.2 times** difference, same direction as Gemmini's 3.0 times power (estimate).
+3. **A3 dot-product module 0.22–0.24 pJ/MAC** is possible because there is no accumulator register each cycle (interpretation in `survey-3-same-process.md`, rough).
 
-**왜 곱셈기마다 누산기를 택한 설계도 있는가**: 합성곱에서는 재사용할 차원이 입력 채널 하나로 정해지지 않아서 **PE 배열의 활용률**이 문제다(Eyeriss v2). 출력 고정은 부분합을 PE 안에 두어 부분합 이동을 없애고(Sze), 입력과 가중치는 이웃 PE로 흘린다. 행렬 곱은 한 차원이 768로 길어서 덧셈 나무가 항상 꽉 찬다. **합성곱을 위한 선택이고 우리 모양에는 해당이 없다**(내 읽기).
+**Why some choose accumulator per multiplier**: convolution has reuse dimensions beyond just input channels, making **PE array utilization** the issue (Eyeriss v2). Output stationary keeps partial sums in PE, eliminating their movement (Sze), while inputs and weights flow between neighboring PEs. Matrix multiplication has a long dimension of 768, keeping an adder tree full. **This is a convolution choice and does not apply to our form** (my reading).
 
-**"매번 다시 읽기"는 어떻게 피하나**: 한쪽 피연산자를 레지스터에 고정한다(NVDLA는 칸마다 가중치 덩이, A3는 질의 벡터, SpAtten은 질의). **우리 모듈이 이 고정을 하는지는 모듈 설명만으로는 알 수 없다**(지휘가 확인할 것).
+**How to avoid rereading every time**: keep one operand in registers (NVDLA weight block per cell, A3 query vector, SpAtten query). **The module description alone does not show whether our module does this** (orchestrator to check).
 
-## 4. 두 모양의 곱 하나당 에너지, 피연산자 공급 포함 (CACTI + AccelForge)
+## 4. Per-multiply energy of two forms, including operand supply (CACTI + AccelForge)
 
-**방법**: 행렬 곱 Y[R×768] = X[R×768]·W[768×768], 8비트. 두 모양을 AccelForge YAML로 적고 최적 매핑(에너지 기준)을 구했다(`pip install accelforge` 1.0.565, WSL Python 3.12 가상환경, 각 실행은 수 초).
-- **모양 T**: 곱 16개 + 덧셈 나무 + 누산기 하나, 곱 하나당 합성 에너지 **1.04 pJ**(지휘 수치, 기본 활동률, 메모리 제외).
-- **모양 B**: 곱셈기마다 누산기, 활성값 하나를 16개에 방송, **2.32 pJ**(옛 모양의 합성값. 같은 활동률 가정).
-- **메모리**: CACTI 0.045 µm 읽기 에너지(메모리.md의 표 + 이번에 보탠 128비트 읽기, 128비트 읽기는 16바이트 = 곱 16개의 한 사이클 분량): 1 KB 3.18 pJ, 2 KB 3.59, 8 KB 7.60, 64 KB 38.4, 256 KB 62.3, **1 MB 120.7 pJ(16바이트당)**. 바이트당으로는 1 KB 0.20 pJ/B, 8 KB 0.47, **1 MB 7.5 pJ/B**. **주의: 64 KB의 128비트 값(38.4)이 256비트 값(36.3, 메모리.md)보다 높게 나온다. CACTI 최적화(ED²)가 다른 조직을 골랐기 때문이고, 메모리.md의 256비트 값이 더 낫다.**
-- **가중치 저장소**는 1 MB SRAM으로 가정(가중치 590 KB가 들어가는 가장 작은 쪽. 면적 3.6~4.2 mm², 메모리.md). 실제 모형 전체(8비트 약 150 MB)는 DRAM이나 플래시에서 와야 한다(아래).
-- 부분합 레지스터 파일 접근은 0.5 pJ/32비트로 **내가 어림**(Pedram 표의 16단어 RF 0.12 pJ/16비트에서 크기와 폭으로 환산). 이 값은 모양 B의 부분합 비용을 좌우한다.
+**Method**: Y[R×768] = X[R×768]·W[768×768], 8-bit. Two designs specified in AccelForge YAML, optimal energy mapping found (`pip install accelforge` 1.0.565, WSL Python 3.12 virtual environment, seconds per run).
+- **Form T**: 16 multipliers + adder tree + one accumulator, synthesized **1.04 pJ per multiply** (orchestrator, default activity, excludes memory).
+- **Form B**: accumulator per multiplier, one activation broadcast to 16, **2.32 pJ** (old form synthesis, same activity assumption).
+- **Memory**: CACTI 0.045 µm read energy (`survey-3-memory.md` table + 128-bit read added here; 128 bits is 16 bytes = one cycle for 16 multiplies): 1 KB 3.18 pJ, 2 KB 3.59, 8 KB 7.60, 64 KB 38.4, 256 KB 62.3, **1 MB 120.7 pJ per 16 bytes**. Per byte: 1 KB 0.20 pJ/B, 8 KB 0.47, **1 MB 7.5 pJ/B**. **Caution: 64 KB 128-bit value (38.4) exceeds 256-bit value (36.3, `survey-3-memory.md`), because CACTI ED² optimization selected a different organization; 256-bit value is better.**
+- **Weight store** assumed 1 MB SRAM (smallest that fits 590 KB weights; 3.6–4.2 mm², `survey-3-memory.md`). Full model (about 150 MB at 8 bits) must come from DRAM or flash (below).
+- Partial-sum register-file access **roughly estimated by me** at 0.5 pJ/32 bits (scaled for size and width from Pedram table's 16-word RF 0.12 pJ/16 bits). This controls form B partial-sum cost.
 
-| 구성(256행, 768×768) | MAC | 활성값 버퍼 | 부분합 | 가중치 읽기(1 MB) | 합계 pJ/MAC |
+| Configuration (256 rows, 768×768) | MAC | Activation buffer | Partial sums | Weight read (1 MB) | Total pJ/MAC |
 |---|---|---|---|---|---|
-| T, **고정 없이 매번 읽기**(누산기 하나, 가중치 16 B/사이클) | 1.04 | 0.20 | 0 | **7.56** | **8.85** |
-| B, 고정 없이 매번 읽기(곱셈기마다 누산기) | 2.32 | 0.01 | 0 | **7.56** | **9.94** |
-| **T, 가중치 고정 + 부분합 버퍼**(버퍼 1~2 KB) | 1.04 | 0.20 | 0.18 | 0.71 | **2.15** |
-| T, 같은 구성, 버퍼 8 KB | 1.04 | 0.48 | 0.42 | 0.24 | **2.19** |
-| B, 가중치 고정 + 부분합 RF(곱셈기마다 누산기가 추가로 RF를 읽고 씀) | 2.32 | 0.01 | 1.01 | 0.71 | **4.08** |
-| B, 같은 구성, 버퍼 8 KB | 2.32 | 0.03 | 1.01 | 0.24 | **3.61** |
+| T, **reread every time without stationary** (one accumulator, 16 B weights/cycle) | 1.04 | 0.20 | 0 | **7.56** | **8.85** |
+| B, reread every time without stationary (accumulator per multiplier) | 2.32 | 0.01 | 0 | **7.56** | **9.94** |
+| **T, stationary weights + partial-sum buffer** (buffer 1–2 KB) | 1.04 | 0.20 | 0.18 | 0.71 | **2.15** |
+| T, same, buffer 8 KB | 1.04 | 0.48 | 0.42 | 0.24 | **2.19** |
+| B, stationary weights + partial-sum RF (each multiplier's accumulator additionally reads/writes RF) | 2.32 | 0.01 | 1.01 | 0.71 | **4.08** |
+| B, same, buffer 8 KB | 2.32 | 0.03 | 1.01 | 0.24 | **3.61** |
 
-(행 수 25,600(후보 100건)으로 올려도 값이 같다. **재사용이 행 수가 아니라 버퍼 크기에서 막히기 때문이다.** 버퍼를 키우면 재사용이 더 늘 수 있으나 읽기 에너지도 는다.)
+(Raising rows to 25,600, or 100 candidates, yields same figures **because reuse is limited by buffer size, not rows**. A larger buffer may increase reuse, but read energy also rises.)
 
-**읽는 법**
-- **메모리가 연산을 압도하는 것은 재사용이 없을 때뿐이다**: 가중치를 1 MB에서 매번 읽으면 7.6 pJ/MAC로 MAC(1.04)의 7배. 가중치 고정 + 재사용이면 2.2 pJ/MAC까지 내려가고 **그중 연산이 약 절반**이다.
-- **T가 B보다 늘 낮다**: 재사용 있을 때 2.15~2.19 대 3.61~4.08(**0.53~0.61배**), 없을 때 8.85 대 9.94(0.89배). 차이는 거의 **합성한 연산 에너지의 차이(2.32 대 1.04)와 부분합 접근**(B는 MAC마다 RF를 읽고 씀, T는 16 MAC마다 한 번)에서 온다.
-- **활성값 버퍼 0.2~0.48 pJ/MAC는 모양 T가 덧셈 나무 하나일 때의 값이다.** 같은 활성값을 나무 G개가 공유(NVDLA의 16칸 방송)하면 G로 나뉜다. **나무 여러 개를 두고 활성값을 방송하는 것이 다음 걸음이다**(어림: G=16이면 0.03 pJ/MAC).
-- **DRAM이 가중치 저장소일 때**: 45 nm급 값 40 pJ/비트(메모리.md, 현대 LPDDR 값은 1차 출처 못 찾음)를 쓰면 같은 구성에서 31 pJ/MAC. 이유는 위 도구의 재사용이 버퍼 크기(8 KB급)에서 막혀 가중치 하나를 약 10~30회밖에 안 쓰기 때문이다. **후보 100건 × 256토큰 = 25,600행 전체가 한 번의 가중치 읽기를 공유하는 매핑은 부분합 25,600개를 보관해야 해서 이 도구의 작은 버퍼로는 못 찾았다**(내 한계). 어림으로 가중치 150 MB를 한 묶음(100쌍)에 한 번만 읽으면 150 MB × 320 pJ/B ÷ (100쌍 × 29.7 GMAC) ≈ **0.016 pJ/MAC**(어림, 메모리.md의 1~3%와 일치). 즉 **후보 묶음 전체에 대해 가중치를 한 번만 읽는 일정이 칩의 에너지를 가르는 핵심**이다.
-- **표시**: 모든 값은 **추정**이다. 합성값 둘(1.04, 2.32)은 지휘의 Design Compiler/FreePDK45 수치, 메모리는 CACTI(회로 모형), 부분합 RF는 어림. 배선 에너지와 클록 트리는 안 넣었다.
+**Interpretation**
+- **Memory dominates computation only without reuse**: reading weights each time from 1 MB costs 7.6 pJ/MAC, seven times MAC (1.04). Stationary weights + reuse reduce total to 2.2 pJ/MAC, **about half computation**.
+- **T is always below B**: with reuse 2.15–2.19 versus 3.61–4.08 (**0.53–0.61 times**), without 8.85 versus 9.94 (0.89). Difference comes mostly from **synthesized compute energy (2.32 versus 1.04) and partial-sum access** (B reads/writes RF every MAC, T once per 16 MACs).
+- **Activation buffer 0.2–0.48 pJ/MAC assumes one adder tree in T.** Sharing one activation across G trees (NVDLA broadcast to 16 cells) divides it by G. **Multiple trees with activation broadcast are the next step** (rough: G=16 gives 0.03 pJ/MAC).
+- **When DRAM stores weights**: using 45 nm-era 40 pJ/bit (`survey-3-memory.md`, modern LPDDR primary source not found), same configuration gives 31 pJ/MAC. Tool reuse is limited by buffer size (about 8 KB), so each weight is used only about 10–30 times. **A mapping sharing one weight read over all 100 candidates × 256 tokens = 25,600 rows needs 25,600 partial sums stored and was not found with this tool's small buffer** (my limitation). Roughly, reading 150 MB weights once for a batch (100 pairs) gives 150 MB × 320 pJ/B ÷ (100 pairs × 29.7 GMAC) ≈ **0.016 pJ/MAC** (rough, matches 1–3% in `survey-3-memory.md`). Thus **a schedule reading weights once across the whole candidate batch is key to chip energy**.
+- **Labels**: all are **estimates**. Synthesis values 1.04, 2.32 are orchestrator Design Compiler/FreePDK45; memory is CACTI (circuit model); partial-sum RF is rough. Wiring energy and clock tree excluded.
 
-## 5. 선행에서 "잘 안 된다"고 한 것과 우리에게 주는 뜻
+## 5. Prior negative findings and implications
 
-| 선행의 서술 | 출처 | 우리에게 |
+| Prior statement | Source | For us |
 |---|---|---|
-| 가중치를 한 번만 쓰면 MAC 효율 6.25% | NVDLA 문서 | 후보 묶음 끼워 넣기가 필수. 배치 1로 재면 칩이 나빠 보인다 |
-| TPU류는 면적 1.8배 전력 3.0배 | Gemmini | 곱셈기마다 레지스터를 두는 모양을 피한다(이미 피함) |
-| MAC은 PE 전력의 2~9%뿐 | Eyeriss v2 | **연산 모듈 에너지만 최적화하면 전체의 일부뿐**이다. 4절 표에서도 재사용이 있어도 메모리가 절반 |
-| n=32에서 에너지 이득 사라짐 | EdgeBERT | 곱 16개는 선행도 에너지 최적. 곱을 늘리는 것이 답이 아니다 |
-| 가지치기 전에 DRAM에서 모두 가져오면 DRAM이 안 줄어든다 | SpAtten(A3 비판) | 가중치가 DRAM에 있으니 계산 가지치기보다 **가중치 읽기 횟수**가 우선 |
-| DRAM이 전력의 70% | SpAtten | 위 4절과 같은 결론(메모리.md) |
-| 질의가 많아야 전처리가 분할 상환 | A3 | 우리 후보는 서로 다른 글 → A3의 후보 선택을 그대로 쓰면 비용이 안 나뉜다 |
+| MAC efficiency 6.25% if weight used once | NVDLA documentation | Candidate-batch interleaving essential; chip looks poor at batch 1 |
+| TPU-like 1.8 times area, 3.0 times power | Gemmini | Avoid register per multiplier (already avoided) |
+| MAC only 2–9% of PE power | Eyeriss v2 | **Optimizing compute module alone covers only part of total.** Section 4 still has half memory even with reuse |
+| Energy gain disappears at n=32 | EdgeBERT | Prior work also finds 16 multiplies energy-optimal; more multiplies are not the answer |
+| Fetching all from DRAM before pruning does not reduce DRAM | SpAtten (critique of A3) | With weights in DRAM, **number of weight reads** precedes compute pruning |
+| DRAM 70% of power | SpAtten | Same conclusion as section 4 (`survey-3-memory.md`) |
+| Preprocessing amortizes only with many queries | A3 | Candidates are different texts → A3 candidate selection does not amortize as-is |
 
-## 6. Timeloop와 Accelergy를 쓸 수 있는가
+## 6. Can Timeloop and Accelergy be used?
 
-- **상태(저장소 API로 확인함)**: [timeloop](https://github.com/Accelergy-Project/timeloop)(C++, BSD-3-Clause, 마지막 갱신 2024-01), [accelergy](https://github.com/Accelergy-Project/accelergy)(MIT, 2025-05), [timeloop-accelergy-exercises](https://github.com/Accelergy-Project/timeloop-accelergy-exercises)(MIT, 2025-04, 예제 설계: eyeriss_like, simba_like, simple_output_stationary, simple_weight_stationary, sparse_tensor_core_like, sparseloop. 층 모양: MM, gpt2, mobilebert, vision_transformer 등), 표 기반 플러그인(accelergy-table-based-plug-ins, MIT), CACTI 플러그인(MIT). 같은 조직의 새 도구 **[AccelForge](https://github.com/Accelergy-Project/accelforge)**(MIT, 2026-11-24 갱신, `pip install accelforge`).
-- **설치**: Timeloop 본체는 Docker 이미지(`timeloopaccelergy/accelergy-timeloop-infrastructure`)가 권장 경로이고 이 WSL에는 Docker가 없다. 네이티브 설치는 scons와 C++ 라이브러리가 필요한데 이번에 **시도하지 않았다**. 대신 **AccelForge는 WSL의 파이썬 가상환경(`~/bl/tl`)에 `pip install accelforge`만으로 설치되어 바로 돌았다**(`accelforge 1.0.565`, `hwcomponents 1.0.114`, `hwcomponents_cacti 1.0.40`; 시스템 변경 없음). 예제 파일은 pip 패키지에 안 들어 있어 저장소 tarball(`~/bl/accelforge-main`)을 받았다.
-- **공정 표**: 이번에 확인한 것은 `hwcomponents_cacti/cacti/tech_params/45nm.dat`(CACTI 45 nm 공정 변수)와 예제 Eyeriss가 `tech_node: 65e-9`, Simba가 `16e-9`를 쓴다는 것. **45/65 nm의 곱셈기 표(Aladdin 플러그인 등)가 어디까지 있는지는 이번에 못 확인했다**(내 기억: Accelergy의 Aladdin 플러그인이 45 nm 표를 제공).
-- **이번에 돌린 것(측정은 아니고 도구의 추정)**: (a) 예제 Eyeriss(65 nm, LPDDR4)에 256×768×768 행렬 곱을 최적 매핑하면 **4.01 pJ/MAC**(MAC 1.36, 출력 스크래치패드 0.63, 전역 버퍼 0.89, 주 메모리 0.50, 입력 0.19, 가중치 스크래치패드 0.45; 18초). (b) 위 4절의 우리 두 모양. 도구가 돈다는 것과 입력 형식을 확인했다.
-- **한계**: 도구는 접근 횟수와 에너지 표로 계산하므로 **배선, 클록, 제어, 누설은 안 들어간다**. 4절의 재사용이 버퍼 크기에서 막힌 것은 내가 정한 버퍼 크기(1~8 KB) 때문이고, 더 큰 구성은 안 돌렸다. 매핑 탐색은 한 층 단위이고 22층 전체나 어텐션(QK, softmax, PV)은 안 돌렸다.
-- **쓰는 법 제안**: 곱 몇 개, 버퍼 몇 KB, 나무 몇 개로 늘릴지를 YAML 파라미터로 바꿔 가며 구성 몇 개만 도는 견적은 10분 안에 끝난다. 논리만으로 정하지 않고 이 계산 뒤에 정하는 것이 가능하다. 사용법은 `~/bl/accelforge-main/notebooks/tutorials/`(model, mapper, memory_size_vs_access_tradeoff 등).
+- **Status (checked through repository API)**: [timeloop](https://github.com/Accelergy-Project/timeloop) (C++, BSD-3-Clause, last updated 2024-01), [accelergy](https://github.com/Accelergy-Project/accelergy) (MIT, 2025-05), [timeloop-accelergy-exercises](https://github.com/Accelergy-Project/timeloop-accelergy-exercises) (MIT, 2025-04; example designs: eyeriss_like, simba_like, simple_output_stationary, simple_weight_stationary, sparse_tensor_core_like, sparseloop; layer shapes MM, gpt2, mobilebert, vision_transformer etc.), table-based plug-in (accelergy-table-based-plug-ins, MIT), CACTI plug-in (MIT). Same organization's newer **[AccelForge](https://github.com/Accelergy-Project/accelforge)** (MIT, updated 2026-11-24, `pip install accelforge`).
+- **Installation**: Timeloop recommends Docker image (`timeloopaccelergy/accelergy-timeloop-infrastructure`); this WSL has no Docker. Native installation needs scons and C++ libraries and was **not attempted**. Instead **AccelForge installed and ran with only `pip install accelforge` in WSL Python virtual environment (`~/bl/tl`)** (`accelforge 1.0.565`, `hwcomponents 1.0.114`, `hwcomponents_cacti 1.0.40`; no system change). Examples absent from pip package, so repository tarball (`~/bl/accelforge-main`) downloaded.
+- **Process tables**: checked `hwcomponents_cacti/cacti/tech_params/45nm.dat` (CACTI 45 nm process parameters), example Eyeriss uses `tech_node: 65e-9`, Simba `16e-9`. **Coverage of 45/65 nm multiplier tables (Aladdin plug-in etc.) was not confirmed** (my memory: Accelergy Aladdin plug-in supplies 45 nm tables).
+- **Run here (tool estimate, not measurement)**: (a) optimal mapping of 256×768×768 matrix multiply onto example Eyeriss (65 nm, LPDDR4): **4.01 pJ/MAC** (MAC 1.36, output scratchpad 0.63, global buffer 0.89, main memory 0.50, input 0.19, weight scratchpad 0.45; 18 seconds). (b) Our two forms in section 4. Confirmed tool runs and input format.
+- **Limits**: tool calculates access counts and energy tables, so **wiring, clock, control, leakage excluded**. Reuse limited by buffer in section 4 because I chose 1–8 KB; larger configurations not run. Mapping search covers one layer, not all 22 or attention (QK, softmax, PV).
+- **Suggested use**: a few configurations varying multiplies, buffer KB, tree count as YAML parameters can be estimated within 10 minutes. Decisions can follow this calculation instead of logic alone. Tutorials at `~/bl/accelforge-main/notebooks/tutorials/` (model, mapper, memory_size_vs_access_tradeoff etc.).
 
-## 7. VS-Quant의 벡터마다 동적 배율을 칩에 넣으면 무엇이 늘어나는가
+## 7. What adding VS-Quant per-vector dynamic scale to the chip adds
 
-**원문(VS-Quant 4.2~4.5절과 그림 2) 기준**. VS-Quant는 하드웨어로 **V=16 벡터 MAC**을 평가했다(설계 공간표). 논문의 PE 구조: 벡터 MAC 여럿, 가중치 버퍼, 활성값 버퍼, **누산 수집기**, **후처리 단위(PPU)**, 제어.
+**Based on original VS-Quant sections 4.2–4.5 and figure 2.** VS-Quant hardware evaluation uses **V=16 vector MAC** (design-space table). PE: several vector MACs, weight and activation buffers, **accumulation collector**, **post-processing unit (PPU)**, control.
 
-| 늘어나는 것 | 내용(논문 본문) | 크기(어림) |
+| Addition | Description (paper text) | Size (rough) |
 |---|---|---|
-| **배율 저장** | 벡터(16원소)마다 M비트 정수 배율을 버퍼의 같은 줄에 저장. N=M=4, V=16이면 **6.25%**의 저장 추가(유효 비트폭 4.25) | 가중치와 활성값 모두. 버퍼 폭이 4.25/4배 |
-| **벡터 MAC 안의 곱셈기 둘** | ① 가중치 배율 × 활성값 배율(M비트×M비트, 필요하면 반올림), ② 덧셈 나무 출력(2N+log₂V 비트)과 배율 곱의 곱 → 2N+log₂V+2M 비트 | 우리 값(N=8)에서는 나무 출력 20비트. **16개 곱셈기당 20×(≤8)비트 곱셈기 하나와 작은 곱셈기 하나**. 우리 8×8 곱셈기 약 2~3개분(어림)이라 **연산 모듈 면적과 에너지가 +10~20%**(어림, 우리 곱셈기 1.2 pJ를 비율로 환산하면 16 MAC당 약 +3 pJ = MAC당 +0.19 pJ). VS-Quant 자신은 이 오버헤드를 "modest"라 적고 배율 곱을 4~6비트로 반올림하면 크게 줄고 작은 값이 0이 되어 데이터 게이팅 기회가 늘어 오히려 에너지가 낮아질 수 있다고 적는다 |
-| **누산기 폭** | 배율 곱이 들어가 폭이 늘어남(2N+log₂V+2M) | 우리 누산기 34비트가 이미 이 폭을 넘는지는 모듈을 봐야 안다 |
-| **최댓값 찾기** | 다음 층 입력용 벡터의 절댓값 최댓값을 구하는 **벡터 최댓값 단위**를 PPU에 둠 | 출력 원소당 비교 하나. MAC에 비해 768분의 1 수준(어림) |
-| **되돌리기(양자화)** | 최댓값에서 배율을 계산하는 **역수 단위와 시프터**, 반올림, 그리고 **출력 16개를 모은 뒤에야 배율이 정해지므로 16개 버퍼**가 필요 | 출력 원소당 곱 하나. 무시할 수준(어림). 단 **정밀도 큰 출력을 16개 쥐고 있는 지연과 버퍼**가 생긴다 |
-| **배율 곱의 정밀도 선택** | 4/6/8비트 반올림 선택이 에너지에 영향 | 합성으로 정할 문제 |
+| **Scale storage** | Store M-bit integer scale per vector (16 elements) in same buffer row. N=M=4, V=16 adds **6.25%** storage (effective width 4.25) | Both weights and activations. Buffer width 4.25/4 times |
+| **Two multipliers inside vector MAC** | ① weight scale × activation scale (M bits × M bits, round if needed); ② adder-tree output (2N+log₂V bits) × product of scales → 2N+log₂V+2M bits | For ours (N=8), tree output 20 bits. **One 20×(≤8)-bit and one small multiplier per 16 multipliers**. About 2–3 of our 8×8 multipliers (rough), so **compute module area and energy +10–20%** (rough; using our 1.2 pJ multiplier proportionally, about +3 pJ per 16 MACs = +0.19 pJ/MAC). VS-Quant calls overhead "modest" and says rounding scale product to 4–6 bits reduces it greatly; small values become zero, increasing gating opportunities and possibly lowering energy |
+| **Accumulator width** | Scale product increases width (2N+log₂V+2M) | Must inspect module to know whether our 34-bit accumulator already exceeds it |
+| **Find maximum** | PPU has **vector maximum unit** for maximum absolute value of next-layer input vector | One comparison per output element; about 1/768 of MAC (rough) |
+| **Rescale (quantization)** | **Reciprocal and shifter** calculate scale from maximum, plus rounding; **buffer for 16 outputs** needed because scale is determined only after collecting 16 | One multiply per output element. Negligible (rough). But **latency and buffer to hold 16 high-precision outputs** are added |
+| **Scale-product precision** | Choice of rounding to 4/6/8 bits affects energy | Decide by synthesis |
 
-**더 싼 대안(내 정리, 모두 추정)**
-1. **정적 배율만 쓰고 SmoothQuant나 감마 이동을 LayerNorm의 γ와 가중치에 접어 넣는다**: 칩에 추가 없음. 양자화.md의 3절에서 인코더 결과는 못 찾았다.
-2. **토큰마다 동적 배율 + 출력 채널마다 정적 가중치 배율**(ZeroQuant): 배율을 **행렬 곱이 끝난 뒤 출력에서 한 번만** 곱하므로 벡터 MAC 안 곱셈기가 없다. 토큰의 최댓값은 LayerNorm이나 잔차 합에서 한 행이 다 나온 시점에 구한다(768원소). **단 구조적 이상치는 임베딩 차원(채널)에 있어서 토큰별 배율로는 안 잡힌다**(Bondarenko, 양자화.md 2절). 이 방법은 채널 이상치를 1번(접어 넣기)이나 16비트 잔차(양자화.md 4절 2번)와 함께 써야 한다.
-3. **배율을 2의 거듭제곱으로 제한하면 곱셈기가 시프터가 된다**: VS-Quant가 평가했는지는 **못 찾음**. 내 추정이고 정확도 시험이 필요하다.
+**Cheaper alternatives (my synthesis, all estimates)**
+1. **Static scales only, folding SmoothQuant or gamma migration into LayerNorm γ and weights**: no chip addition. No encoder result found in section 3 of `survey-3-quantization.md`.
+2. **Dynamic per-token scale + static per-output-channel weight scale** (ZeroQuant): multiply scales **once at output after matrix multiplication**, no multiplier inside vector MAC. Token maximum can be found when one 768-element row emerges from LayerNorm or residual sum. **But structural outliers occur in embedding dimensions (channels), so per-token scale cannot handle them** (Bondarenko, `survey-3-quantization.md` section 2). Combine with channel-outlier folding (1) or 16-bit residual (`survey-3-quantization.md` section 4 item 2).
+3. **Restrict scales to powers of two so multiplier becomes shifter**: whether VS-Quant evaluated this **not found**. My estimate; accuracy testing needed.
 
-**비교 요약**: VS-Quant식 V=16 동적 배율은 정확도 증거(BERT SQuAD W4A8 86.24, 양자화.md)가 가장 강하지만 칩에 곱셈기를 더한다. 접어 넣기와 16비트 잔차는 칩이 거의 안 변하지만 정확도 증거가 BERT GLUE뿐이다. **먼저 값싼 둘을 Sol 모형에서 시험하고, 안 되면 VS-Quant를 넣는 순서**를 권한다(내 판단).
+**Comparison**: VS-Quant V=16 dynamic scaling has strongest accuracy evidence (BERT SQuAD W4A8 86.24, `survey-3-quantization.md`) but adds multipliers. Folding and 16-bit residual barely change the chip but only have BERT GLUE accuracy evidence. **Test the two cheaper options first in Sol's model, then add VS-Quant if they fail**, is my recommendation.
 
-## 8. 못 읽은 것, 확인이 필요한 것
+## 8. Not read and needing confirmation
 
-- **Eyeriss v1, DianNao 계열, ELSA, DOTA, FACT, Sanger의 본문**(ACM이나 IEEE 쪽이라 이번에 못 받음). DianNao의 곱셈기 개수와 NFU 구조는 내 기억.
-- **NVDLA의 SDP(활성함수, 정규화)와 비선형 처리의 상세**(문서 일부만 읽음).
-- **45/65 nm 공정 표의 범위**(Accelergy 플러그인).
-- **Timeloop 본체 설치**(Docker 필요, 이번에 시도 안 함). AccelForge로 대체해 돌림.
-- **22층 전체와 어텐션까지 넣은 에너지 계산**(이번에는 행렬 곱 한 층만).
-- 4절의 **부분합 RF 0.5 pJ**는 어림이라 모양 B의 값이 ±0.5 pJ 움직일 수 있다(그래도 B의 연산 2.32가 이미 T의 총합 2.15~2.19와 비슷하다).
-- 합성값 2.32는 **옛 모양의 한 번의 합성 결과**(지휘 수치)이고 기본 활동률 조건이다. 같은 조건의 T는 1.04.
+- **Full text of Eyeriss v1, DianNao family, ELSA, DOTA, FACT, Sanger** (ACM or IEEE, unavailable here). DianNao multiplier count and NFU architecture from memory.
+- **NVDLA SDP (activation, normalization) and nonlinear processing details** (only part of documentation read).
+- **Coverage of 45/65 nm process tables** (Accelergy plug-in).
+- **Timeloop installation** (Docker needed, not attempted); AccelForge used instead.
+- **Energy calculation for all 22 layers including attention** (only one matrix-multiply layer here).
+- Section 4 **partial-sum RF 0.5 pJ** is rough, so form B may move ±0.5 pJ (but B arithmetic 2.32 already approximates T total 2.15–2.19).
+- Synthesis 2.32 is **one synthesis of old form** (orchestrator figure) at default activity. T under same conditions is 1.04.
