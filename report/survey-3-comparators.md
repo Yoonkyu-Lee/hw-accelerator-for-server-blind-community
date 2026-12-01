@@ -1,86 +1,87 @@
-# 같은 목적을 겨누는 것들
+﻿# Alternatives aiming at the same purpose
 
-조사일 2026-11-29. 지시문 4번. 과제문의 평가 기준 2(구글 검색, AI 요약, AI에게 자료 찾기, 디시와 Reddit)와 5(기기 안 AI, 검색 서비스의 AI, 탈중앙 커뮤니티)에 쓴다. 표시: **문서 확인**, **2차 출처**(뉴스, 블로그, 검색 요약), **논문 수치**, **어림**, **못 찾음**. 이 조사의 출처는 대부분 2차다. 서비스 한도는 자주 바뀌고 공식 숫자가 없는 경우가 많으니 **쓰기 전에 공식 페이지에서 다시 확인**해야 한다.
+Survey date 2026-11-29. Task 4. For assignment evaluation criteria 2 (Google search, AI summaries, asking AI to find information, DC Inside and Reddit) and 5 (on-device AI, search-service AI, decentralized communities). Labels: **documentation checked**, **secondary source** (news, blogs, search summaries), **paper figure**, **rough**, **not found**. Most sources are secondary. Service limits change often and official figures are often unavailable, so **check official pages again before using them**.
 
-## 0. 한눈에
+## 0. At a glance
 
-| 비교 대상 | 모두에게 같은 깊이인가 | 깊이를 이용자가 정하는가 | 운영자에게 무엇이 보이는가 |
+| Alternative | Same depth for everyone? | User chooses depth? | What does the operator see? |
 |---|---|---|---|
-| 검색 엔진 + AI 요약(AI Overviews, AI Mode) | 요약의 깊이는 운영자가 정함. 질의 하나에 여러 하위 질의로 펼침(query fan-out) | 아니오(AI Mode나 Deep Search를 고르는 정도) | 질의와 클릭 전부 |
-| AI 서비스의 심층 조사 | 요금제로 갈림. 같은 요금제 안에서는 같은 깊이 | **횟수는 요금제가, 깊이는 서비스가 정함** | 질의와 읽은 결과 전부 |
-| 기기 안 AI(Recall, Apple Intelligence, Gemini Nano) | 제조사가 정한 기능의 깊이 | 아니오(제조사 기능) | 기능에 따라 다름. 기기 안에 남는 것과 클라우드로 가는 것이 갈림 |
-| 탈중앙 커뮤니티의 검색(Mastodon, Lemmy, Nostr) | 운영자(인스턴스, 릴레이)가 정한 색인에 따라 갈림 | 아니오 | 질의를 받는 인스턴스나 릴레이 |
-| Reddit, 디시 자체 검색과 구글 우회 | 사이트 자체 검색은 얕다고 평가됨 | 아니오 | 사이트와 구글 |
-| **우리 그림** | **기기 사양에 따라 갈림** | **이용자(와 사양)** | **기기 밖으로 안 나감** |
+| Search engine + AI summary (AI Overviews, AI Mode) | Operator sets summary depth; one query fans out into multiple subqueries | No (only choices such as AI Mode or Deep Search) | All queries and clicks |
+| AI service deep research | Varies by plan; same depth within a plan | **Plan sets number of uses; service sets depth** | All queries and results read |
+| On-device AI (Recall, Apple Intelligence, Gemini Nano) | Depth of manufacturer-defined feature | No | Depends on feature; some stays on device, some goes to cloud |
+| Decentralized community search (Mastodon, Lemmy, Nostr) | Depends on index set by operator (instance, relay) | No | Instance or relay receiving query |
+| Reddit and DC Inside search and Google workaround | Site search is regarded as shallow | No | Site and Google |
+| **Our picture** | **Depends on device specifications** | **User (and specifications)** | **Nothing leaves the device** |
 
-## 1. 검색 엔진의 AI 요약
+## 1. Search engine AI summaries
 
-- **무엇을 하는가**: Google은 AI Mode, Deep Search, 일부 AI Overviews에서 **질의 하나를 여러 하위 질의로 펼쳐(query fan-out)** 검색하고 결과를 종합해 인용과 함께 보여 준다. Google의 검색 담당 이사가 "원래 질의에 맞는 결과를 낼 수 있는 추가 질의를 찾는 일"이라고 설명했다(2차 출처 [SEJ](https://www.searchenginejournal.com/query-fan-out-technique-in-ai-mode-new-details-from-google/), [Search Engine Land](https://searchengineland.com/guide/query-fan-out)). 특허 "Thematic Search"에서 하위 질의를 "themes"라고 부른다는 해석이 있다(2차 출처).
-- **얼마나 읽고 정리하는가**: **하위 질의 수와 문서 수는 Google이 공개하지 않았다.** 제3자 글이 "수십 개의 의미가 다른 하위 질의"라고 쓰나 Google 수치가 아니다. 질의당 문서 수는 **못 찾음**.
-- **과제문의 전제 "하루 수십억 건 질문마다 연산"**: 이 조사에서 **확인하지 못했다.** 기능이 질의 일부에만 뜨는지, 규모가 얼마인지의 공개 수치를 못 찾았다.
-- **누구에게나 같은 깊이인가**: 요약 단계는 운영자가 정한 한 가지다. 사용자가 깊이를 바꾸는 손잡이는 없다(AI Mode로 바꾸는 정도).
-- **운영자에게 보이는 것**: 질의, 하위 질의, 클릭, 계정 정보 전부(서비스의 구조상, 내 읽기).
-- **우리보다 나은 점**: 웹 전체를 최신으로, 큰 모형으로, 설정 없이. 우리 칩이 이길 수 없는 영역이다.
-- **우리보다 못한 점**: 운영자가 허용하고 정렬한 것 안에서만 본다. 이용자의 기준(내가 믿는 출처, 내가 이미 아는 것)을 모른다. 질의가 서버로 간다.
+- **What they do**: Google expands **one query into multiple subqueries (query fan-out)** in AI Mode, Deep Search, and some AI Overviews, searches, and synthesizes results with citations. A Google search director described finding additional queries that can produce results relevant to the original (secondary sources [SEJ](https://www.searchenginejournal.com/query-fan-out-technique-in-ai-mode-new-details-from-google/), [Search Engine Land](https://searchengineland.com/guide/query-fan-out)). An interpretation of the "Thematic Search" patent calls subqueries "themes" (secondary source).
+- **How much is read and synthesized**: **Google has not published the number of subqueries or documents.** A third party says "dozens of semantically distinct subqueries," but this is not Google's figure. Documents per query: **not found**.
+- **Assignment premise of computation for billions of daily queries**: **not confirmed** in this survey. No published figure was found for what share of queries gets the feature or its scale.
+- **Same depth for all?** The operator sets one summary stage. There is no user depth control, apart from choices such as AI Mode.
+- **What the operator sees**: queries, subqueries, clicks, and account information (my reading of the service structure).
+- **Better than us**: current web-wide coverage, large models, no setup. Our chip cannot win here.
+- **Worse than us**: sees only what the operator permits and ranks. Does not know the user's criteria (sources I trust, what I already know). Queries go to the server.
 
-## 2. AI 서비스의 심층 조사 기능
+## 2. AI services' deep research
 
-| 서비스 | 시간 | 횟수 제한 | 값 | 출처 수 |
+| Service | Time | Usage limit | Price | Sources |
 |---|---|---|---|---|
-| **OpenAI Deep Research** | 5~30분(질문 복잡도에 따라) | 2025 출시 때 **Plus 월 10회**, Pro 100회에서 120회로 올림(오래된 자료). 지금은 가격 페이지가 Free "Limited", Plus "Expanded", Pro "Maximum"으로만 적고 **숫자 없음** | OpenAI 도움말: Pro $100은 Plus의 5배, **Pro $200은 20배** 사용량. PCWorld는 $200의 배수가 10배로 줄었다는 차트를 보도(X 게시물 근거). 2026-09-10부터 $200 신규 가입 일시 중단이라는 안내도 있음 | **못 찾음** |
-| **Perplexity Deep Research** | 2~4분(리뷰어) | 출시 때 무료 비구독자 하루 5회, Pro 하루 500회(보도). 한 리뷰어는 무료로 하루 3회 | 무료 있음 | **못 찾음** |
-| **Gemini Deep Research** | 못 찾음 | 오래된 자료에서 무료 월 5회, Advanced 월 20개 보고서. 최신은 "공개 안 함" | | **못 찾음** |
+| **OpenAI Deep Research** | 5–30 minutes (depending on question complexity) | At 2025 launch **Plus 10/month**, Pro raised from 100 to 120 (old information). Current pricing page says only Free "Limited", Plus "Expanded", Pro "Maximum", **no numbers** | OpenAI help: Pro $100 gets 5 times Plus, **Pro $200 gets 20 times** usage. PCWorld reported a chart saying the $200 multiplier fell to 10 (based on an X post). Another notice says new $200 subscriptions were suspended from 2026-09-10 | **Not found** |
+| **Perplexity Deep Research** | 2–4 minutes (reviewer) | At launch 5/day for free non-subscribers, 500/day Pro (report). One reviewer got 3/day free | Free option | **Not found** |
+| **Gemini Deep Research** | Not found | Old sources: 5/month free, 20 reports/month Advanced. Latest: "not disclosed" | | **Not found** |
 
-(출처: [BGR](https://bgr.com/tech/heres-how-often-you-can-use-deep-research-with-chatgpt-plus), [Tom's Guide](https://www.tomsguide.com/ai/chatgpt/chatgpt-plus-just-got-a-huge-deep-research-upgrade-how-to-try-it-now), [TechCrunch](https://techcrunch.com/2025/02/15/perplexity-launches-its-own-freemium-deep-research-product/), [Search Engine Journal](https://www.searchenginejournal.com/google-opens-gemini-deep-research-to-free-users-with-limits/542022/), [OpenAI 도움말](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-plans), 모두 2차 출처이거나 검색 요약만, 한도는 2026년 중 바뀜).
+(Sources: [BGR](https://bgr.com/tech/heres-how-often-you-can-use-deep-research-with-chatgpt-plus), [Tom's Guide](https://www.tomsguide.com/ai/chatgpt/chatgpt-plus-just-got-a-huge-deep-research-upgrade-how-to-try-it-now), [TechCrunch](https://techcrunch.com/2025/02/15/perplexity-launches-its-own-freemium-deep-research-product/), [Search Engine Journal](https://www.searchenginejournal.com/google-opens-gemini-deep-research-to-free-users-with-limits/542022/), [OpenAI help](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-plans); all secondary sources or search summaries only; limits changed during 2026.)
 
-- **무엇이 구멍인가**: 이용자가 사는 것은 **횟수**이고 깊이는 서비스가 정한다. 한 번에 읽는 문서 수와 모형은 공개되지 않는다. **원하는 사람은 많은데 연산이 비싸다**는 과제문의 동기는 한도가 요금제로 묶여 있다는 사실과 맞는다(횟수 제한의 존재는 확인함. 연산 비용이라는 까닭은 서비스가 말한 것이 아니므로 내 읽기).
-- **운영자에게 보이는 것**: 질의, 읽은 결과, 보고서 전부.
-- **우리보다 나은 점**: 큰 모형, 웹 전체, 에이전트식 반복 검색, 설정 없음.
-- **우리보다 못한 점**: 한도와 값, 깊이를 못 정함, 질의가 서버로 감.
+- **What is missing**: users buy **number of uses**, while the service sets depth. Documents read per use and the model are undisclosed. The assignment's motivation that **demand is high but computation is expensive** fits limits tied to plans (existence of limits confirmed; computational cost as cause is my interpretation, not the service's statement).
+- **What the operator sees**: all queries, results read, and reports.
+- **Better than us**: large models, whole web, agent-like iterative search, no setup.
+- **Worse than us**: limits and price, no control of depth, queries sent to server.
 
-## 3. 기기 안의 AI 기능
+## 3. On-device AI features
 
-- **Windows Copilot+ PC**: NPU 40 TOPS 이상이 요건이다. **Recall**은 화면 스냅샷을 기기에 저장해 나중에 검색하게 하고 **옵트인**이며, 민감 정보 필터도 기기 NPU에서 돈다([Microsoft 설명](https://blogs.windows.com/windowsexperience/2025/10/02/npu-paves-the-way-toward-a-more-intelligent-windows/), 검색 요약만). PCWorld는 Microsoft가 NPU 의존에서 방향을 틀었다고 쓴다(미확인).
-- **Apple Intelligence**: 많은 모델이 기기에서 돌고 복잡한 요청은 Private Cloud Compute 서버의 큰 모형을 쓴다(2차 출처). **기기 안 모형의 크기는 이번에 못 찾음.**
-- **Gemini Nano(Pixel)**: 텍스트·음성 요약 같은 비교적 단순한 응용에 한정(2차 출처, AICore는 못 찾음).
-- **로컬 언어 모형**: llama.cpp 같은 런타임. X Elite NPU 위의 한 종단 RAG는 있으나 학술 시제품이다(`work/조사3/기기.md`).
-- **공통 한계(내 읽기)**: 대부분 **기기에 이미 있는 자료**(스크린샷, 파일, 메시지)를 다룬다. **웹이나 커뮤니티의 원본을 받아 두고 깊게 파는 기능**은 이번에 못 찾았다. 깊이를 이용자가 정하는 손잡이도 못 찾았다.
-- **우리보다 나은 점**: 이미 기기에 들어 있고 제조사가 만든 UI와 통합돼 있다.
-- **우리보다 못한 점**: "내가 남긴 것"을 되찾는 일에 가깝고, **남이 쓴 큰 원본에서 내 기준으로 건지는 일**을 겨누지 않는다(내 읽기).
+- **Windows Copilot+ PC**: requires an NPU of at least 40 TOPS. **Recall** stores screen snapshots on device for later search and is **opt-in**; a sensitive-information filter also runs on the device NPU ([Microsoft explanation](https://blogs.windows.com/windowsexperience/2025/10/02/npu-paves-the-way-toward-a-more-intelligent-windows/), search summary only). PCWorld says Microsoft has moved away from reliance on NPU (unconfirmed).
+- **Apple Intelligence**: many models run on device; complex requests use larger models on Private Cloud Compute servers (secondary source). **On-device model size not found** here.
+- **Gemini Nano (Pixel)**: limited to relatively simple uses such as text and speech summaries (secondary source, AICore not found).
+- **Local language models**: runtimes such as llama.cpp. An end-to-end RAG on X Elite NPU exists but is an academic prototype (`work/조사3/기기.md`).
+- **Common limit (my reading)**: most handle **material already on the device** (screenshots, files, messages). No feature was found here that **receives and stores original web or community material and digs deeply into it**. No user depth control was found either.
+- **Better than us**: already on devices and integrated with manufacturer UI.
+- **Worse than us**: closer to retrieving "what I left behind"; does not target **finding what fits my criteria in a large body written by others** (my reading).
 
-## 4. 탈중앙 커뮤니티의 검색
+## 4. Decentralized community search
 
-| 체계 | 검색 | 깊이 | 운영자에게 보이는 것 |
+| System | Search | Depth | What the operator sees |
 |---|---|---|---|
-| **Mastodon** | **전체 글 검색은 4.2.0부터 옵트인**. 기본은 해시태그만. 결과는 **옵트인한 계정의 공개 글**이고 **옵트인 이후 글만**. 서버에 **Elasticsearch가 있어야** 하고, 없는 서버는 해시태그 검색만([fedi.tips](https://fedi.tips/how-do-i-opt-into-or-out-of-full-text-search-on-mastodon/), [Mastodon 문서](https://docs.joinmastodon.org/admin/elasticsearch/), 2차 출처와 문서) | 얕음. 키워드 | 서버가 질의를 받음 |
-| **Lemmy** | 범위는 구독, 로컬, 전체(연합된 인스턴스). 한 인스턴스는 **자기 로컬 DB를 질의**하고(개발자 글에 ILIKE), **연합 검색은 없다**. 다른 인스턴스의 커뮤니티는 누군가 먼저 검색하거나 구독해 연합을 시작해야 보임. 제3자 search-lemmy.com은 크롤한 인스턴스만(한때 약 1,000개 중 278개 색인)([ActivityPub 포럼](https://socialhub.activitypub.rocks/t/searching-the-fediverse/2649), 오래된 2차 출처) | 얕음. 문자열 일치(ILIKE는 한 개발자 글만 근거) | 인스턴스가 질의를 받음 |
-| **Nostr** | `search` 필드를 **릴레이가 해석**(NIP-50), 릴레이마다 지원이 다름. 클라이언트가 릴레이마다 필터를 그대로 보냄([NIP-50](https://github.com/nostr-protocol/nips/blob/master/50.md), 문서 확인, `work/조사/탈중앙.md`) | 릴레이 구현에 달림 | 릴레이가 필터와 검색어를 봄 |
+| **Mastodon** | **Full-text search is opt-in from 4.2.0**. Default is hashtags only. Results are **public posts of opted-in accounts**, **only after opting in**. Server needs **Elasticsearch**; otherwise only hashtag search ([fedi.tips](https://fedi.tips/how-do-i-opt-into-or-out-of-full-text-search-on-mastodon/), [Mastodon documentation](https://docs.joinmastodon.org/admin/elasticsearch/), secondary source and documentation) | Shallow. Keywords | Server receives query |
+| **Lemmy** | Scope: subscribed, local, all (federated instances). An instance **queries its local DB** (ILIKE according to a developer post); **no federated search**. Communities on another instance appear only once someone searches or subscribes to start federation. Third-party search-lemmy.com covers crawled instances only (at one point 278 of about 1,000 indexed) ([ActivityPub forum](https://socialhub.activitypub.rocks/t/searching-the-fediverse/2649), old secondary source) | Shallow. String matching (ILIKE based on one developer post only) | Instance receives query |
+| **Nostr** | `search` field **interpreted by relay** (NIP-50), support differs; client sends filters as-is to each relay ([NIP-50](https://github.com/nostr-protocol/nips/blob/master/50.md), documentation checked, `work/조사/탈중앙.md`) | Depends on relay implementation | Relay sees filters and search terms |
 
-- **누가 색인을 갖는가**: 인스턴스나 릴레이. **원본은 퍼져 있으나 검색은 운영자 몫으로 남는다.** 이것이 과제문이 말한 "검색이 약하거나 운영자의 색인에 기댄다"의 확인된 내용이다.
-- **깊이를 정하는가**: 아니오. 이용자는 키워드를 넣는다.
-- **우리보다 나은 점**: 설정 없이 서버가 대신 색인한다. 단순하다.
-- **우리보다 못한 점**: 깊이가 얕다. 질의가 운영자에게 간다. 옵트인이나 서버 자원에 따라 검색 범위가 갈린다.
+- **Who has the index**: instance or relay. **Originals are distributed, but search remains the operator's job.** This confirms the assignment's claim that search is weak or relies on operator indexes.
+- **Can user set depth?** No. The user enters keywords.
+- **Better than us**: server indexes for them without setup. Simple.
+- **Worse than us**: shallow depth; query goes to operator; scope varies with opt-in or server resources.
 
-## 5. Reddit, 디시, 구글 우회
+## 5. Reddit, DC Inside, and the Google workaround
 
-- **"reddit을 붙여 구글에서 찾는" 우회**: 몇 년간 퍼졌고 2023년 Reddit 블랙아웃에서 비공개가 된 서브레딧 링크가 읽히지 않아 깨졌다. Google 내부 임원들이 사용자가 검색 경험에 "그다지 만족하지 못한다"고 인정했다는 보도가 있다([Fortune](https://fortune.com/2023/06/27/google-alphabet-reddit-search-protest-hack-ai-all-hands-meeting/), 2차 출처). Google은 Perspectives 기능으로 포럼과 영상 결과를 올렸다.
-- **Reddit 자체 검색**: 평이 나쁘다. "best cinematic camera"에 비디오 게임 결과가 나왔다는 비평이 있다(Reason 등 2차 출처, 일화).
-- **Reddit Answers(AI 검색), 디시인사이드의 검색 한계**: **이번에 못 찾음.** 평가 기준 2의 이 부분은 공개 자료가 아니라 이용자의 직접 체감으로 채워야 한다.
-- **의미**: 사람들은 커뮤니티의 글을 **외부 검색 엔진(운영자의 색인)** 으로 건진다. 커뮤니티 자체 검색은 약하다는 것이 확인된다.
+- **Adding "reddit" to a Google search** spread over several years and broke during the 2023 Reddit blackout, when links to private subreddits could not be read. Reports say Google executives admitted users were "not really happy" with search ([Fortune](https://fortune.com/2023/06/27/google-alphabet-reddit-search-protest-hack-ai-all-hands-meeting/), secondary source). Google promoted forum and video results with Perspectives.
+- **Reddit search**: poorly regarded. One criticism says "best cinematic camera" returned video-game results (Reason and other secondary sources, anecdote).
+- **Reddit Answers (AI search), DC Inside search limitations**: **not found** here. This part of criterion 2 needs users' direct experience, not published material.
+- **Meaning**: people find community posts through an **external search engine (operator index)**. This confirms that community search itself is weak.
 
-## 6. 우리 그림이 이것들보다 못한 점 (빼지 않음)
+## 6. Where our picture is worse (not omitted)
 
-1. **원본은 기기에 받아 둔 것까지다.** 웹 전체, 최신 글, 받지 않은 커뮤니티는 못 본다. 서비스들은 설정 없이 전체를 본다.
-2. **작은 모형은 서버의 큰 모형보다 한 건을 덜 잘 읽는다.** BEIR(8개 자료)에서 BM25 43.42, monoT5 220M 49.07, gpt-4 53.68이었다(`깊게읽기.md`). 기기가 돌리는 소형 교차 인코더는 서버의 gpt-4급과 같은 값이 아니다.
-3. **색인을 만드는 초기 비용이 크다.** Snapdragon X Elite NPU(45 TOPS)에서 300M 임베딩 모형이 초당 약 15 청크라는 값이 읽힌다(arXiv 2606.11257, 표가 흩어져 옮겨 적음). 이 비율이면 100만 청크는 약 18시간이다(어림). 22.7M 모형(MiniLM-v2)이 폰 NPU에서 문장당 0.45~5 ms면 100만 문장이 8~80분(어림, 추정 프로파일)이다. **모형을 작게 하면 초기 비용은 줄고 질은 준다.**
-4. **배터리와 발열**: 폰의 지속 전력이 5~7 W(`기기.md`)라서 오래 깊게 읽으면 쓰로틀링이 온다(어림).
-5. **정확도 책임**: 요약을 지어내는 문제는 우리 구조가 "원문의 자리를 붙인다"로 피하려 하나, 그 값은 실험으로 보여야 한다.
-6. **설정과 사용성**: 이용자가 관심사와 깊이를 정해야 한다. 서비스는 질의 하나로 끝난다.
-7. **우리가 이기는 영역은 좁다(내 읽기)**: 질의가 기기 밖으로 안 나가고, 한도가 없고, 이용자의 기준을 쓴다는 것. **연산을 더 쓸수록 더 건진다**는 전제는 `깊게읽기.md`에서 깊이 축으로는 약하다.
+1. **Original material is limited to what is downloaded to the device.** It cannot see the whole web, current posts, or communities not downloaded. Services see everything without setup.
+2. **A small model reads each item less well than a large server model.** On BEIR (8 datasets), BM25 scored 43.42, monoT5 220M 49.07, and gpt-4 53.68 (`survey-3-deep-reading.md`). A small cross-encoder on device is not equivalent to server gpt-4 class.
+3. **Initial indexing cost is high.** On Snapdragon X Elite NPU (45 TOPS), the tables appear to show about 15 chunks/s for a 300M embedding model (arXiv 2606.11257, transcribed from scattered tables). At that rate one million chunks take about 18 hours (rough). A 22.7M model (MiniLM-v2) taking 0.45–5 ms per sentence on a phone NPU takes 8–80 minutes for a million sentences (rough, estimated profile). **A smaller model cuts initial cost and quality.**
+4. **Battery and heat**: sustained phone power is 5–7 W (`survey-3-devices.md`), so long deep reading leads to throttling (rough).
+5. **Accuracy responsibility**: our architecture attempts to avoid fabricated summaries by attaching the location in the original, but its value needs experimental demonstration.
+6. **Setup and usability**: users must set interests and depth. Services require one query.
+7. **Our winning area is narrow (my reading)**: queries stay on device, no usage limits, user criteria. The premise that **more computation finds more** is weak along the depth axis in `survey-3-deep-reading.md`.
 
-## 7. 못 찾은 것
-- Google AI Overviews의 질의당 하위 질의 수와 문서 수, 일일 질의 규모.
-- 심층 조사 기능의 질의당 읽는 문서 수와 지금의 정확한 한도.
-- Apple Intelligence 기기 안 모형의 크기, Gemini Nano AICore의 기능 범위, Click to Do.
-- Reddit Answers와 디시인사이드 검색의 한계.
-- Lemmy의 현재 검색 구현(오래된 개발자 글뿐).
+## 7. Not found
+
+- Google AI Overviews subqueries and documents per query, daily query volume.
+- Documents read per deep-research query and exact current limits.
+- On-device Apple Intelligence model size, Gemini Nano AICore feature scope, Click to Do.
+- Limits of Reddit Answers and DC Inside search.
+- Current Lemmy search implementation (only an old developer post).
