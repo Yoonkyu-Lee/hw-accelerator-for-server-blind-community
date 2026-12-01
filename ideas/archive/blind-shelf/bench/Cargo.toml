@@ -4,11 +4,11 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-# 눈 가리고 꺼내기의 공개 구현(Spiral). 직접 짠 것으로 재면 기준선이 불리해지므로 저자의 구현을 그대로 쓴다.
+# Use the published Spiral implementation for private retrieval. A custom reimplementation would disadvantage the baseline.
 spiral-rs = { git = "https://github.com/blyssprivacy/sdk", rev = "fdb7206517c249603b0c91b65f1f29f95272107c", features = ["server"] }
-# spiral-rs가 조각 번호를 고를 때 쓰는 난수.
+# Randomness used by spiral-rs when choosing fragment indices.
 rand = "0.8.5"
-# spiral-rs와 같은 Rayon 풀에서 단계별 벽시계와 한 코어 기준선을 잰다.
+# Measure each phase and the single-core baseline in the same Rayon pool as spiral-rs.
 rayon = "1.12"
 
 [profile.release]

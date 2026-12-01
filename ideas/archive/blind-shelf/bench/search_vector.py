@@ -1,4 +1,4 @@
-"""작은 서재와 질의와 모델 응답을 Rust 기준선 시험용 파일에 쓴다."""
+"""Write a small shelf, query, and golden response for the Rust baseline test."""
 import argparse
 import random
 from pathlib import Path
@@ -27,13 +27,13 @@ def fixture_bytes():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="파일과 새 정답을 바이트로 대조")
+    parser.add_argument("--check", action="store_true", help="compare the file with a regenerated golden vector byte for byte")
     args = parser.parse_args()
     path = Path(__file__).with_name("search_vector.bin")
     data = fixture_bytes()
     if args.check:
         if path.read_bytes() != data:
-            raise SystemExit("search_vector.bin이 현재 참조 모델과 다르다")
+            raise SystemExit("search_vector.bin differs from the current golden model")
     else:
         path.write_bytes(data)
 
