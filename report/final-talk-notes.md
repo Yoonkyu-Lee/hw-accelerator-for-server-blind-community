@@ -52,72 +52,90 @@ The earlier version gave the attempts in the wrong order, calling private search
 
 ## Expected questions and answers
 
-Short answers for the Q&A after the talk. Every number here was checked against the record. Labels: measured (run on our laptop), estimated (synthesis or model), published (someone else's paper).
+Spoken answers for the Q&A after the talk. Every number was checked against the record. Labels: measured (run on our laptop), estimated (synthesis or model), published (someone else's paper).
 
 ### Most likely
 
 **Is this a failed project?**
-The chip claim failed. The work did not: we measured the task's value, built and verified the circuit, and found exactly where it loses. A negative result with evidence is still a result, and it changed how we would choose a topic.
+The claim that we need a special chip did fail, but the work itself did not fail. We measured the value of the task, we built and verified the circuit, and we found exactly where it loses, so we think a negative result with evidence is still a useful result.
 
-**Why is the chip 19 times slower? Is it just a poor design?**
-Partly our design, partly the task. Our layer re-reads the same data for every group of output channels, about 4 GB per document pair (measured in RTL simulation, scaled). A better memory layout would help. But this task is dense matrix multiplication, which is what graphics chips and NPUs are built for. We also used a 45 nm educational library against a modern laptop chip.
+**Why is the chip 19 times slower? Is the design just poor?**
+It is partly our design and partly the task. Our design reads the same data again for every group of outputs, which a better memory layout could reduce. However, this task is mostly matrix multiplication, and graphics chips and NPUs are built exactly for that, so it is a hard task to win.
 
-**Is 45 nm against a modern process a fair comparison?**
-No, and we say so. It favors the laptop. Scaling would not rescue us, though: most of our energy is memory traffic, and memory improves much less with process than logic. Published numbers give about 3x for an 8-bit multiply from 45 nm to 7 nm, but only about 1.3x for a small SRAM read.
+**Is 45 nm against a modern chip a fair comparison?**
+It is not a fair comparison, and it favors the laptop. However, a newer process would not save our design, because most of our energy goes to memory, and memory improves much less than logic when the process gets smaller (published: about 3x for an 8-bit multiply from 45 nm to 7 nm, about 1.3x for a small SRAM read).
 
-**What about energy? Slow is fine if it uses less power.**
-We could not show an energy win either. Our estimate is 18 to 28 J per search. The laptop's built-in graphics measured about 10 J above idle, or 39 J for the whole package. The boundaries differ, so we only claim "not shown to be better".
+**Slow is fine if it uses less power. Does it?**
+We could not show an energy advantage either. Our estimate is 18 to 28 J for one search, while the laptop's graphics chip used about 10 J above idle in our measurement (39 J for the whole package), so we only say that our chip was not shown to be better.
 
 **Which numbers are measured and which are estimated?**
-Laptop time and power are measured on our machine. Search quality is measured. Chip numbers are estimates: cycle counts and memory accesses come from RTL simulation, power from synthesis, memory energy from a memory model. There is no layout and no silicon.
+The laptop numbers and the search quality numbers are measured on our own machine. The chip numbers are estimates, because the cycle counts come from simulation, the power comes from synthesis, and the memory energy comes from a memory model. We do not have a layout or real silicon.
+
+**Is it a memory-bound problem?**
+It is a memory problem, but more exactly it is a memory energy problem. Most of the energy goes to moving data, and under a 2 W limit that leaves little power for the computation itself. If we removed the power limit, we would reach the memory bandwidth limit soon after (rough).
+
+### Relation to the proposal
+
+**The proposal had a proof unit and an encoder. What happened to the encoder hardware?**
+The encoder hardware was tested twice. In attempt 1 the encoder was about 98% of the daily ingest work, but a laptop NPU already met our goal, and against a Raspberry Pi 5 with a Hailo-8L the ordinary-day power was about the same (0.06 to 0.11 W apart, model estimate), so the encoder did not justify a chip. In attempt 3 we actually built the encoder circuit for a larger model, and the laptop's graphics chip was still faster.
+
+**Is attempt 3 a newly added LLM?**
+It is not an LLM that writes text. It is a text encoder with 22 layers that reads a question and a document together and gives one score, so it is the same kind of hardware as the encoder in our proposal, only for a larger model.
+
+**Did you measure the proposal's original job, indexing posts?**
+We measured it in attempt 3. Encoding one post takes 30 to 35 ms on the laptop's graphics chip (measured), which is about 30 posts per second, so a normal device keeps up at the size we proposed.
 
 ### Verification
 
 **What does "bit-exact" mean?**
-We wrote an integer reference model in Python. For the same inputs, every value the circuit produces equals the reference, bit for bit. We checked this for 13 modules and for one full layer of the real model with its real weights.
+We wrote a reference version of the model in software using only integers. For the same input, every number that the circuit produces is equal to the number from the software, and we checked this for 13 blocks and for one full layer of the real model.
 
 **You verified one layer. Can you claim the whole model works?**
-No, and we do not. The 22 layers use the same circuit with different weights, so one layer is strong evidence, not proof. The loop over 22 layers was not built. Full-length simulation would take days. An FPGA would be the next step.
+We do not claim that the whole model is verified. The 22 layers use the same circuit with different weights, so one layer is strong evidence, but the loop over all layers was not built. A full simulation would take several days, and an FPGA board would be the next step.
 
 **What were the two bugs the review caught?**
-A counter that was 10 bits wide but had to count to 1,152, and a testing tool that counted compile errors as caught bugs. Both were found by someone other than the author.
+The first bug was a counter that was 10 bits wide but had to count to 1,152. The second was a testing tool that counted a compile error as a caught bug. Both were found by a different person from the one who wrote the code.
 
-### The workload
+### Search quality
 
 **Plus 29 percent compared with what?**
-Compared with a normal fast search: keyword matching plus a small embedding model. We take its top 100 results and let a larger model re-read them. Quality is the standard top-10 score, nDCG@10, on 100 questions per dataset. The pass line was written before measuring.
+We compared with a normal fast search that uses word matching and a small embedding model. We took its top 100 results and let the larger encoder read them again, and we measured the quality of the top 10 results (nDCG@10) on 100 questions for each dataset.
 
 **You used four datasets. Why show two?**
-The other two improved less: plus 9 percent and plus 3 percent. Our pass line asked for at least 10 percent on two different kinds of task, and those are the two that passed. All four are in the report.
+The other two datasets improved by 9% and by 3%. Our pass line, which we wrote before measuring, required at least 10% on two different kinds of task, and the two on the slide are the ones that passed. All four are in the report.
 
 **Why does a small model not work?**
-We tested eight public models. The small ones, around 20 million parameters, were worse than plain search on three of four datasets. The closest smaller model missed our pass line by 0.002, and we did not move the line.
+We tested eight public models. The small ones, around 20 million parameters, were worse than the normal search on three of the four datasets, and the closest smaller model missed our pass line by 0.002, so we did not move the line.
 
 ### The first two attempts
 
 **Attempt 1: is "a Raspberry Pi survived" a measurement?**
-It is a model estimate, not a measured attack. With a rule that limits unknown connections and drops a connection on its first bad proof, the model shows a Pi 5 without the chip surviving except in a narrow band of attack rates.
+That result comes from a model, not from a real attack. With a rule that limits unknown connections and drops a connection after its first bad proof, the model shows that a Raspberry Pi 5 without our chip survives except in a narrow band of attack rates.
 
 **Attempt 1: how much of that chip was built?**
-One block in RTL: a 254-bit modular multiplier, synthesized at 45 nm. The rest of that chip was modeled.
+We built one block as a real circuit, a 254-bit modular multiplier, and we synthesized it at 45 nm. The rest of that chip, including the encoder, was only a model.
 
 **Attempt 2: why was 2x the limit?**
-The chip covered only about 35 to 55 percent of the work for one query. Even if that part took zero time, the whole could be at most about 2.2 times faster. Our pass line was 5 times.
+The chip handled only about 35 to 55 percent of the work for one search. Even if that part took no time at all, the whole search could be at most about 2.2 times faster, and our pass line was 5 times.
 
-### Looking ahead
+### The last slide and next steps
 
-**Where do the three conditions come from? Are they general?**
-They come from our three failures, so they are lessons, not a theorem. They are consistent with what the accelerator literature shows: the task matters, general hardware is structurally poor at it, and there is no cheaper software or protocol fix.
+**Does "~12x software speedup" mean the chip is 12 times faster?**
+It does not mean that. It means that carefully written processor code was about 12 times faster than simple code, from 0.83 s to 0.07 s per search (measured). Because the processor was already that fast, we decided not to build a chip for that idea.
+
+**Where do the three conditions come from?**
+They come from our three attempts, so they are lessons and not a proven rule. Each attempt failed a different condition, and that is how we found them.
 
 **Why would DNA reads or heart monitoring pass?**
-We have not tested them. They are candidates because the data arrives fresh from a sensor and cannot be prepared ahead of time. There is prior work with large reported gains (published, mostly estimated), but also strong objections: a low-power microcontroller already detects heart events at about 13 microwatts (published, silicon). They need the same first test.
+We have not tested them, so they are only candidates. We chose them because the data comes fresh from a sensor and cannot be prepared ahead of time. There are strong objections too: a low-power microcontroller already detects heart events at about 13 microwatts (published, silicon). They still need the same first test, which is to check whether a normal chip is already enough.
 
 **Why did you close the fourth idea so quickly?**
-Because we measured the best processor version first. Simple code took 0.83 s per search. A hand-tuned version using vector instructions took 0.07 s (measured). Our pass line was 0.3 s, so the processor was already enough.
+We measured the best processor version before designing any circuit. The tuned code needed only 0.07 s for one search, and our pass line was 0.3 s, so the processor was already fast enough.
 
 ### Answers to keep consistent
 
-- On energy, always say "not shown to be better". Never say the chip wins on energy.
-- If asked about the two datasets that are not on the slide, give the numbers (plus 9 percent, plus 3 percent) right away.
+- On energy, always say "was not shown to be better". Never say the chip wins on energy.
+- If asked about the two datasets that are not on the slide, give the numbers (9% and 3%) right away.
 - Questions about attempt 1 are best answered by whoever worked in that repository.
+- Agree on the "~12x" line with whoever presents the last slide. Read alone, that slide sounds like the chip became 12 times faster.
 - "Who did what" is not covered here. Decide it before the talk.
