@@ -41,7 +41,7 @@ Use two denominators. **Ideal 8-bit MAC ≈ 0.3 pJ** (rough). Quadratically scal
 | 1 MB SRAM (from memory, 64 bits) | 12.5 pJ | About 42× | About 12× |
 | **DRAM** | 160–320 pJ | **About 530–1,070×** | About 150–310× |
 
-(Eyeriss's 65 nm values normalize a 16-bit MAC to 1: register file 1, buffer 6, DRAM 200. **An 8-bit MAC is cheaper, so the same memory costs more relative to it.**)
+(Eyeriss's 65 nm values normalize a 16-bit MAC to 1: register file 1, buffer 6, DRAM 200. **An 8-bit MAC is cheaper than a 16-bit MAC, so the same memory costs more relative to it.**)
 
 **In one line:** Relative to one 8-bit MAC at 45 nm, **one byte costs 0.4 for a small register file, 4–13 for 8 KB SRAM, about 18 for 64 KB SRAM, and about 500–1,000 for DRAM.** Fetching two fresh SRAM bytes per product costs 8–26× ideal arithmetic energy, or 2.4–7.6× our synthesized MAC.
 
@@ -50,7 +50,7 @@ Use two denominators. **Ideal 8-bit MAC ≈ 0.3 pJ** (rough). Quadratically scal
 - **Change the design if the dot-product module fetches a fresh activation byte and weight byte from SRAM for every product.** Even an 8 KB wide read (1.25 pJ/B) gives 2.5 pJ per MAC, or 2.4× our synthesized 1.04 pJ MAC. Through a 16-bit port the cost is 8 pJ/MAC (7.7×).
 - **Reuse needed to put memory below arithmetic:** Reuse each fetched byte across N MACs. Memory energy per MAC is `2 × 1.25 pJ ÷ N` (8 KB wide read). At **N ≥ 2.4**, it is at most the arithmetic cost. At **N ≥ 24**, it is at most 10% (relative to our 1.04 pJ MAC). With register-file reads (0.115 pJ/B), N ≥ 0.22 is nearly always satisfied.
 - **Our work is matrix multiplication (token count × 768 × 768–2304), so reuse can be high.** A weight byte can serve every token (256 times for 256 tokens, or 25,600 times for 100 candidates processed together). An activation byte can serve every output column (768–2304 times). Broadcasting weights and holding activation rows in registers puts N in the hundreds and memory energy at a few percent of arithmetic or below (rough). **Change the two fresh reads per product. The arithmetic structure can stay.**
-- **DRAM weight reads** (23 MB and 278 MB of 8-bit weights, decision 74): Rereading weights per candidate costs **3.7–7.4 mJ** for the small model (23 MB × 160–320 pJ/B), **1.2–2.4×** its 3.0 GMAC × 1.04 pJ = 3.1 mJ arithmetic. The medium model costs **44–89 mJ** (278 MB × 160–320 pJ/B), **1.4–2.9×** its 29.7 GMAC × 1.04 pJ = 31 mJ arithmetic (rough). **A batch of 100 candidates sharing each weight read brings this to about 1–3% of compute or less.** This supports processing 100 candidates together at each layer. However, keeping 23 MB in on-chip SRAM takes substantial area (at 0.826 Mb/mm², about 220 mm², rough), so stream by layer.
+- **DRAM weight reads** (23 MB and 278 MB of 8-bit weights, decision 74): Rereading weights per candidate costs **3.7–7.4 mJ** for the small model (23 MB × 160–320 pJ/B), **1.2–2.4×** its 3.0 GMAC × 1.04 pJ = 3.1 mJ arithmetic. The medium model costs **44–89 mJ** (278 MB × 160–320 pJ/B), **1.4–2.9×** its 29.7 GMAC × 1.04 pJ = 31 mJ arithmetic (rough). **A batch of 100 candidates sharing each weight read brings this to about 1–3% of compute or less.** This supports processing 100 candidates together at each layer. However, keeping 23 MB in on-chip SRAM takes substantial area (at 0.826 Mb/mm², 23 MB takes about 220 mm², rough), so stream by layer.
 
 ## 4. Unfavorable evidence
 
