@@ -1,94 +1,94 @@
-# 45 nm 안팎에서 메모리에서 값 하나를 꺼내는 에너지
+# Energy to read one value from memory around 45 nm
 
-조사일 2026-11-29. 지휘의 요청: 내적 모듈이 곱 하나마다 활성값 1바이트와 가중치 1바이트를 메모리에서 받는데, 곱하고 더하기(MAC) 한 번이 약 1.0~1.4 pJ(합성 추정)이므로 그 두 바이트의 값이 더 크면 구조를 바꿔야 한다. 표시: **논문 수치**(PDF를 직접 읽음), **슬라이드**(저자의 발표 자료를 직접 읽음), **2차 출처**, **도구로 낸 추정**(CACTI나 OpenRAM으로 낸 값. **이번에는 못 냈다**), **내가 나눔**, **어림**, **내 기억**(확인 못 함), **못 찾음**.
+Survey date: 2026-11-29. The orchestrator asked about an activation byte and a weight byte per product in the dot-product module. One multiply-accumulate (MAC) costs about 1.0–1.4 pJ (synthesis estimate). If those two bytes cost more, the architecture needs to change. Labels: **published** (I read the PDF directly), **slides** (I read the authors' slides directly), **secondary source**, **tool estimate** (CACTI or OpenRAM output, **unavailable in the initial pass**), **my division**, **rough**, **from memory** (unverified), and **not found**.
 
-**CACTI는 처음에 환경이 막았다가 사용자가 허가해서 돌렸다.** 1~5절의 수치는 공개된 논문과 슬라이드에서 읽은 것이고, **6절이 CACTI로 낸 도구 추정**이다. 6절의 넓은 폭 읽기 값(8 KB에서 0.33 pJ/B)이 2~3절의 결론(1.25 pJ/B 기준)을 바꾸므로 **6절을 우선해서 읽을 것.**
+**The environment initially blocked CACTI. It ran after the user authorized it.** Sections 1–5 use published papers and slides. **Section 6 gives CACTI estimates.** Its wide-read figure (0.33 pJ/B for 8 KB) changes the conclusions of sections 2–3, which use 1.25 pJ/B. **Read section 6 first.**
 
-## 1. 표: 읽기 한 번의 에너지 (줄마다 공정, 크기, 비트 수, 에너지)
+## 1. Energy per read, by process, capacity, and width
 
-| 대상 | 공정 | 크기 | 읽기 한 번의 비트 수 | 에너지 | 바이트당(내가 나눔) | 출처, 표시 |
+| Target | Process | Capacity | Bits per read | Energy | Per byte (my division) | Source and label |
 |---|---|---|---|---|---|---|
-| 레지스터 파일 | 45 nm | 16단어 | 16 | **0.12 pJ** | 0.06 pJ/B | [Pedram 외, Dark Memory(IEEE Micro 2017), 표 I](https://arxiv.org/abs/1602.04183)(논문 수치. 표 열이 흩어져 줄 대응을 짐작해 읽음, 옮겨 적음) |
-| 레지스터 파일 | 45 nm | 64단어 | 16 | **0.23 pJ** | 0.115 pJ/B | 같은 표 |
-| SRAM | 45 nm | 4K단어(8 KB) | 16 | **8 pJ** | 4 pJ/B | 같은 표 |
-| SRAM | 45 nm | 32K단어(64 KB) | 16 | **11 pJ** | 5.5 pJ/B | 같은 표 |
-| DRAM | 45 nm급 | - | 16 | **640 pJ** | 320 pJ/B(40 pJ/bit) | 같은 표(64비트 열은 2,560 pJ) |
-| SRAM | 45 nm | 32 KB | 32 | **5 pJ** | 1.25 pJ/B | [EIE 표 I](https://arxiv.org/abs/1602.01528)이 Horowitz에서 인용(논문 수치) |
-| DRAM | 45 nm | - | 32 | **640 pJ** | 160 pJ/B(20 pJ/bit) | 같은 표(논문 수치) |
-| 캐시 | 45 nm | 8 KB / 32 KB / 1 MB | 64 | 약 10 / 20 / 100 pJ | 1.25 / 2.5 / 12.5 pJ/B | **내 기억**(Horowitz ISSCC 2014). 그림 글꼴이 깨져 원문에서 못 읽음. 본문은 "캐시 한 번 가져오기 20 pJ"와 "DRAM 접근은 10 pJ/bit, 0.6 nJ/8바이트를 개선해도 크다"고 적는다([원문](https://gwern.net/doc/cs/hardware/2014-horowitz-2.pdf), 읽음) |
-| DRAM | 45 nm | - | 64 | 약 1.3~2.6 nJ | 160~325 pJ/B | **내 기억**(같은 표) |
-| **Eyeriss의 상대값** | 65 nm 상용 공정 측정 | 레지스터 파일 0.5~1 KB / 배열 안 이웃 / 버퍼 100~500 KB / DRAM | 16비트 MAC 한 번을 1로 | **1 / 2 / 6 / 200** | - | [ISCA 2016 발표 슬라이드](https://eems.mit.edu/wp-content/uploads/2016/06/eyeriss_isca_2016_slides.pdf)(슬라이드, 직접 읽음, "상용 65 nm 공정에서 측정"). 같은 저자의 ISSCC 2016 슬라이드는 다른 상대값(500/10/3)이라는 검색 요약이 있으나 **확인 못 함**. Sze 외 설문(arXiv 1703.09039) 그림 22도 같은 1/2/6/200이다 |
-| 오픈 SRAM 밀도 | FreePDK45 | OpenRAM 생성기 | - | 밀도 0.826 Mb/mm²(면적만, 에너지 표는 못 찾음) | - | [OpenRAM 결과 페이지](https://github.com/VLSIDA/OpenRAM/blob/stable/docs/source/results.md)(읽음). 이 밀도면 8 KB 약 0.08 mm², 64 KB 약 0.6 mm², 1 MB 약 10 mm²(어림, 주변 회로 포함 가정) |
-| 래치나 플립플롭으로 만든 작은 버퍼(SCM) | 65 nm | 1 KB(256×32) | 32 | **절대값 못 찾음**. 파운드리 SRAM 대비 읽기 전력 65% 넘게 낮음 | - | Teman 외 ACM TODAES 2016(검색 요약, 2차). Meinerzhagen 외: 동적 래치 SCM이 상용 6T SRAM 매크로보다 작다(약 2 kb까지, ISSCC 2012 포스터, 검색 요약) |
-| **1 KB 플립플롭 버퍼의 어림** | 45 nm | 1 KB(512 단어) | 16 | **약 1.3 pJ**(0.7 pJ/B) | 0.7 pJ/B | **내가 보간**: Pedram 표의 64단어(0.23 pJ)와 4K단어 SRAM(8 pJ) 사이를 로그 선형으로 이은 값. 같은 종류의 회로가 아니므로 근거가 약함 |
-| DDR3 | 2012 | - | - | **70 pJ/bit**(버스 100% 사용), 낮은 사용률에서 260 pJ/bit | 560 pJ/B | [Malladi 외, ISCA 2012 슬라이드](https://www.seas.upenn.edu/~leebcc/documents/malladi2012-isca-slides.pdf)(슬라이드, 시스템 수준, 정적 전력 포함) |
-| **LPDDR2** | 2012 | - | - | **약 40 pJ/bit**(DDR3의 2~5분의 1) | 320 pJ/B | 같은 슬라이드(시스템 수준) |
-| **LPDDR4(지금)** | - | - | - | **1차 출처 못 찾음.** JEDEC 발표 슬라이드는 I/O의 비트당 에너지를 "TBD"로 두고 1·2·5·10 pJ/bit일 때의 전력만 표로 보임([JEDEC 슬라이드](https://pc.watch.impress.co.jp/img/pcw/docs/1197/355/JEDEC.pdf)). 한 요약이 약 3 pJ/bit라고 했으나 슬라이드에서 확인 못 함 | - | 못 찾음. 참고: HBM3E/4가 약 6 pJ/bit(arXiv 2610.14244 요약), HBM2e 약 4 pJ/bit와 DDR4/5 약 40 pJ/bit는 **포럼 댓글**(신뢰 낮음) |
+| Register file | 45 nm | 16 words | 16 | **0.12 pJ** | 0.06 pJ/B | [Pedram et al., Dark Memory (IEEE Micro 2017), Table I](https://arxiv.org/abs/1602.04183) (published, transcribed. Columns were misaligned, so I inferred the row correspondence.) |
+| Register file | 45 nm | 64 words | 16 | **0.23 pJ** | 0.115 pJ/B | Same table |
+| SRAM | 45 nm | 4K words (8 KB) | 16 | **8 pJ** | 4 pJ/B | Same table |
+| SRAM | 45 nm | 32K words (64 KB) | 16 | **11 pJ** | 5.5 pJ/B | Same table |
+| DRAM | 45 nm class | - | 16 | **640 pJ** | 320 pJ/B (40 pJ/bit) | Same table (2,560 pJ in the 64-bit column) |
+| SRAM | 45 nm | 32 KB | 32 | **5 pJ** | 1.25 pJ/B | [EIE Table I](https://arxiv.org/abs/1602.01528) cites Horowitz (published) |
+| DRAM | 45 nm | - | 32 | **640 pJ** | 160 pJ/B (20 pJ/bit) | Same table (published) |
+| Cache | 45 nm | 8 KB / 32 KB / 1 MB | 64 | About 10 / 20 / 100 pJ | 1.25 / 2.5 / 12.5 pJ/B | **From memory** (Horowitz ISSCC 2014). The figure's font was garbled, so I could not read it. The text says a cache fetch costs 20 pJ and that DRAM access remains expensive even if improved to 10 pJ/bit, or 0.6 nJ per 8 bytes ([original](https://gwern.net/doc/cs/hardware/2014-horowitz-2.pdf), read directly). |
+| DRAM | 45 nm | - | 64 | About 1.3–2.6 nJ | 160–325 pJ/B | **From memory** (same table) |
+| **Eyeriss relative values** | Measured on commercial 65 nm | Register file 0.5–1 KB / neighbor in array / buffer 100–500 KB / DRAM | One 16-bit MAC = 1 | **1 / 2 / 6 / 200** | - | [ISCA 2016 slides](https://eems.mit.edu/wp-content/uploads/2016/06/eyeriss_isca_2016_slides.pdf) (slides read directly, “measured in commercial 65 nm process”). A search summary gives different ratios for the authors' ISSCC 2016 slides (500/10/3), **unverified**. Figure 22 of the Sze et al. survey (arXiv 1703.09039) also gives 1/2/6/200. |
+| Open SRAM density | FreePDK45 | OpenRAM generator | - | 0.826 Mb/mm² (area only, no energy table found) | - | [OpenRAM results](https://github.com/VLSIDA/OpenRAM/blob/stable/docs/source/results.md) (read). At this density, 8 KB is about 0.08 mm², 64 KB about 0.6 mm², and 1 MB about 10 mm² (rough, assume peripheral circuits included). |
+| Small latch or flip-flop buffer (SCM) | 65 nm | 1 KB (256×32) | 32 | **No absolute value found.** Read power more than 65% lower than foundry SRAM. | - | Teman et al., ACM TODAES 2016 (search summary, secondary). Meinerzhagen et al.: dynamic-latch SCM is smaller than commercial 6T SRAM macros up to about 2 kb (ISSCC 2012 poster, search summary). |
+| **Rough 1 KB flip-flop buffer** | 45 nm | 1 KB (512 words) | 16 | **About 1.3 pJ** (0.7 pJ/B) | 0.7 pJ/B | **My interpolation:** log-linear between the 64-word entry (0.23 pJ) and 4K-word SRAM (8 pJ) in Pedram's table. They are different circuit types, so this is weak evidence. |
+| DDR3 | 2012 | - | - | **70 pJ/bit** at 100% bus use, 260 pJ/bit at low utilization | 560 pJ/B | [Malladi et al., ISCA 2012 slides](https://www.seas.upenn.edu/~leebcc/documents/malladi2012-isca-slides.pdf) (slides, system level, includes static power) |
+| **LPDDR2** | 2012 | - | - | **About 40 pJ/bit** (one-half to one-fifth of DDR3) | 320 pJ/B | Same slides (system level) |
+| **LPDDR4 (current)** | - | - | - | **No primary source found.** JEDEC slides leave I/O energy per bit as “TBD.” Their table shows power at 1, 2, 5, and 10 pJ/bit only ([JEDEC slides](https://pc.watch.impress.co.jp/img/pcw/docs/1197/355/JEDEC.pdf)). One summary gave about 3 pJ/bit, which I could not verify from the slides. | - | Not found. For reference, HBM3E/4 is about 6 pJ/bit (arXiv 2610.14244 summary). HBM2e at about 4 pJ/bit and DDR4/5 at about 40 pJ/bit are from **forum comments** (low confidence). |
 
-**주의**: (a) 같은 "SRAM 8 KB"라도 **한 번에 읽는 폭**이 16비트냐 64비트냐에 따라 바이트당 값이 3배 갈린다(위 4 대 1.25 pJ/B). Pedram의 각주가 "SRAM은 내부에서 64~256비트를 가져오므로 적은 비트만 쓰면 비트당 값이 커진다"고 적는다. (b) 줄마다 측정 방법이 다르다(회로 추정, 상용 칩 측정, 시스템 수준). (c) Pedram 표의 줄 대응과 "0.18 pJ(덧셈)"과 "0.62 pJ(곱셈)"은 표의 열이 흩어져 옮겨 적은 것이다. 본문 서술("레지스터 3번 읽기 0.36 pJ가 덧셈 0.18 pJ보다 큼")과는 맞는다.
+**Cautions:** (a) For the same “8 KB SRAM,” using a 16-bit versus 64-bit **read width** changes energy per byte by a factor of 3 (4 vs. 1.25 pJ/B above). Pedram's footnote says SRAM fetches 64–256 bits internally, so using only a few bits raises the per-bit cost. (b) Rows use different methods: circuit estimates, measurements of commercial chips, or system-level measurements. (c) I transcribed the row correspondence and the “0.18 pJ add” and “0.62 pJ multiply” from Pedram's misaligned columns. They agree with the text saying that three register reads at 0.36 pJ cost more than a 0.18 pJ add.
 
-## 2. 8비트 곱하고 더하기 한 번을 1로 놓으면 (한 줄 결론)
+## 2. Relative to one 8-bit MAC
 
-분모를 둘로 놓는다. **이상적 8비트 MAC ≈ 0.3 pJ**(Pedram의 16비트 곱셈 0.62 pJ를 제곱 규칙으로 8비트에 줄여 약 0.16 pJ, 덧셈 약 0.1 pJ, Horowitz의 8비트 곱셈 약 0.2 pJ와 같은 자릿수. 어림). **우리 합성 MAC ≈ 1.04 pJ**(지휘 수치).
+Use two denominators. **Ideal 8-bit MAC ≈ 0.3 pJ** (rough). Quadratically scaling Pedram's 0.62 pJ 16-bit multiply gives about 0.16 pJ at 8 bits, with about 0.1 pJ for addition. Horowitz's 8-bit multiply, about 0.2 pJ, is on the same scale. **Our synthesized MAC ≈ 1.04 pJ** (the orchestrator's figure).
 
-| 읽는 곳(45 nm) | 바이트당 에너지 | 이상적 MAC(0.3 pJ)의 몇 배 | 우리 합성 MAC(1.04 pJ)의 몇 배 |
+| Read source (45 nm) | Energy per byte | Multiple of ideal MAC (0.3 pJ) | Multiple of our synthesized MAC (1.04 pJ) |
 |---|---|---|---|
-| 작은 레지스터 파일(64단어, 128 B) | 0.115 pJ | **약 0.4배** | 약 0.11배 |
-| 1 KB 플립플롭 버퍼(보간) | 약 0.7 pJ | 약 2배 | 약 0.7배 |
-| **8 KB SRAM**, 넓은 폭을 다 쓸 때 | 1.25 pJ | **약 4배** | 약 1.2배 |
-| 8 KB SRAM, 16비트 포트에서 한 바이트씩 | 4 pJ | **약 13배** | 약 3.8배 |
-| 64 KB SRAM(16비트 포트) | 5.5 pJ | **약 18배** | 약 5.3배 |
-| 1 MB SRAM(내 기억, 64비트) | 12.5 pJ | 약 42배 | 약 12배 |
-| **DRAM** | 160~320 pJ | **약 530~1,070배** | 약 150~310배 |
+| Small register file (64 words, 128 B) | 0.115 pJ | **About 0.4×** | About 0.11× |
+| 1 KB flip-flop buffer (interpolated) | About 0.7 pJ | About 2× | About 0.7× |
+| **8 KB SRAM**, full wide read | 1.25 pJ | **About 4×** | About 1.2× |
+| 8 KB SRAM, byte at a time through a 16-bit port | 4 pJ | **About 13×** | About 3.8× |
+| 64 KB SRAM (16-bit port) | 5.5 pJ | **About 18×** | About 5.3× |
+| 1 MB SRAM (from memory, 64 bits) | 12.5 pJ | About 42× | About 12× |
+| **DRAM** | 160–320 pJ | **About 530–1,070×** | About 150–310× |
 
-(Eyeriss의 65 nm 상대값은 16비트 MAC=1에서 레지스터 파일 1, 버퍼 6, DRAM 200이다. **8비트 MAC은 16비트보다 싸므로 같은 메모리의 상대값은 더 커진다.**)
+(Eyeriss's 65 nm values normalize a 16-bit MAC to 1: register file 1, buffer 6, DRAM 200. **An 8-bit MAC is cheaper, so the same memory costs more relative to it.**)
 
-**한 줄**: 45 nm에서 8비트 곱하고 더하기를 1로 놓으면, **작은 레지스터 파일의 1바이트는 0.4, 8 KB SRAM의 1바이트는 4~13, 64 KB SRAM은 약 18, DRAM은 약 500~1,000이다.** 곱 하나마다 두 바이트를 SRAM에서 새로 꺼내면 메모리가 연산의 8~26배(이상적 MAC 기준)이고 우리 합성 MAC 기준으로도 2.4~7.6배다.
+**In one line:** Relative to one 8-bit MAC at 45 nm, **one byte costs 0.4 for a small register file, 4–13 for 8 KB SRAM, about 18 for 64 KB SRAM, and about 500–1,000 for DRAM.** Fetching two fresh SRAM bytes per product costs 8–26× ideal arithmetic energy, or 2.4–7.6× our synthesized MAC.
 
-## 3. 우리 구조에 주는 뜻 (어림)
+## 3. What this means for our architecture (rough)
 
-- **내적 모듈이 곱마다 활성 1바이트와 가중치 1바이트를 SRAM에서 새로 받으면 구조를 바꿔야 한다.** 8 KB 넓은 폭 읽기(1.25 pJ/B)로도 MAC당 2.5 pJ로 우리 합성 MAC(1.04 pJ)의 2.4배다. 16비트 포트로 읽으면 MAC당 8 pJ(7.7배)다.
-- **재사용으로 메모리를 연산 아래로 내리는 조건**: 가져온 바이트 하나를 N번의 MAC에 쓰면 MAC당 메모리 에너지는 `2 × 1.25 pJ ÷ N`이다(8 KB 넓은 폭 기준). **N ≥ 2.4이면 연산과 같고, N ≥ 24이면 연산의 10%** 다(우리 합성 MAC 1.04 pJ 기준). 레지스터 파일(0.115 pJ/B)에서 가져오면 N ≥ 0.22로 거의 항상 충분하다.
-- **우리 일은 행렬 곱(토큰 수 × 768 × 768~2304)이라 재사용이 크다**: 가중치 한 바이트는 토큰 수만큼(256토큰이면 256번, 후보 100건을 함께 지나가게 하면 25,600번), 활성값 한 바이트는 출력 열 수만큼(768~2304번) 쓸 수 있다. 가중치를 방송하고 활성값 줄을 레지스터에 잡아 두는 배열이면 N이 수백이라 메모리는 연산의 몇 % 이하가 된다(어림). **지금의 "곱마다 두 바이트를 새로 받기"만 바꾸면 되고 연산 구조는 그대로 둘 수 있다.**
-- **DRAM의 가중치 읽기**(결정 74의 8비트 가중치 23 MB와 278 MB): 후보 한 건마다 가중치를 DRAM에서 다시 읽으면 작은 모형은 23 MB × 160~320 pJ/B = **3.7~7.4 mJ**로 연산 3.0 GMAC × 1.04 pJ = 3.1 mJ의 **1.2~2.4배**, 중간 모형은 278 MB × 160~320 pJ/B = **44~89 mJ**로 연산 29.7 GMAC × 1.04 pJ = 31 mJ의 **1.4~2.9배**다(어림). **후보를 묶어 한 번 읽은 가중치를 100건이 나눠 쓰면 연산의 1~3% 이하**로 내려간다. 후보 100건을 층마다 함께 지나가게 하려는 계획이 에너지 면에서도 근거를 얻는다. 단 가중치 23 MB를 온칩 SRAM에 두는 것은 면적이 크다(0.826 Mb/mm²이면 23 MB는 약 220 mm², 어림)라서 층 단위 스트리밍이 필요하다.
+- **Change the design if the dot-product module fetches a fresh activation byte and weight byte from SRAM for every product.** Even an 8 KB wide read (1.25 pJ/B) gives 2.5 pJ per MAC, or 2.4× our synthesized 1.04 pJ MAC. Through a 16-bit port the cost is 8 pJ/MAC (7.7×).
+- **Reuse needed to put memory below arithmetic:** Reuse each fetched byte across N MACs. Memory energy per MAC is `2 × 1.25 pJ ÷ N` (8 KB wide read). At **N ≥ 2.4**, it is at most the arithmetic cost. At **N ≥ 24**, it is at most 10% (relative to our 1.04 pJ MAC). With register-file reads (0.115 pJ/B), N ≥ 0.22 is nearly always satisfied.
+- **Our work is matrix multiplication (token count × 768 × 768–2304), so reuse can be high.** A weight byte can serve every token (256 times for 256 tokens, or 25,600 times for 100 candidates processed together). An activation byte can serve every output column (768–2304 times). Broadcasting weights and holding activation rows in registers puts N in the hundreds and memory energy at a few percent of arithmetic or below (rough). **Change the two fresh reads per product. The arithmetic structure can stay.**
+- **DRAM weight reads** (23 MB and 278 MB of 8-bit weights, decision 74): Rereading weights per candidate costs **3.7–7.4 mJ** for the small model (23 MB × 160–320 pJ/B), **1.2–2.4×** its 3.0 GMAC × 1.04 pJ = 3.1 mJ arithmetic. The medium model costs **44–89 mJ** (278 MB × 160–320 pJ/B), **1.4–2.9×** its 29.7 GMAC × 1.04 pJ = 31 mJ arithmetic (rough). **A batch of 100 candidates sharing each weight read brings this to about 1–3% of compute or less.** This supports processing 100 candidates together at each layer. However, keeping 23 MB in on-chip SRAM takes substantial area (at 0.826 Mb/mm², about 220 mm², rough), so stream by layer.
 
-## 4. 우리에게 불리한 것
+## 4. Unfavorable evidence
 
-1. **메모리 수치를 우리 칩에 아직 안 넣었다**(`같은공정.md`의 불리한 항 4). 이 문서가 보인 대로 연산이 1.04~1.4 pJ이면 메모리는 재사용 설계를 안 하면 연산의 2~8배라 "칩이 NPU보다 N배"를 말할 수 없다.
-2. **선행의 칩 전체 수치(DianNao 2.15, ELSA 2.7 pJ/MAC 등)에는 이미 이 메모리 비용이 들어 있다.** 우리 연산부 1.04에 메모리를 더하면 같은 자릿수가 될 가능성이 크다(어림).
-3. **SRAM 읽기 에너지가 폭에 매우 민감하다**(4 대 1.25 pJ/B). 8비트 곱 16개에 맞추면 한 번에 256비트(32바이트)를 읽어야 하므로 읽기 폭 설계를 안 하면 값이 3배로 뛴다.
-4. **LPDDR4의 지금 값을 1차 출처로 못 찾았다.** 결정에 쓰려면 Micron의 전력 계산 노트(TN-53-01 등)나 JEDEC 명세에서 직접 읽어야 한다.
-5. **플립플롭 1 KB 버퍼의 절대값을 못 찾았다.** 위의 약 1.3 pJ는 내 보간이고 근거가 약하다.
-6. **Horowitz의 64비트 캐시와 DRAM 값은 내 기억**이고 원문 그림을 못 읽었다. 같은 문서의 EIE 인용(32 KB SRAM 32비트 5 pJ, DRAM 640 pJ)과 Pedram 표(8 KB 16비트 8 pJ)가 서로 같은 자릿수라 방향은 맞다.
+1. **Our chip does not yet include memory costs** (point 4 under unfavorable evidence in `survey-3-same-process.md`). With arithmetic at 1.04–1.4 pJ, memory costs 2–8× arithmetic without reuse, as shown here. We cannot claim the chip beats an NPU by a given factor.
+2. **Prior full-chip figures already include memory** (DianNao 2.15 and ELSA 2.7 pJ/MAC, for example). Adding memory to our 1.04 pJ arithmetic can put us on the same scale (rough).
+3. **SRAM read energy is very sensitive to width** (4 vs. 1.25 pJ/B). Feeding sixteen 8-bit products takes 256 bits (32 bytes) per read. A port that does not match can triple the cost.
+4. **I found no primary source for present-day LPDDR4.** A design decision needs the original figures from a Micron power-calculation note (such as TN-53-01) or the JEDEC specification.
+5. **I found no absolute value for a 1 KB flip-flop buffer.** The 1.3 pJ above is my interpolation and has weak support.
+6. **Horowitz's 64-bit cache and DRAM figures are from memory.** I could not read the original figure. The EIE citation (5 pJ for 32 bits from 32 KB SRAM, 640 pJ for DRAM) and Pedram table (8 pJ for 16 bits from 8 KB) in this document are on the same scale, supporting the direction of the comparison.
 
-## 5. 못 찾은 것
-- OpenRAM과 CACTI가 FreePDK45에서 내는 SRAM 읽기 에너지(도구를 못 돌렸다).
-- 래치 기반 메모리의 45 nm 절대값, 1 KB 안팎 버퍼의 절대 에너지.
-- 지금 LPDDR4/5의 비트당 에너지의 1차 출처.
-- Horowitz 표 원문 그림(캐시 크기별 에너지).
+## 5. Values not found
+- Read energy for FreePDK45 SRAM from OpenRAM and CACTI (the tools had not run in the initial pass).
+- Absolute 45 nm energy for latch-based memory and buffers around 1 KB.
+- Primary per-bit energy source for current LPDDR4/5.
+- Horowitz's original figure for energy by cache size.
 
-## 6. CACTI로 낸 추정 (사용자가 허가해 돌림, 2026-11-29)
+## 6. CACTI estimates (run with user authorization, 2026-11-29)
 
-**도구**: [HewlettPackard/cacti](https://github.com/HewlettPackard/cacti)를 WSL(`~/bl/cacti`)에 받아 `make`로 빌드해 `-infile`로 돌렸다. **설정**: 기술 노드 0.045 µm, 순수 RAM("ram", 태그 없음), 연관도 1, 읽기·쓰기 포트 1개, 셀과 주변 회로 모두 `itrs-hp`, 온도 360 K, 최적화 ED²(CACTI 기본), 단일 뱅크. **출력 폭을 8, 64, 256비트**로 바꿔 읽기 한 번의 동적 에너지를 얻었다. **표시: 도구로 낸 추정**(회로 모형, 실리콘이 아니다). 누설 전력은 넣지 않았다. 읽기 폭의 비트를 모두 쓴다고 가정한다.
+**Tool:** Built [HewlettPackard/cacti](https://github.com/HewlettPackard/cacti) from `~/bl/cacti` in WSL using `make` and ran it with `-infile`. **Configuration:** 0.045 µm, pure RAM (“ram,” no tags), associativity 1, one read/write port, `itrs-hp` cells and peripherals, 360 K, ED² optimization (CACTI default), one bank. Set the **output width to 8, 64, and 256 bits** and report dynamic energy per read. **Label: tool estimate** (circuit model, without a silicon measurement). Leakage is excluded. Assume every bit of a read is used.
 
-| 크기 | 읽기 8비트 | 읽기 64비트 | 읽기 256비트 | 바이트당(8 / 64 / 256비트) | 면적(데이터 배열, mm²) |
+| Capacity | 8-bit read | 64-bit read | 256-bit read | Per byte (8 / 64 / 256 bits) | Area (data array, mm²) |
 |---|---|---|---|---|---|
-| 1 KB | 1.07 pJ | 1.61 pJ | 8.31 pJ | 1.07 / 0.20 / 0.26 pJ/B | 0.004~0.013 |
-| 4 KB | 2.50 pJ | 3.32 pJ | 9.40 pJ | 2.50 / 0.41 / 0.29 | 0.015~0.022 |
-| **8 KB** | 4.69 pJ | 6.05 pJ | **10.7 pJ** | 4.69 / 0.76 / **0.33** | 0.029~0.035 |
-| 16 KB | 9.02 pJ | 8.91 pJ | 13.6 pJ | 9.02 / 1.11 / 0.42 | 0.055~0.061 |
-| **64 KB** | 11.2 pJ | 21.2 pJ | **36.3 pJ** | 11.2 / 2.65 / **1.13** | 0.22~0.25 |
-| 256 KB | 16.4 pJ | 46.0 pJ | 99.8 pJ | 16.4 / 5.75 / 3.1 | 0.9~1.0 |
-| 1 MB | 27.1 pJ | 77.2 pJ | 207.7 pJ | 27.1 / 9.65 / 6.5 | 3.6~4.2 |
-| 4 MB | 65.7 pJ | 139.5 pJ | 440 pJ | 65.7 / 17.4 / 13.8 | 13.7~15.0 |
+| 1 KB | 1.07 pJ | 1.61 pJ | 8.31 pJ | 1.07 / 0.20 / 0.26 pJ/B | 0.004–0.013 |
+| 4 KB | 2.50 pJ | 3.32 pJ | 9.40 pJ | 2.50 / 0.41 / 0.29 | 0.015–0.022 |
+| **8 KB** | 4.69 pJ | 6.05 pJ | **10.7 pJ** | 4.69 / 0.76 / **0.33** | 0.029–0.035 |
+| 16 KB | 9.02 pJ | 8.91 pJ | 13.6 pJ | 9.02 / 1.11 / 0.42 | 0.055–0.061 |
+| **64 KB** | 11.2 pJ | 21.2 pJ | **36.3 pJ** | 11.2 / 2.65 / **1.13** | 0.22–0.25 |
+| 256 KB | 16.4 pJ | 46.0 pJ | 99.8 pJ | 16.4 / 5.75 / 3.1 | 0.9–1.0 |
+| 1 MB | 27.1 pJ | 77.2 pJ | 207.7 pJ | 27.1 / 9.65 / 6.5 | 3.6–4.2 |
+| 4 MB | 65.7 pJ | 139.5 pJ | 440 pJ | 65.7 / 17.4 / 13.8 | 13.7–15.0 |
 
-- **앞의 문헌 값과의 비교**: 8 KB SRAM에서 16비트 읽기가 Pedram 표 8 pJ, CACTI 8비트 읽기가 4.7 pJ, 64비트 읽기가 6.05 pJ로 같은 자릿수다. 64 KB는 Pedram 표 11 pJ(16비트), CACTI 64비트 읽기 21 pJ로 CACTI가 약 2배 높다. 1 MB 64비트 읽기는 CACTI 77 pJ로 Horowitz의 내 기억 값(100 pJ)에 가깝다.
-- **밀도**: CACTI 1 MB가 3.6 mm²이면 약 2.3 Mb/mm²이고 OpenRAM FreePDK45의 0.826 Mb/mm²보다 약 3배 높다(OpenRAM 쪽이 더 크게 나온다). 칩 면적 어림은 OpenRAM 쪽이 보수적이다.
-- **한계**: 단일 뱅크, ED² 최적화, 고성능 트랜지스터 가정. 저전력 셀이나 다른 최적화 목표면 값이 달라진다. 사용한 설정 파일은 `~/bl/cacti/runs/c_0.045_*.cfg`(WSL)에 있다.
+- **Earlier literature values:** For 8 KB SRAM, Pedram's 16-bit read is 8 pJ. CACTI gives 4.7 pJ at 8 bits and 6.05 pJ at 64 bits, on the same scale. At 64 KB, Pedram gives 11 pJ at 16 bits and CACTI gives 21 pJ at 64 bits, about 2× higher. CACTI's 77 pJ at 1 MB and 64 bits is close to the 100 pJ I recall from Horowitz.
+- **Density:** CACTI's 1 MB at 3.6 mm² gives about 2.3 Mb/mm², about 3× OpenRAM FreePDK45's 0.826 Mb/mm². OpenRAM gives larger areas and is the more conservative area estimate.
+- **Limits:** One bank, ED² optimization, and high-performance transistors. Low-power cells or other objectives will change the figures. The configuration files are at `~/bl/cacti/runs/c_0.045_*.cfg` (WSL).
 
-**이 값이 위 2~3절의 결론을 바꾸는 것(중요)**:
-- **넓은 폭으로 읽으면 바이트당 값이 크게 낮아진다.** 8 KB를 256비트(32바이트)씩 읽으면 **0.33 pJ/B**로 위에서 쓴 1.25 pJ/B(Horowitz 32비트 읽기 기준)의 4분의 1이다. 곱 16개가 한 사이클에 쓰는 32바이트(활성 16 + 가중치 16)를 **한 번의 256비트 읽기**로 받는 구조에서는 **MAC당 메모리 에너지 0.66 pJ**로 우리 합성 MAC(1.04 pJ)의 **0.63배**다.
-- **64 KB 이상은 곧 비싸진다.** 64 KB를 256비트씩 읽으면 1.13 pJ/B(MAC당 2.3 pJ, 연산의 2.2배), 1 MB는 6.5 pJ/B(MAC당 13 pJ)다. **가까이 둘 버퍼는 8~16 KB 안쪽**이어야 한다.
-- **재사용으로 메모리를 연산 10% 아래로**: 8 KB 256비트 읽기라면 `2 × 0.33 ÷ N ≤ 0.104`에서 **N ≥ 6.3**, 64 KB라면 N ≥ 22(우리 합성 MAC 1.04 pJ 기준). 앞에서 낸 N ≥ 24는 64 KB 쪽 값과 같고, 8 KB 넓은 읽기에서는 훨씬 완화된다.
-- **8비트 한 바이트씩 읽으면 3~10배 나빠진다**(8 KB에서 4.69 대 0.33 pJ/B). 읽기 폭을 곱 16개가 쓰는 폭에 맞추는 것이 **설계의 첫 조건**이다(위 4절의 불리한 것 3과 같은 말이다).
-- **면적**: 8 KB 한 뱅크가 약 0.03 mm²로 우리 내적 모듈(0.033 mm²)과 같은 크기다. 곱 16개당 8 KB 뱅크 하나를 두면 연산부 면적이 약 2배가 된다.
+**How these figures change sections 2–3:**
+- **Wide reads greatly lower per-byte energy.** Reading 8 KB at 256 bits (32 bytes) gives **0.33 pJ/B**, one-quarter of the 1.25 pJ/B above (Horowitz, 32-bit read). If the 32 bytes for 16 products per cycle (16 activation + 16 weight) arrive in **one 256-bit read**, **memory energy is 0.66 pJ per MAC**, or **0.63×** our 1.04 pJ synthesized MAC.
+- **Reads get expensive at 64 KB and above.** At 256 bits, 64 KB costs 1.13 pJ/B (2.3 pJ per MAC, 2.2× arithmetic). 1 MB costs 6.5 pJ/B (13 pJ per MAC). **Keep the local buffer within 8–16 KB.**
+- **Reuse to bring memory below 10% of arithmetic:** For 8 KB at 256 bits, `2 × 0.33 ÷ N ≤ 0.104` gives **N ≥ 6.3**. At 64 KB, N ≥ 22 (our synthesized MAC at 1.04 pJ). The earlier N ≥ 24 is close to the 64 KB case, while a wide 8 KB read relaxes the requirement.
+- **Reading one 8-bit byte at a time costs 3–10× more** (4.69 vs. 0.33 pJ/B at 8 KB). Matching the port to the data needed by 16 products is **the first design requirement**, as in unfavorable point 3 of section 4.
+- **Area:** One 8 KB bank is about 0.03 mm², comparable to our 0.033 mm² dot-product module. One bank per 16 products would roughly double the arithmetic block's area.
