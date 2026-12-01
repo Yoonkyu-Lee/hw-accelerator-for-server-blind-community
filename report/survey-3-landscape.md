@@ -17,7 +17,7 @@ Survey date: 2026-11-29. Labels: **published** (I read the PDF text or table), *
 
 ### 2.1 Match quality with a smaller model (public models, without retraining)
 
-Mean nDCG@10 on 8 BEIR datasets (Covid, NFCorpus, Touché, DBPedia, SciFact, Signal, News, Robust04). **I averaged** the table in [How Good are LLM-based Rerankers? (arXiv 2508.16757)](https://arxiv.org/abs/2508.16757) (reranking BM25's top 100, paper figures). BM25 scores 43.42 ([RankGPT, Table 1](https://arxiv.org/abs/2304.09542)).
+Mean nDCG@10 on 8 BEIR datasets (Covid, NFCorpus, Touché, DBPedia, SciFact, Signal, News, Robust04). **I averaged** the table in [How Good are LLM-based Rerankers? (arXiv 2508.16757)](https://arxiv.org/abs/2508.16757) (reranking BM25's top 100, published). BM25 scores 43.42 ([RankGPT, Table 1](https://arxiv.org/abs/2304.09542)).
 
 | Model | Parameters | BEIR-8 mean | Versus BM25 | Operations per pair (256 tokens, rough) | Label |
 |---|---|---|---|---|---|

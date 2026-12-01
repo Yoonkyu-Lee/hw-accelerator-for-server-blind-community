@@ -41,7 +41,7 @@ Survey date: 2026-11-29. Requested by the orchestrator under the assumption in D
 
 ## 3. Token-vector size per candidate
 
-MS MARCO v1 has 8.8M documents and 597.9M token vectors, or **about 68 per document** (PLAID table, paper figure). ColBERTv2 uses 128 dimensions.
+MS MARCO v1 has 8.8M documents and 597.9M token vectors, or **about 68 per document** (PLAID table, published). ColBERTv2 uses 128 dimensions.
 
 | Storage format | Bytes per token | Per document (68 tokens) | Source |
 |---|---|---|---|
