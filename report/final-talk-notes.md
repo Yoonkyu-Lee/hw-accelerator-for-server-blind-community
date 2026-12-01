@@ -49,3 +49,75 @@ The earlier version gave the attempts in the wrong order, calling private search
 - “What about energy?” Chip 18–28 J for 30 candidates (estimated); integrated graphics 9.9–39 J (measured, reference values). Boundaries differ, so do not claim superiority.
 - “Why 30 candidates?” This point was chosen after seeing results because it was statistically indistinguishable from 100.
 - “Compared with a same-class NPU?” We could not compare. This laptop's NPU could not run the model.
+
+## Expected questions and answers
+
+Short answers for the Q&A after the talk. Every number here was checked against the record. Labels: measured (run on our laptop), estimated (synthesis or model), published (someone else's paper).
+
+### Most likely
+
+**Is this a failed project?**
+The chip claim failed. The work did not: we measured the task's value, built and verified the circuit, and found exactly where it loses. A negative result with evidence is still a result, and it changed how we would choose a topic.
+
+**Why is the chip 19 times slower? Is it just a poor design?**
+Partly our design, partly the task. Our layer re-reads the same data for every group of output channels, about 4 GB per document pair (measured in RTL simulation, scaled). A better memory layout would help. But this task is dense matrix multiplication, which is what graphics chips and NPUs are built for. We also used a 45 nm educational library against a modern laptop chip.
+
+**Is 45 nm against a modern process a fair comparison?**
+No, and we say so. It favors the laptop. Scaling would not rescue us, though: most of our energy is memory traffic, and memory improves much less with process than logic. Published numbers give about 3x for an 8-bit multiply from 45 nm to 7 nm, but only about 1.3x for a small SRAM read.
+
+**What about energy? Slow is fine if it uses less power.**
+We could not show an energy win either. Our estimate is 18 to 28 J per search. The laptop's built-in graphics measured about 10 J above idle, or 39 J for the whole package. The boundaries differ, so we only claim "not shown to be better".
+
+**Which numbers are measured and which are estimated?**
+Laptop time and power are measured on our machine. Search quality is measured. Chip numbers are estimates: cycle counts and memory accesses come from RTL simulation, power from synthesis, memory energy from a memory model. There is no layout and no silicon.
+
+### Verification
+
+**What does "bit-exact" mean?**
+We wrote an integer reference model in Python. For the same inputs, every value the circuit produces equals the reference, bit for bit. We checked this for 13 modules and for one full layer of the real model with its real weights.
+
+**You verified one layer. Can you claim the whole model works?**
+No, and we do not. The 22 layers use the same circuit with different weights, so one layer is strong evidence, not proof. The loop over 22 layers was not built. Full-length simulation would take days. An FPGA would be the next step.
+
+**What were the two bugs the review caught?**
+A counter that was 10 bits wide but had to count to 1,152, and a testing tool that counted compile errors as caught bugs. Both were found by someone other than the author.
+
+### The workload
+
+**Plus 29 percent compared with what?**
+Compared with a normal fast search: keyword matching plus a small embedding model. We take its top 100 results and let a larger model re-read them. Quality is the standard top-10 score, nDCG@10, on 100 questions per dataset. The pass line was written before measuring.
+
+**You used four datasets. Why show two?**
+The other two improved less: plus 9 percent and plus 3 percent. Our pass line asked for at least 10 percent on two different kinds of task, and those are the two that passed. All four are in the report.
+
+**Why does a small model not work?**
+We tested eight public models. The small ones, around 20 million parameters, were worse than plain search on three of four datasets. The closest smaller model missed our pass line by 0.002, and we did not move the line.
+
+### The first two attempts
+
+**Attempt 1: is "a Raspberry Pi survived" a measurement?**
+It is a model estimate, not a measured attack. With a rule that limits unknown connections and drops a connection on its first bad proof, the model shows a Pi 5 without the chip surviving except in a narrow band of attack rates.
+
+**Attempt 1: how much of that chip was built?**
+One block in RTL: a 254-bit modular multiplier, synthesized at 45 nm. The rest of that chip was modeled.
+
+**Attempt 2: why was 2x the limit?**
+The chip covered only about 35 to 55 percent of the work for one query. Even if that part took zero time, the whole could be at most about 2.2 times faster. Our pass line was 5 times.
+
+### Looking ahead
+
+**Where do the three conditions come from? Are they general?**
+They come from our three failures, so they are lessons, not a theorem. They are consistent with what the accelerator literature shows: the task matters, general hardware is structurally poor at it, and there is no cheaper software or protocol fix.
+
+**Why would DNA reads or heart monitoring pass?**
+We have not tested them. They are candidates because the data arrives fresh from a sensor and cannot be prepared ahead of time. There is prior work with large reported gains (published, mostly estimated), but also strong objections: a low-power microcontroller already detects heart events at about 13 microwatts (published, silicon). They need the same first test.
+
+**Why did you close the fourth idea so quickly?**
+Because we measured the best processor version first. Simple code took 0.83 s per search. A hand-tuned version using vector instructions took 0.07 s (measured). Our pass line was 0.3 s, so the processor was already enough.
+
+### Answers to keep consistent
+
+- On energy, always say "not shown to be better". Never say the chip wins on energy.
+- If asked about the two datasets that are not on the slide, give the numbers (plus 9 percent, plus 3 percent) right away.
+- Questions about attempt 1 are best answered by whoever worked in that repository.
+- "Who did what" is not covered here. Decide it before the talk.
