@@ -400,7 +400,7 @@ module layer #(
             // For residual adds and GeGLU, read scales and two 64-value chunks per token, then feed one element at a time.
             U_EMUL: begin
                 cr_en <= 1'b1; cr_addr <= cba_q + 20'(k_q);
-                creq_q <= kind_q == K_GEGLU ? C_GATE : k_q == 0 ? C_MA : C_MB;
+                creq_q <= ctag_t'(kind_q == K_GEGLU ? C_GATE : k_q == 0 ? C_MA : C_MB);
                 if (kind_q == K_GEGLU || k_q == 13'd1) begin
                     sub_q <= U_EREAD; k_q <= 0; t_q <= 0; j_q <= 0; arow_q <= src_q; rbase_q <= src2_q; oaddr_q <= dst_q;
                 end else k_q <= k_q + 13'd1;
