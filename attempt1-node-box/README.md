@@ -1,38 +1,66 @@
-# Node box (node-box)
+# Attempt 1: a chip for the always-on home node box
 
-The first attempt, made before this repository: an always-on home node box does the operator's work for an operator-free community, and a 45 nm chip makes that work cheap. Only its multiplier was built as RTL; it is kept here so the RTL can be simulated against a golden model.
+**In one line:** we designed a chip that verifies anonymous proofs and encodes text for a home box that replaces a community's server, and found that a connection rule on an ordinary Raspberry Pi 5 does most of the chip's job.
 
-- **Origin:** repository `asu-eee-598-ahsml-fa26-notes`, folder `project/`, commit `adb977d`. Copied byte-exact: `chip/rtl/mont_mul_pipe.sv`, `run_syn.csh`, `syn_pipe.tcl`, `results/chip/cp9_synth.json`, `cp10_synth.json` (all now in `rtl/`). Rewritten for this repository: the golden model (from `gen_vectors.py`) and the testbench (from `tb_mont_mul_pipe.sv`).
-- **Question:** a chip for the node box with a proof-verification unit (254-bit Montgomery multipliers and adders) and a transformer encoder for search embeddings.
-- **Verdict:** closed. On an ordinary day the box needs no chip, and the spam flood that justified the verification unit is mostly absorbed by a connection policy on a Pi 5 without the unit. See "Verdict inputs".
+This attempt was carried out in another repository (`asu-eee-598-ahsml-fa26-notes`, folder `project/`, commit `adb977d`; research log entries are called CP0–CP40 below). Only its RTL, the multiplier, is copied here so it can be simulated against a reference model. Everything else stays in the source repository.
 
-## Verdict inputs (source journal CP numbers)
+## Introduction
 
-- Ingesting one post on a laptop CPU is almost all text encoding: encoder about 98 %, verify and decrypt about 0.5 % (measured, CP1).
-- A laptop NPU already meets the backlog goal: 8 h of posts in 45 min, from 174 min (measured, CP4, CP5).
-- The chip was justified by a spam flood: about 12,000 proofs/s to verify at 100 Mbps of 1 KB messages, 24-181 W on CPUs (estimated, CP6). Those numbers assume no limit on new connections.
-- With a connection policy (known neighbours first, a cap on unknown connections, cut on the first invalid proof), a Pi 5 without the verification unit keeps every service rule unless an attacker hits at least 90 % of a newcomer's candidate boxes with about 3x10^4 connection attempts/s each. At 10^5/s the handshakes alone overload the host with or without the chip. The unit's remaining job: an admitted unknown connection costs the host 0.57 ms instead of 4.9 ms, so the cap can be about 8x higher (estimated, model, not measured; CP35). The band depends on the unmeasured cost of refusing a connection (assumed 2-50 us).
+A server-blind community has no operator: no server can read the posts, and nobody has privileged access. Search, feeds, spam filtering and identity checks still have to work, so each member keeps an always-on **node box** at home (like a router or a NAS) that does the operator's job. When a message arrives, the box checks that it is real (a signature and an anonymous membership proof with a rate limit), decrypts it, encodes the text with a transformer for semantic search, and adds it to a local index. The proposal was to measure this pipeline, find the heaviest stage, and build hardware for it, in a 45 nm process.
 
-## Workload and chip work
+## Why we tried this
 
-- Workload: verify each received message's anonymous membership proof (Groth16 over BN254) and encode its text for search. The chip's work is the box's received traffic: each valid message is verified and encoded once per box (estimated, model counted; CP29, CP30).
-- RTL exists only for the multiplier: `mont_mul_pipe`, word-serial CIOS, y = a * b * 2^-256 mod P, golden function `model/montgomery.py` `mont_mul`. The rest of the verification unit and the encoder are models in the source repository.
-- The multiplier at W = 64, S = 1 (the chosen configuration): 0.28 mm^2 (283,293 um^2), longest path 3.33 ns (about 300 MHz), 129 mW, 1.76 nJ per multiply, 4 cycles per multiply when streamed (measured, synthesis: Design Compiler V-2023.12-SP5-1 `compile_ultra`, FreePDK45 OSU gscl45nm, power from SAIF of the timed VCS run, no placement or routing; numbers transcribed from the report screens into `rtl/cp10_synth.json`). Energy per multiply is power x 4 cycles x 3.4 ns (rough from measured).
-- Interleaving S = 2-4 independent multiplications raised the clock only 1.20-1.22x with retiming (measured, synthesis, `rtl/cp10_synth.json`), below the 1.5x rule written before the run, so S = 1 was kept (CP10).
-- In this repository: Icarus Verilog runs 1,000 golden vectors through both S = 1 and the source default S = 3. Streamed cycles per multiply are 4.00 at S = 1 and 4.01 at S = 3; first-result latency is 5 and 13 cycles (measured, simulation, `python tools/check.py node-box rtl`).
-- The source model built a verification unit of 6 multipliers and 6 adders (2.12 mm^2) and a chip of 10.3 mm^2 with a 16 x 16 FP16 encoder and 2 MB SRAM (estimated, CP14, CP34).
+- **The ordinary day did not need a chip.** On a laptop CPU, ingesting a post is almost all text encoding: the encoder is about 98% and verification plus decryption about 0.5% (measured, CP1). A laptop NPU already met the backlog goal, 8 hours of posts in 45 minutes instead of 174 (measured, CP4–CP5).
+- **The case moved to a spam flood.** Every message carries a zero-knowledge proof (Groth16 over BN254) that must be checked before the message is accepted. An attacker filling a 100 Mbps link with 1 KB messages makes the box check about 12,000 proofs per second, which would take 24–181 W of CPU (estimated, CP6). Edge AI accelerators (Hailo, Coral, Jetson NPU, RK3588) have 8- and 16-bit MAC arrays and no 254-bit modular arithmetic (published, CP6 survey).
+- So the chip got two parts: a **verification unit** built from 254-bit Montgomery multipliers, and a small **encoder** for text and images.
 
-## Not imported (in the source repository)
+## What we built
 
-- The node box demo (real crypto, embeddings, search, sync, web UI), the community and sync simulators, the model checker, and the Timeloop/Accelergy encoder models.
-- The source testbench `tb_mont_mul_pipe.sv` and `gen_vectors.py`. `rtl/run_syn.csh` still names them and `$CP9_ENV`; rerunning synthesis needs the source repository.
+| Part | Result | Label |
+|---|---|---|
+| Montgomery multiplier `mont_mul_pipe` (RTL, this folder) | 0.28 mm², longest path 3.33 ns (about 300 MHz), 1.76 nJ per multiply, 4 cycles per multiply when streamed | measured (Design Compiler, FreePDK45, no placement or routing; transcribed from report screens) |
+| Interleaving 2–4 multiplications on one datapath | clock only 1.20–1.22× higher, below the 1.5× rule written before the run, so the simple version was kept | measured (synthesis, CP10) |
+| Verification unit | 6 multipliers + 6 adders, 2.12 mm², at least 13,429 proofs/s in the worst flood of invalid proofs | estimated (cycle model replaying BN254 field operations, CP11–CP14) |
+| Whole chip | 10.3 mm² with a 16 × 16 FP16 encoder and 2 MB SRAM; 16.6 mW on an ordinary day, 0.99 W in a flood | estimated (Timeloop/Accelergy and the cycle model, CP34) |
+| Protocol and node-box software | Boxes sync by set reconciliation; 0 safety violations across random runs, directed scenes, small-scope exhaustive search and fault tests on real box processes | estimated (model) and measured (real boxes); in the source repository |
 
-## Accepted intrinsic features (left as in the synthesized source)
+## The doubts
 
-- `mont_mul_pipe.sv` breaks this repository's RTL rules: asynchronous active-low `rst_n`, parameters W, S, TAGW instead of fixed constants, a valid/ready input with tags instead of start/done, registers without `_q`/`_d`. Changing it would detach it from the synthesis numbers.
-- Icarus prints a "constant selects in always_* processes" note for this module; the gate ignores that note only (`tools/check.py` `SENSITIVITY_NOTE`).
-- Synthesis numbers were transcribed from report screens, not copied as files.
+On 2026-11-18 an outside review challenged the chip's premises, and we checked each claim against our own log before running anything new. What we had to admit:
 
-## Added mechanisms
+- **The verification unit stood on an untested premise:** that the network layer cannot stop a flood of invalid proofs. We had modelled one rule (cut a connection after 10 invalid proofs, limit new connections per IP address), but we had rejected a box-wide cap on unknown connections in one sentence ("it blocks new users from joining") without measuring it. The hardware had been measured with models; the protocol alternative had been dismissed in words.
+- **An honest box relays a message only after verifying it**, so a single invalid proof already proves that the connection is malicious. Cutting it on the first invalid proof is free.
+- **Per-IP limits mean little under IPv6**, which points again to a box-wide cap.
+- **The encoder's size stood on a threshold with no user behind it.** "Text must be FP16" came from Recall@10 ≥ 0.95, which was a comparison rule, not a user need, and it grew the encoder from 8 × 8 to 16 × 16.
+- **What really breaks such a community is spam with valid proofs** (bots that own identities), and no chip fixes that.
 
-None.
+From then on our checklist required that alternatives be measured the same way: a hardware claim counts only after the algorithm and protocol have been squeezed, and only after a measured duel against the protocol alternative.
+
+## The result, and why it is negative
+
+We ran that duel (CP35): the same Pi 5-class box, the same attacker, the same connection policy (known neighbours first, a cap on unknown connections, cut on the first invalid proof). The only difference was where proofs are verified, on the CPU or on the verification unit.
+
+- With the policy, a Pi 5 **without** the unit keeps every service rule unless an attacker hits at least 90% of a newcomer's candidate boxes with about 3 × 10⁴ connection attempts per second each (estimated, model).
+- At 10⁵ attempts per second the connection handshakes alone overload the host, **with or without** the chip, because the chip does not accelerate handshakes (estimated, model).
+- What is left for the unit: an admitted unknown connection costs the host 0.57 ms instead of 4.9 ms, so the cap can be about 8× higher (estimated, model). The band depends on the unmeasured cost of refusing a connection (assumed 2–50 µs).
+
+This is a model, not a measured attack. Still, it removed the reason for the chip: **a cheaper way around the problem existed**, a protocol rule. The chip was accelerating work that the protocol could simply refuse to do. That pattern, accelerating computation the protocol can eliminate, is what we tried to avoid in attempts 2 and 3.
+
+## Run it
+
+```
+python tools/check.py attempt1-node-box model    # reference model tests
+python tools/check.py attempt1-node-box rtl      # 1,000 vectors through the multiplier at S = 1 and S = 3
+```
+
+The testbench prints 4.00 cycles per multiply at S = 1 (the synthesized configuration) and 4.01 at S = 3, with first results after 5 and 13 cycles (measured, simulation), matching the source records.
+
+| File | What |
+|---|---|
+| `model/montgomery.py` | Reference: `mont_mul(a, b) = a · b · 2⁻²⁵⁶ mod p` over the BN254 base field |
+| `model/params.py` | p, R = 2²⁵⁶ and the chip constant |
+| `rtl/mont_mul_pipe.sv` | The multiplier, byte-identical to the synthesized source |
+| `rtl/mont_mul_pipe_tb.sv`, `_vec.py` | Testbench and golden-vector generator (rewritten for this repository) |
+| `rtl/run_syn.csh`, `syn_pipe.tcl`, `cp9_synth.json`, `cp10_synth.json` | Synthesis scripts and recorded results from the school's Design Compiler setup; rerunning them needs the source repository |
+
+Notes: the multiplier keeps the source's style (asynchronous `rst_n`, parameters, valid/ready) because changing it would detach it from the synthesis numbers. Icarus prints a "constant selects in always_* processes" notice for it, which the gate ignores; results are unaffected.

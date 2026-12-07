@@ -1,59 +1,66 @@
-# Discovery powered by computation (dig)
+# Attempt 3: deep reading, a chip that re-reads search results with a transformer
 
-My device directly and deeply reads original sources against my criteria, finding things no one else selected for me. More computation extracts more from the same information. This is information resolution. A chip inside a handheld device increases that resolution.
+**In one line:** re-ranking search results with a 22-layer text encoder really finds better answers (+29% and +35% top-10 quality, measured), and we built the encoder in RTL bit-exact down to one full layer, but the laptop's integrated graphics does the job about 19× faster and the chip is not shown to be better on energy, because memory traffic, not arithmetic, dominates.
 
-- **Branch point:** three failures on the same topic (`DECISIONS.md` 1–57), two discussions with Astra (58–63), and the first gate of the closed `encounter` branch (64–67). The user chose “computation-powered information discovery” and revised assignment `TASK.md` for the second attempt (68). Unlike preceding branches, anonymity is no longer a goal.
-- **Verdict:** the workload held, but the chip claim did not (2026-11-30, `DECISIONS.md` 128). Measurement established that deeper reading finds more; the first gate passed. Twelve chip modules and one layer match the golden model bit for bit, but the chip misses the prewritten expected specification of 100 pairs/s at 2 W (about 1.8 pairs/s, estimated), is slower than laptop integrated graphics, and cannot be claimed better on energy. Memory is the bottleneck. Numbers: `report/attempt3-deep-reading-report.md`. Revisit if a design with revised tiling order for on-chip activation reuse and revised lane count has bottom-up estimated energy clearly below the incremental energy of integrated graphics.
+## Introduction
 
-## What is protected
+Attempts 1 and 2 failed in the same way. Without a server, work is spread across people, and one person's share is small, so it fits on an ordinary processor; a dedicated chip pays off where work concentrates. After a round of theory discussions we dropped anonymity as a goal and kept only one property: **what you search for and read never leaves your device.**
 
-- What I search for, what I read, and my criteria never leave my device. This follows structurally from on-device discovery. Do not optimize by outsourcing discovery to another device or server.
-- Better hardware does not confer a greater voice. It only extracts more from the same information. Reading and writing require no accelerator.
-- Discoveries include the source locations. Inventing things that are absent is an error, not a feature.
+The new topic was computation-powered discovery on a handheld device. A search engine shows, shallowly, what its operator selected. Instead, your own device reads original sources deeply, against your own criteria: it takes the top 100 results of a cheap search and re-reads each one together with the query using a cross-encoder (a re-ranker). More computation should extract more from the same information. The target was a tablet-class device with about 2 W for the accelerator (assumed).
 
-## Accepted intrinsic features
+## Why we tried this
 
-- Different specifications extract different amounts from the same sources. This is the goal.
-- A small on-device model reads an individual item less well than a large server model, but reads many, against my criteria, without a limit. Measure and report which finds more.
-- Sources are limited to what has been stored on the device. Unstored material cannot be discovered.
-- Anonymity is not protected.
+- **A smaller first test had failed, and taught us how to test.** A branch that matched related records twice broke its own measuring instrument: once cheap retrieval was already at the ceiling, once at the floor. So this time we first checked that cheap retrieval was neither at ceiling nor floor on seven datasets (measured), and wrote the pass line before seeing any deep-reading result.
+- **The first gate passed** (measured, Core Ultra 9 185H laptop, 100 queries per dataset, nDCG@10, inputs truncated at 256 tokens):
 
-## Target device and expected specification
+| Dataset | Relationship | Cheap retrieval | Re-ranked by medium model | Change |
+|---|---|---|---|---|
+| fiqa | question and answer | 0.343 | 0.441 | +28.7% |
+| arguana | claim and counterargument | 0.454 | 0.613 | +34.9% |
+| webmasters | find the same question | 0.415 | 0.452 | +8.9% |
+| scifact | evidence for a claim | 0.738 | 0.761 | +3.0% |
 
-- Target a tablet-class device: it suits reading and researching long documents and has more power headroom than a smartphone, making resolution differences easier to show.
-- Write numerical power budget and expected depth, how many candidates are deeply read in how long, after measuring workload components. Compare a general-purpose processor and neural device currently in the same class.
-- A desktop graphics device accomplishing it is evidence for the target specification, not a refutation.
+- The line was +10% on two datasets with different relationships; fiqa and arguana passed with 95% intervals above zero. The value comes from **reading with a large enough model**: the small 20-million-parameter model was worse than cheap retrieval on three datasets. So the chip had to run the medium model, `Alibaba-NLP/gte-reranker-modernbert-base` (about 150 million parameters, 22 layers). It is a text encoder, not a generative language model.
 
-## Workload and chip work
+## What we built
 
-- Split the workload into four: embedding text, scanning an index, deeply reading a query and document together, and reading with a small language model. Do not choose chip work before measuring what consumes time and power.
-- Earlier estimate (closed `encounter`): deep reading takes 21–45 ms per pair on a laptop processor (measured).
+- **Integer reference model** of the medium model with 8-bit weights. A per-token shift brings 84% of multiplications back to 8 × 8 (rough) while passing all three quality lines (measured): rank correlation 0.981, top-10 overlap 8.75 of 10, nDCG@10 0.397 against 0.403.
+- **RTL, 13 modules**: `linear`, `dyn_shift`, `requantize`, `round_div`, `layer_norm`, `isqrt`, `rotary`, `interp`, `geglu`, `weighted_values`, `residual`, `mean_pool`, and the layer controller `layer`. Every module matches the reference bit for bit, and one full ModernBERT layer with the real weights of gte layer 1 (16 tokens, width 768, 12 heads) matches it too (measured, Icarus simulation). 64 deliberate mutations across twelve modules were all caught by the tests (measured).
+- **Synthesis** of the modules with Design Compiler and FreePDK45, and a bottom-up energy estimate built from measured cycles and memory accesses (`emu/`).
 
-## Gates (in order, before the chip)
+## The doubts
 
-1. **Does deeper reading find more?** Check the instrument first: data where cheap retrieval is neither at ceiling nor floor. At least two datasets and two relationship types. Record pass lines in the working notes after checking the instrument and before results.
-2. **What consumes time and power?** Measure workload parts and write numerical target-device specifications.
-3. **Chip.** Golden model, bit-exact RTL, synthesis. Compare same-class devices at the same boundary.
-4. **Resolution map.** How do outcomes at the same power and wait differ across three source sizes and at least three device classes? Do not omit cells unfavorable to the chip.
+- **Prior work was unfavorable from the start.** Gains from re-ranking more candidates usually saturate, and a current phone NPU reads one small-model pair in about 1 ms (rough conversion from a manufacturer's figures). At 0.3 pJ per multiply-add, 2 W allows only about 290 pairs per second for a large model even before memory (rough).
+- **Every "distinctive structure" we proposed disappeared.** Dropping weak candidates at intermediate layers kept only 6.6 of the true top 10 (measured; the line was 9). Reusing query-side work saves at most 0.24%. Removing padding is a software fix (2% by sorting by length). We removed the claim that the chip has a unique structure.
+- **A same-class device was already ahead on energy.** A three-year-old phone NPU runs a 66-million-parameter model on 128 tokens for 0.7–1.6 mJ (published), below our early chip estimate. Our 45 nm library cannot be compared directly with a 3–5 nm phone chip, and memory improves far less with process than logic does.
+- **An independent review rejected our "2.0–7.8× less energy" figure**, because postprocessing energy, clock tree, wiring and control were missing and memory was a ratio rather than a count of accesses. Counting honestly made each estimate worse:
 
-## First-gate results (measured: Core Ultra 9 185H, 100 queries each, source `work/measurements/dig/2026-11-29-first-gate/`)
+| Estimate | Per query (30 candidates) |
+|---|---|
+| First (ideal memory mapping, 0 W host) | 0.65–0.86 s (rough) |
+| Second (real activity, memory ratio) | 2.55 s, 4.6–5.0 J (estimated) |
+| Third (bottom-up: measured RTL cycles and bytes) | 36.6 s, 73 J (estimated) |
+| One design revision (on-chip memory, clock gating assumed) | 16–17 s, 18–28 J (estimated) |
 
-Pass lines and verdict configuration were written in the working notes before seeing deep-method results (`DECISIONS.md` 78). Quality is nDCG@10. Inputs were truncated at 256 tokens.
+## The result, and why it is negative
 
-| Dataset | Relationship | Cheap retrieval | Small model, 100 | Medium model, 100 | Medium vs. cheap | Medium vs. small |
-|---|---|---|---|---|---|---|
-| fiqa | Question and answer | 0.343 | 0.326 | 0.441 | +28.7% | +0.114 |
-| webmasters | Find same question | 0.415 | 0.373 | 0.452 | +8.9% | +0.079 |
-| scifact | Evidence for a claim | 0.738 | 0.695 | 0.761 | +3.0% | +0.066 |
-| arguana | Claim and counterargument | 0.454 | 0.472 | 0.613 | +34.9% | +0.141 |
+- The pass line written in advance was 100 pairs per second at 2 W. The revised design reaches 1.8–1.9 pairs per second (estimated).
+- For one 30-candidate query the chip needs 16–17 s and 18–28 J (estimated). The same laptop does it in 0.86 s and 9.9 J incremental (39.4 J package) on its integrated graphics, and in 4.2 s on all processor cores (measured, reference). **The chip is about 19× slower and is not shown to be better on energy.**
+- The cause is memory. Arithmetic is 44 mJ per pair, but moving data to and from DRAM costs 234–522 mJ, 5–12× the arithmetic (estimated), because the current design re-reads the same activations for each batch of output channels, 4.13 GB per pair.
+- In terms of our three conditions, the task clearly matters, but **ordinary chips are not bad at it**: a transformer is dense matrix multiplication, exactly what graphics and NPUs are built for.
 
-- **Passed.** (a) On two datasets, fiqa and arguana with different relationships, the medium model is at least 10% higher relative to cheap retrieval and the 95% interval exceeds zero. (b) The medium model exceeds the small model with the interval above zero on all four.
-- **The small 20-million-parameter model is worse than cheap retrieval on three datasets.** Value comes from reading with a sufficiently large model, not deep reading itself. The chip must read the medium model (150 million parameters, 22 layers).
-- The medium model improved as candidates increased from 10 to 100 (fiqa 0.384 → 0.428 → 0.441, arguana 0.565 → 0.583 → 0.613). The small model declined with more candidates.
-- The medium model improved most on arguana, known to be unfavorable, contrary to earlier reports. Queries are long text; 96% were truncated at 256 tokens in this measurement.
-- The large 570-million-parameter model was measured on only 30 queries and was no better than the medium model (fiqa, 30 candidates: 0.373 versus 0.384).
-- Medium-model pair time on processor during the experiment was 28–38 ms (reference values measured concurrently with other work).
+Clock gating in the revision did not take effect in synthesis (estimated, Design Compiler), so 18–28 J holds only if it works. Only one of 22 layers was simulated; the loop over all layers was not built.
 
-## Added mechanisms
+## Follow-up: a selection chip, closed in half a day
 
-- **Per-token shifting** (`DECISIONS.md` 122): shift projection inputs 0–9 positions based on each token's maximum to reduce them to 8 bits, then shift back after the dot product. Prevents the medium model collapsing with 8-bit activations, which otherwise makes 95% of multiplications 16×8. This returns 84% of multiplications to 8×8 (rough; quality passed three pass lines, measured). No extra multiplier.
+Token vectors stored at ingest time scored higher than 100 deep reads on three of four datasets (measured), so we asked whether a chip that scans those vectors and picks the top 10 (the proposal's streaming top-k candidate) was worth it. Measured before any circuit: simple processor code took 0.83 s per query over 100,000 documents, but a hand-written vector kernel took 0.068–0.081 s and 1.5–2.6 J incremental (measured), under the 0.3 s and 3 J lines written in advance. Storage, not arithmetic, was the bottleneck. We closed it without RTL. Judged from the first untuned code, we would have claimed a win. The baseline code is kept in [archive/ideas/sift](../archive/ideas/sift/).
+
+## Run it
+
+```
+python tools/check.py attempt3-deep-reading rtl     # 13 RTL modules and one full layer against the reference
+python tools/check.py attempt3-deep-reading model   # integer reference model tests
+python tools/check.py attempt3-deep-reading emu     # cost and sizing models
+```
+
+The full report with every number is in [archive/reports/attempt3-deep-reading-report.md](../archive/reports/attempt3-deep-reading-report.md); literature notes for this attempt are `archive/surveys/survey-3-*` to `survey-5-*`.
