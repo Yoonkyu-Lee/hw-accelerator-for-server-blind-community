@@ -28,7 +28,7 @@ The method lesson: measure the best-tuned ordinary-device version and count the 
 
 ## Run the demos
 
-Requirements: Python 3.8+ (standard library only), Icarus Verilog 12 or newer (`iverilog`, `vvp` on PATH). Rust (`cargo`) only for attempt 2's processor baseline.
+Requirements: Python 3.10 or newer (standard library only), Icarus Verilog (`iverilog`, `vvp` on PATH; tested with 14.0 devel, written for 12 or newer). Rust (`cargo`) only for attempt 2's processor baseline. The full run takes about 12 minutes (measured, this laptop), almost all of it attempt 3's full-layer simulation.
 
 ```
 python tools/check.py                                   # everything: layout, reference models, RTL simulations, baselines

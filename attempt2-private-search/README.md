@@ -47,6 +47,13 @@ The pass line, written before measuring, was 5× faster than all processor cores
 
 **Verdict:** the protocol held and the chip was built exactly, but the claim that a chip is needed missed the line, and we did not move the line. The chip accelerated only part of the job, and a method that spends bandwidth instead of computation, or simply fetching everything, wins wherever the network is not the bottleneck. In terms of our three conditions, the task did not clearly matter enough: private search that returns a quarter of the right answers is not a number that sells a chip.
 
+## Measured inputs used by `emu/`
+
+The cost tables in `emu/map_costs.py` and `emu/town_costs.py` read these (Core Ultra 9 185H laptop):
+
+- One retrieval from a 1 GiB library on one core, by stage: query expansion 0.50 s (independent of library size), multiply-and-add 2.23 s, folding 1.19 s, packing 0.004 s (measured, separately timed stages).
+- Transform plus multiply-and-add on the laptop's Intel Arc integrated graphics, from upload to downloading the accumulated result: about 2.6 GiB/s of original data (measured, pyopencl, checked against the reference at small sizes; excludes folding, query expansion and storage reads).
+
 ## Run it
 
 ```
