@@ -1,7 +1,7 @@
 """Run each idea branch's tests and check layout and isolation.
 
 Usage: python tools/check.py [idea names...] [layout|model|emu|rtl|bench...]
-       With no arguments, run every part of every idea branch.
+       With no idea names, run every active idea branch. An archived branch runs only when named.
 """
 import os
 import subprocess
@@ -18,6 +18,9 @@ INTENT = "INTENT.md"
 # Catch-all files and directories do not represent concepts.
 CATCHALL = {"common", "utils", "util", "helpers", "shared", "misc", "lib"}
 CODE = {".py", ".sv", ".svh", ".v", ".rs", ".toml", ".c", ".h"}
+# Icarus cannot narrow an always_* sensitivity to a constant part-select, so the process wakes on every bit.
+# Results do not change. The archived node-box multiplier, kept byte-exact to its synthesized source, prints it.
+SENSITIVITY_NOTE = "sorry: constant selects in always_* processes are not fully supported"
 # An idea branch name next to a separator counts as a path.
 SEPS = ("/", chr(92))
 
@@ -31,7 +34,7 @@ def ideas():
 
 
 def archived():
-    """Frozen idea branches. Check layout and isolation only."""
+    """Frozen idea branches. Layout and isolation always; tests only when named on the command line."""
     return sorted(p for p in ARCHIVE.iterdir() if p.is_dir()) if ARCHIVE.exists() else []
 
 
@@ -114,7 +117,8 @@ def rtl(idea):
         # Synthesizable modules omit timescales. Suppress only that warning and fail on the rest.
         c = subprocess.run(["iverilog", "-g2012", "-Wall", "-Wno-timescale", "-s", tb.stem,
                             "-o", f"{name}.vvp", *design, str(tb)], cwd=cwd, capture_output=True, text=True)
-        if c.returncode or c.stdout.strip() or c.stderr.strip():
+        noise = [line for line in (c.stdout + c.stderr).splitlines() if line.strip() and SENSITIVITY_NOTE not in line]
+        if c.returncode or noise:
             bad.append(f"{name}: compilation error or warning\n{c.stdout}{c.stderr}")
             continue
         s = subprocess.run(["vvp", "-N", f"{name}.vvp"], cwd=cwd, capture_output=True, text=True)
@@ -145,11 +149,13 @@ def report(label, bad):
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     by_name = {i.name: i for i in ideas()}
+    # Archived and active branch names do not collide, so one name lookup serves both.
+    named = {**{i.name: i for i in archived()}, **by_name}
     args = sys.argv[1:]
-    unknown = [a for a in args if a not in by_name and a not in PARTS and a != "layout"]
+    unknown = [a for a in args if a not in named and a not in PARTS and a != "layout"]
     if unknown:
         sys.exit(f"unknown arguments: {unknown}. ideas: {list(by_name)}. parts: layout {list(PARTS)}")
-    chosen_ideas = [by_name[a] for a in args if a in by_name] or list(by_name.values())
+    chosen_ideas = [named[a] for a in args if a in named] or list(by_name.values())
     chosen_parts = [a for a in args if a in PARTS] or list(PARTS)
     only_layout = "layout" in args and not any(a in PARTS for a in args)
 
