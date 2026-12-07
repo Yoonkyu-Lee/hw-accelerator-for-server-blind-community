@@ -1,6 +1,6 @@
-# Use Design Compiler to synthesize one idea branch's rtl/*.sv (excluding testbenches) with a clock constraint. Save raw area, timing, power, and QoR reports.
+# Use Design Compiler to synthesize one attempt's rtl/*.sv (excluding testbenches) with a clock constraint. Save raw area, timing, power, and QoR reports.
 # Run from the repository root in a shell with the Synopsys environment and license configured:
-#   IDEA=blind-shelf TOP=reduce_q LIB_DB=<.db path> PERIOD=4 OUT=<report directory> COMMIT=$(git rev-parse --short HEAD) \
+#   IDEA=attempt2-private-search TOP=reduce_q LIB_DB=<.db path> PERIOD=4 OUT=<report directory> COMMIT=$(git rev-parse --short HEAD) \
 #     dc_shell -f tools/dc_synth.tcl
 # Optional PARAMS passes parameters to the top module, for example PARAMS=AW=8, to select among configurations.
 # Outputs: OUT/{area,timing,power,qor}.rpt and OUT/meta.txt (tool version, library, commit, period, module, and command).
@@ -19,7 +19,7 @@ set target_library [list $db]
 set link_library   [list * $db]
 
 set files {}
-foreach f [lsort [glob [file join $root ideas $idea rtl *.sv]]] {
+foreach f [lsort [glob [file join $root $idea rtl *.sv]]] {
     if {![string match *_tb.sv $f]} { lappend files $f }
 }
 analyze -format sverilog $files

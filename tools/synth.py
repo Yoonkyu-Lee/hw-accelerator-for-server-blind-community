@@ -1,7 +1,7 @@
-"""Use Yosys to synthesize an idea branch's rtl/*.sv up to its top module, excluding testbenches. Save raw area, cell count, and critical path reports.
+"""Use Yosys to synthesize an attempt's rtl/*.sv up to its top module, excluding testbenches. Save raw area, cell count, and critical path reports.
 
-Usage on Linux with Yosys: python3 tools/synth.py <idea> <top module> [--lib <liberty>] [--timeout <seconds>]
-Outputs in work/측정/<idea>/<date>-합성-<module>/: yosys.ys (commands), yosys.log (raw output), stat.txt, and meta.txt.
+Usage on Linux with Yosys: python3 tools/synth.py <attempt> <top module> [--lib <liberty>] [--timeout <seconds>]
+Outputs in work/measurements/<attempt>/<date>-synthesis-<module>/: yosys.ys (commands), yosys.log (raw output), stat.txt, and meta.txt.
 ABC stime reports the critical path for combinational logic between registers and at I/O, excluding routing and I/O delay.
 """
 import argparse
@@ -36,11 +36,11 @@ def main():
     ap.add_argument("--lib", default=str(DEFAULT_LIB))
     ap.add_argument("--timeout", type=int, default=600)
     args = ap.parse_args()
-    rtl = ROOT / "ideas" / args.idea / "rtl"
+    rtl = ROOT / args.idea / "rtl"
     files = sorted(p for p in rtl.glob("*.sv") if not p.stem.endswith("_tb"))
     if not files:
         sys.exit(f"{rtl}: no .sv files to synthesize")
-    out = ROOT / "work" / "측정" / args.idea / f"{datetime.date.today()}-합성-{args.top}"
+    out = ROOT / "work" / "measurements" / args.idea / f"{datetime.date.today()}-synthesis-{args.top}"
     out.mkdir(parents=True, exist_ok=True)
     (out / "yosys.ys").write_text(script(files, args.top, args.lib), encoding="utf-8")
 

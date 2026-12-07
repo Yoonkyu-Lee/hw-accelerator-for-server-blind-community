@@ -1,49 +1,37 @@
-"""Run each idea branch's tests and check layout and isolation.
+"""Run each attempt's tests and check layout, isolation, and that tracked text is English only.
 
-Usage: python tools/check.py [idea names...] [layout|model|emu|rtl|bench...]
-       With no idea names, run every active idea branch. An archived branch runs only when named.
+Usage: python tools/check.py [attempt names...] [layout|model|emu|rtl|bench...]
+       With no attempt names, run every attempt. archive/ is a frozen record: layout only, no tests.
 """
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-IDEAS = ROOT / "ideas"
+ARCHIVE = ROOT / "archive"
 SIM = ROOT / "work" / "sim"
 
-# Root documents have fixed names, including the assignment and decision record.
-ROOT_DOCS = {"README.md", "TASK.md", "DECISIONS.md"}
-INTENT = "INTENT.md"
+ROOT_FILES = {"README.md", ".gitignore"}
+ROOT_DIRS = {"tools", "archive"}
+README = "README.md"
 # Catch-all files and directories do not represent concepts.
 CATCHALL = {"common", "utils", "util", "helpers", "shared", "misc", "lib"}
 CODE = {".py", ".sv", ".svh", ".v", ".rs", ".toml", ".c", ".h"}
-# Icarus cannot narrow an always_* sensitivity to a constant part-select, so the process wakes on every bit.
-# Results do not change. The archived node-box multiplier, kept byte-exact to its synthesized source, prints it.
-SENSITIVITY_NOTE = "sorry: constant selects in always_* processes are not fully supported"
-# An idea branch name next to a separator counts as a path.
+# An attempt name next to a separator counts as a path.
 SEPS = ("/", chr(92))
+# Hangul syllables, jamo, and compatibility jamo. Tracked text is English only.
+HANGUL = re.compile("[" + chr(0xAC00) + "-" + chr(0xD7A3) + chr(0x1100) + "-" + chr(0x11FF)
+                    + chr(0x3130) + "-" + chr(0x318F) + "]")
+# Icarus cannot narrow an always_* sensitivity to a constant part-select, so the process wakes on every bit.
+# Results do not change. The attempt 1 multiplier, kept byte-exact to its synthesized source, prints it.
+SENSITIVITY_NOTE = "sorry: constant selects in always_* processes are not fully supported"
 
 
-ARCHIVE = IDEAS / "archive"
-
-
-def ideas():
-    """Active idea branches. Only these run tests."""
-    return sorted(p for p in IDEAS.iterdir() if p.is_dir() and p != ARCHIVE) if IDEAS.exists() else []
-
-
-def archived():
-    """Frozen idea branches. Layout and isolation always; tests only when named on the command line."""
-    return sorted(p for p in ARCHIVE.iterdir() if p.is_dir()) if ARCHIVE.exists() else []
-
-
-def split_idea(parts):
-    """Return (idea name, relative parts) for files inside an idea branch, or None."""
-    if parts[0] != "ideas":
-        return None
-    rest = parts[2:] if len(parts) > 1 and parts[1] == "archive" else parts[1:]
-    return (rest[0], rest[1:]) if len(rest) > 1 else None
+def attempts():
+    """Attempt folders at the root, in name order. Only these run tests."""
+    return sorted(p for p in ROOT.iterdir() if p.is_dir() and p.name.startswith("attempt"))
 
 
 def tracked_files():
@@ -53,65 +41,79 @@ def tracked_files():
     return [ROOT / name for name in out.split(chr(0)) if name and (ROOT / name).is_file()]
 
 
+def text_of(p):
+    """File text, or None for binary files (a NUL byte or not UTF-8)."""
+    data = p.read_bytes()
+    if bytes(1) in data:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
 def layout():
     bad = []
-    every = ideas() + archived()
-    names = [i.name for i in every]
+    names = [a.name for a in attempts()]
     for p in tracked_files():
         rel = p.relative_to(ROOT)
         parts = rel.parts
-        idea = split_idea(parts)
-        presentation = parts[0] == "report" and len(parts) == 2 and p.suffix.lower() not in CODE
-        if len(parts) > 1 and parts[0] != "tools" and not idea and not presentation:
-            bad.append(f"{rel}: file outside an idea folder (place it under ideas/<name>/)")
-        if (p.suffix == ".md" and not presentation and rel.as_posix() not in ROOT_DOCS
-                and not (idea and idea[1] == (INTENT,))):
-            bad.append(f"{rel}: new document (put intent in code or {INTENT}, temporary text in work/)")
+        top = parts[0]
+        if len(parts) == 1 and top not in ROOT_FILES:
+            bad.append(f"{rel}: root file (only {sorted(ROOT_FILES)})")
+        if len(parts) > 1 and top not in ROOT_DIRS and top not in names:
+            bad.append(f"{rel}: root folder (only attempt*/, {sorted(ROOT_DIRS)})")
+        if top in names and p.suffix == ".md" and parts[1:] != (README,):
+            bad.append(f"{rel}: document in an attempt (only its {README})")
+        if top == "tools" and p.suffix == ".md":
+            bad.append(f"{rel}: document in tools/")
         if CATCHALL & {part.lower() for part in rel.with_suffix("").parts}:
             bad.append(f"{rel}: catch-all name (use a concept name)")
-        if idea and idea[1][0] == "rtl" and len(idea[1]) > 2:
+        if top in names and parts[1] == "rtl" and len(parts) > 3:
             bad.append(f"{rel}: directory below rtl/ (explain the reason and update this check)")
-        # Idea branches cannot reference other branches' code paths. Copy code if needed.
-        if idea and p.suffix in CODE:
-            text = p.read_text(encoding="utf-8", errors="replace")
+        text = text_of(p)
+        if text is not None and HANGUL.search(text):
+            bad.append(f"{rel}: Korean text (tracked files are English only)")
+        # Attempts cannot reference other attempts' code paths. Copy code if needed.
+        if top in names and p.suffix in CODE and text is not None:
             for other in names:
-                if other != idea[0] and any(sep + other in text or other + sep in text for sep in SEPS):
-                    bad.append(f"{rel}: references another idea {other} (copy the code instead)")
-    for i in every:
-        if not (i / INTENT).exists():
-            bad.append(f"{i.relative_to(ROOT).as_posix()}: missing {INTENT}")
+                if other != top and any(sep + other in text or other + sep in text for sep in SEPS):
+                    bad.append(f"{rel}: references another attempt {other} (copy the code instead)")
+    for a in attempts():
+        if not (a / README).exists():
+            bad.append(f"{a.name}: missing {README}")
     return bad
 
 
-def idea_env(idea):
-    """Python files import directly from their idea branch's model/ (import params)."""
-    return {**os.environ, "PYTHONPATH": str(idea / "model"), "PYTHONUTF8": "1"}
+def attempt_env(attempt):
+    """Python files import directly from their attempt's model/ (import params)."""
+    return {**os.environ, "PYTHONPATH": str(attempt / "model"), "PYTHONUTF8": "1"}
 
 
-def python_tests(idea, folder):
-    if not list((idea / folder).glob("*_test.py")):
+def python_tests(attempt, folder):
+    if not list((attempt / folder).glob("*_test.py")):
         return None
-    r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(idea / folder),
-                        "-p", "*_test.py"], cwd=idea, env=idea_env(idea))
+    r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(attempt / folder),
+                        "-p", "*_test.py"], cwd=attempt, env=attempt_env(attempt))
     return [] if r.returncode == 0 else ["tests failed"]
 
 
-def rtl(idea):
+def rtl(attempt):
     """For each rtl/<name>_tb.sv, generate a golden vector with <name>_vec.py, then compile and run.
 
-    The generator and simulation run in work/sim/<idea>/, so they use bare filenames.
+    The generator and simulation run in work/sim/<attempt>/, so they use bare filenames.
     """
-    benches = sorted((idea / "rtl").glob("*_tb.sv"))
+    benches = sorted((attempt / "rtl").glob("*_tb.sv"))
     if not benches:
         return None
-    cwd = SIM / idea.name
+    cwd = SIM / attempt.name
     cwd.mkdir(parents=True, exist_ok=True)
-    design = [str(p) for p in sorted((idea / "rtl").glob("*.sv")) if not p.stem.endswith("_tb")]
+    design = [str(p) for p in sorted((attempt / "rtl").glob("*.sv")) if not p.stem.endswith("_tb")]
     bad = []
     for tb in benches:
         name = tb.stem[:-3]
         vec = tb.with_name(f"{name}_vec.py")
-        if vec.exists() and subprocess.run([sys.executable, str(vec)], cwd=cwd, env=idea_env(idea)).returncode:
+        if vec.exists() and subprocess.run([sys.executable, str(vec)], cwd=cwd, env=attempt_env(attempt)).returncode:
             bad.append(f"{name}: vector generation failed")
             continue
         # Synthesizable modules omit timescales. Suppress only that warning and fail on the rest.
@@ -128,10 +130,10 @@ def rtl(idea):
     return bad
 
 
-def bench(idea):
-    if not (idea / "bench" / "Cargo.toml").exists():
+def bench(attempt):
+    if not (attempt / "bench" / "Cargo.toml").exists():
         return None
-    r = subprocess.run(["cargo", "test", "--quiet"], cwd=idea / "bench")
+    r = subprocess.run(["cargo", "test", "--quiet"], cwd=attempt / "bench")
     return [] if r.returncode == 0 else ["tests failed"]
 
 
@@ -148,20 +150,18 @@ def report(label, bad):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    by_name = {i.name: i for i in ideas()}
-    # Archived and active branch names do not collide, so one name lookup serves both.
-    named = {**{i.name: i for i in archived()}, **by_name}
+    by_name = {a.name: a for a in attempts()}
     args = sys.argv[1:]
-    unknown = [a for a in args if a not in named and a not in PARTS and a != "layout"]
+    unknown = [a for a in args if a not in by_name and a not in PARTS and a != "layout"]
     if unknown:
-        sys.exit(f"unknown arguments: {unknown}. ideas: {list(by_name)}. parts: layout {list(PARTS)}")
-    chosen_ideas = [named[a] for a in args if a in named] or list(by_name.values())
+        sys.exit(f"unknown arguments: {unknown}. attempts: {list(by_name)}. parts: layout {list(PARTS)}")
+    chosen = [by_name[a] for a in args if a in by_name] or list(by_name.values())
     chosen_parts = [a for a in args if a in PARTS] or list(PARTS)
     only_layout = "layout" in args and not any(a in PARTS for a in args)
 
     failed = report("layout", layout()) if "layout" in args or not any(a in PARTS for a in args) else False
     if not only_layout:
-        for idea in chosen_ideas:
+        for attempt in chosen:
             for part in chosen_parts:
-                failed |= report(f"{idea.name}/{part}", PARTS[part](idea))
+                failed |= report(f"{attempt.name}/{part}", PARTS[part](attempt))
     sys.exit(1 if failed else 0)
