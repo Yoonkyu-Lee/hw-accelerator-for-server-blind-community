@@ -14,7 +14,7 @@ Numbers carry a label: **measured** (we ran it), **estimated** (synthesis, a mod
 |---|---|---|---|---|
 | 1 | Proof-verification unit + text encoder for an always-on home box | 254-bit Montgomery multiplier in RTL, synthesized: 0.28 mm², about 300 MHz, 1.76 nJ per multiply (measured, synthesis) | A laptop NPU already keeps up on a normal day (measured). The spam flood that justified the chip is mostly stopped by a connection rule on a Pi 5 without the chip (estimated, model) | [attempt1-node-box](attempt1-node-box/) |
 | 2 | Private search: a neighbor's box answers my query without learning it | 7 streaming RTL modules (NTT, scan lane) match the reference bit for bit; one byte per clock (measured, simulation) | The chip's operations are only 35.6–55.1% of one lookup on all cores (estimated), so the speedup is at most about 2.2× (rough). Pass line written before measuring: 5× | [attempt2-private-search](attempt2-private-search/) |
-| 3 | Deep reading: re-rank the top search results with a 22-layer text encoder | Re-ranking raises top-10 quality (nDCG@10) by +28.7% and +34.9% on two benchmarks (measured). 13 RTL modules and one full layer with real weights match the reference bit for bit (measured, simulation) | The chip needs 16–17 s per query against 0.86 s on the laptop's integrated graphics (estimated vs measured), and is not shown to be better on energy. Memory traffic, not arithmetic, dominates | [attempt3-deep-reading](attempt3-deep-reading/) |
+| 3 | Deep reading: re-rank the top search results with a 22-layer text encoder | Re-ranking raises top-10 quality (nDCG@10) by +28.7% and +34.9% on two benchmarks (measured). 13 RTL modules and one full layer with real weights match the reference bit for bit (measured, simulation; the real-weight layer runs only with a weight bundle that is not in this repository, see the attempt 3 README) | The chip needs 16–17 s per query against 0.86 s on the laptop's integrated graphics (estimated vs measured), and is not shown to be better on energy. Memory traffic, not arithmetic, dominates | [attempt3-deep-reading](attempt3-deep-reading/) |
 
 ## What we learned
 
@@ -28,13 +28,13 @@ The method lesson: measure the best-tuned ordinary-device version and count the 
 
 ## Run the demos
 
-Requirements: Python 3.10 or newer (standard library only), Icarus Verilog (`iverilog`, `vvp` on PATH; tested with 14.0 devel, written for 12 or newer). Rust (`cargo`) only for attempt 2's processor baseline. The full run takes about 12 minutes (measured, this laptop), almost all of it attempt 3's full-layer simulation.
+Requirements: Python 3.10 or newer (standard library only), Icarus Verilog (`iverilog`, `vvp` on PATH; tested with 14.0 devel, written for 12 or newer). Rust (`cargo`) only for attempt 2's processor baseline. The full run takes about 12 minutes (measured, this laptop), almost all of it attempt 3's layer-controller simulation on small synthetic layers.
 
 ```
 python tools/check.py                                   # everything: layout, reference models, RTL simulations, baselines
 python tools/check.py attempt1-node-box rtl             # 254-bit Montgomery multiplier, 1,000 vectors
 python tools/check.py attempt2-private-search rtl       # NTT butterflies, streaming NTT/INTT, scan lane
-python tools/check.py attempt3-deep-reading rtl         # transformer layer blocks and one full layer
+python tools/check.py attempt3-deep-reading rtl         # transformer layer blocks and the layer controller (small synthetic layers)
 ```
 
 Each RTL test generates golden vectors from the attempt's `model/` (the Python reference), simulates the circuit in Icarus, prints `PASS <count>` and the cycle count, and stops on the first mismatch. Generated files go to `work/sim/` (not tracked).

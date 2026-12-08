@@ -25,7 +25,7 @@ The new topic was computation-powered discovery on a handheld device. A search e
 ## What we built
 
 - **Integer reference model** of the medium model with 8-bit weights. A per-token shift brings 84% of multiplications back to 8 × 8 (rough) while passing all three quality lines (measured): rank correlation 0.981, top-10 overlap 8.75 of 10, nDCG@10 0.397 against 0.403.
-- **RTL, 13 modules**: `linear`, `dyn_shift`, `requantize`, `round_div`, `layer_norm`, `isqrt`, `rotary`, `interp`, `geglu`, `weighted_values`, `residual`, `mean_pool`, and the layer controller `layer`. Every module matches the reference bit for bit, and one full ModernBERT layer with the real weights of gte layer 1 (16 tokens, width 768, 12 heads) matches it too (measured, Icarus simulation). 64 deliberate mutations across twelve modules were all caught by the tests (measured).
+- **RTL, 13 modules**: `linear`, `dyn_shift`, `requantize`, `round_div`, `layer_norm`, `isqrt`, `rotary`, `interp`, `geglu`, `weighted_values`, `residual`, `mean_pool`, and the layer controller `layer`. Every module matches the reference bit for bit, and one full ModernBERT layer with the real weights of gte layer 1 (16 tokens, width 768, 12 heads) matches it too (measured, Icarus simulation, with the weight bundle described under "Run it"; the default test uses small synthetic layers). 64 deliberate mutations across twelve modules were all caught by the tests (measured).
 - **Synthesis** of the modules with Design Compiler and FreePDK45, and a bottom-up energy estimate built from measured cycles and memory accesses (`emu/`).
 
 ## The doubts
@@ -58,9 +58,17 @@ Token vectors stored at ingest time scored higher than 100 deep reads on three o
 ## Run it
 
 ```
-python tools/check.py attempt3-deep-reading rtl     # 13 RTL modules and one full layer against the reference
+python tools/check.py attempt3-deep-reading rtl     # 13 RTL modules against the reference; layer runs four small synthetic layers
 python tools/check.py attempt3-deep-reading model   # integer reference model tests
 python tools/check.py attempt3-deep-reading emu     # cost and sizing models
 ```
+
+**The real-weight layer test is not part of the default command.** By default `rtl/layer_vec.py` builds four small synthetic layers (8 tokens, width 128, 2 heads, fixed seed). Only when `DIG_GTE_BUNDLE` points to an integer coefficient ZIP of gte-reranker-modernbert-base does it run one real case: 16 tokens (`DIG_LAYER_L`) through layer 0 in the reference, then layer 1 through the RTL (`DIG_LAYER_DYN=1` for per-token shifts):
+
+```
+DIG_GTE_BUNDLE=<bundle.zip> python tools/check.py attempt3-deep-reading rtl
+```
+
+The bundle is not in this repository and could not be found on the development laptop when this was written. Building it needs packages outside the standard library (NumPy, ONNX, ONNX Runtime, tokenizers), the released ONNX model and tokenizer of `Alibaba-NLP/gte-reranker-modernbert-base` at the revision pinned in `model/params.py`, and SciFact for calibration: `emu/quality.py calibrate --modern` writes `modern-scales.json`, then `model/quantize.py --modern <model.onnx> <modern-scales.json> <bundle.zip>` writes the bundle. This route has not been rerun end to end since the restructure.
 
 The full report with every number is in [archive/reports/attempt3-deep-reading-report.md](../archive/reports/attempt3-deep-reading-report.md); literature notes for this attempt are `archive/surveys/survey-3-*` to `survey-5-*`.

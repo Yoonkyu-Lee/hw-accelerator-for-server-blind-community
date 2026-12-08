@@ -127,6 +127,10 @@ def rtl(attempt):
         # Simulation warnings also fail the gate (for example, a $readmemh size mismatch).
         if s.returncode or "PASS" not in s.stdout or "FAIL" in s.stdout or "warning" in (s.stdout + s.stderr).lower():
             bad.append(f"{name}: simulation mismatch\n{s.stdout[-2000:]}{s.stderr[-2000:]}")
+        # Show each bench's verdict and cycle counts, the numbers a reader checks against the README.
+        for line in s.stdout.splitlines():
+            if "PASS" in line or "cycle" in line.lower():
+                print(f"  {name}: {line.strip()}")
     return bad
 
 
