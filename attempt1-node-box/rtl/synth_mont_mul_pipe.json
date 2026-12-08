@@ -1,6 +1,6 @@
 {
-  "source": "Apporto ECEE CAD Desktop RHEL8, 2026-10-31. Same tools and library as CP9; mont_mul_pipe with set_optimize_registers + compile_ultra -retime. Numbers transcribed from summary.txt, area.rpt, power.rpt (rtl/run_pipe_W64_S<S>_P<period>/).",
-  "power_note": "as in CP9: total power from SAIF of the timed VCS run at sim_period_ns; tb_cycles_per_mul is the streamed cycles per multiplication (no handshake gap here).",
+  "source": "Apporto ECEE CAD Desktop RHEL8, 2026-10-31. Same tools and library as synth_mont_mul.json; mont_mul_pipe with set_optimize_registers + compile_ultra -retime. Numbers transcribed from summary.txt, area.rpt, power.rpt (rtl/run_pipe_W64_S<S>_P<period>/).",
+  "power_note": "as in synth_mont_mul.json: total power from SAIF of the timed VCS run at sim_period_ns; tb_cycles_per_mul is the streamed cycles per multiplication (no handshake gap here).",
   "runs": {
     "pipe_W64_S1": {
       "W": 64,

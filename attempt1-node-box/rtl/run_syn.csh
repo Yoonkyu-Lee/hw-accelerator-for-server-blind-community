@@ -1,11 +1,10 @@
 #!/bin/tcsh -f
-# Multiplier (CP10 design, chosen at S = 1) on Apporto:  tcsh run_syn.csh <W> <S> <period_ns>   (was rtl/run_cp10.csh)
-# Same flow as CP9 (legacy/rtl/run_cp9.csh) for the interleaved multiplier (mont_mul_pipe), with DC register retiming.
+# Multiplier (interleaved design, chosen at S = 1) on Apporto:  tcsh run_syn.csh <W> <S> <period_ns># Same flow as the source repository's single-slot run for the interleaved multiplier (mont_mul_pipe), with DC register retiming.
 if ($#argv < 3) then
   echo "usage: run_syn.csh <W> <S> <period_ns>"; exit 1
 endif
-if (! $?CP9_ENV) setenv CP9_ENV ~/labs/lab0/work/env.cshrc
-source $CP9_ENV
+if (! $?SYN_ENV) setenv SYN_ENV ~/labs/lab0/work/env.cshrc
+source $SYN_ENV
 set W = $1
 set S = $2
 set PERIOD = $3

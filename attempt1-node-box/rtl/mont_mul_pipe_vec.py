@@ -8,7 +8,7 @@ import random
 from montgomery import mont_mul
 from params import NP, P, R
 
-COUNT = 1000  # Vectors per run, as in the source CP9/CP10 VCS runs.
+COUNT = 1000  # Vectors per run, as in the source repository's VCS runs.
 SEED = 598  # Seed of the source gen_vectors.py.
 CARRY = (1 << 253) - 1  # All ones below P's top bit: carries run through every 64-bit word.
 

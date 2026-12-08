@@ -1,4 +1,4 @@
-// CP10: interleaved, pipelined version of mont_mul (same math: y = a * b * 2^-256 mod p, word-serial CIOS).
+// Interleaved, pipelined version of mont_mul (same math: y = a * b * 2^-256 mod p, word-serial CIOS).
 // S independent multiplications take turns on one row datapath, one turn per clock (slot = cycle mod S).
 // The row result goes through S register stages and comes back exactly on the same slot's next turn, so
 // Design Compiler's retiming can spread those S registers through the multiplier trees.

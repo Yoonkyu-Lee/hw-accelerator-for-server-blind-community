@@ -1,5 +1,5 @@
-# CP10: Design Compiler synthesis of mont_mul_pipe with register retiming.
-# Run from rtl/run_pipe_W<W>_S<S>_P<period>/ via run_cp10.csh (env W, S, PERIOD, PDK_DIR).
+# Design Compiler synthesis of mont_mul_pipe with register retiming.
+# Run from rtl/run_pipe_W<W>_S<S>_P<period>/ via run_syn.csh (env W, S, PERIOD, PDK_DIR).
 set W $env(W)
 set S $env(S)
 set PERIOD $env(PERIOD)

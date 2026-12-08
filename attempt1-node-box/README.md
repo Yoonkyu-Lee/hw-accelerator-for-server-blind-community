@@ -59,8 +59,8 @@ The testbench prints 4.00 cycles per multiply at S = 1 (the synthesized configur
 |---|---|
 | `model/montgomery.py` | Reference: `mont_mul(a, b) = a · b · 2⁻²⁵⁶ mod p` over the BN254 base field |
 | `model/params.py` | p, R = 2²⁵⁶ and the chip constant |
-| `rtl/mont_mul_pipe.sv` | The multiplier, byte-identical to the synthesized source |
+| `rtl/mont_mul_pipe.sv` | The multiplier, identical to the synthesized source except for its header comment |
 | `rtl/mont_mul_pipe_tb.sv`, `_vec.py` | Testbench and golden-vector generator (rewritten for this repository) |
-| `rtl/run_syn.csh`, `syn_pipe.tcl`, `cp9_synth.json`, `cp10_synth.json` | Synthesis scripts and recorded results from the school's Design Compiler setup; rerunning them needs the source repository |
+| `rtl/run_syn.csh`, `syn_pipe.tcl`, `synth_mont_mul.json`, `synth_mont_mul_pipe.json` | Synthesis scripts and recorded results from the school's Design Compiler setup; rerunning them needs the source repository |
 
 Notes: the multiplier keeps the source's style (asynchronous `rst_n`, parameters, valid/ready) because changing it would detach it from the synthesis numbers. Icarus prints a "constant selects in always_* processes" notice for it, which the gate ignores; results are unaffected.

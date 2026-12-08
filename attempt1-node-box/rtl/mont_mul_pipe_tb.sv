@@ -1,5 +1,5 @@
 // Stream golden vectors from mont_mul_pipe_vec.py (model/montgomery.py mont_mul) through mont_mul_pipe
-// at S = 1 (the synthesized configuration, CP10) and S = 3 (the source default), W = 64 for both.
+// at S = 1 (the synthesized configuration) and S = 3 (the source default), W = 64 for both.
 // As in the source bench: inputs enter as fast as in_ready allows and each result is checked by its tag.
 // English output because the gate decodes vvp with system encoding.
 module mont_mul_pipe_tb;
