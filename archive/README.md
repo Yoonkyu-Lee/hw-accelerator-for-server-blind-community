@@ -45,4 +45,4 @@ Ideas that never became an attempt. Each has a README or INTENT stating what it 
 | `sift` | Selection chip over stored token vectors (attempt 3 follow-up). Closed: tuned processor code was enough. Holds the Rust baseline |
 | `prove` | Generating anonymous proofs on the sender's device, opened after the final talk. A candidate with no verdict yet; not part of the submitted results |
 
-Attempt 1's own research log (CP0–CP40) and review notes are in its source repository, `asu-eee-598-ahsml-fa26-notes`, folder `project/journal/`.
+Attempt 1's own research log and review notes are in its source repository, `asu-eee-598-ahsml-fa26-notes`, folder `project/journal/`.
